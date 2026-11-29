@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Produits des fichiers de virements : A = assistance routière, B = BDG. */
-const productSchema = z.enum(["A", "B"]);
+const productSchema = z.enum(["A", "B", "C"]);
 /** Activités d'un compte RIB : A, B, ou C = autre fournisseur (hors fichiers de virements). */
 const ribProductSchema = z.enum(["A", "B", "C"]);
 

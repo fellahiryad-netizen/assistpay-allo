@@ -135,7 +135,7 @@ export async function getBatch(actor: AuthUser, id: string): Promise<ActionResul
   if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
   const knowledge = await loadKnowledge();
   const analysis = analyseTransfer(readTransferLines(batch.lines), knowledge, {
-    type: batch.type === "A" || batch.type === "B" ? batch.type : "auto",
+    type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
     mois: batch.mois,
     fileName: batch.fichier,
     selfId: batch.id,
@@ -249,7 +249,7 @@ export async function decideBatch(actor: AuthUser, input: DecideBatchInput): Pro
   if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
   const knowledge = await loadKnowledge();
   const analysis = analyseTransfer(readTransferLines(batch.lines), knowledge, {
-    type: batch.type === "A" || batch.type === "B" ? batch.type : "auto",
+    type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
     mois: batch.mois,
     fileName: batch.fichier,
     selfId: batch.id,
@@ -291,6 +291,7 @@ export async function batchWorkbook(actor: AuthUser, id: string): Promise<Action
 function productOfRequest(produit: string): TransferProduct | null {
   if (produit === TRANSFER_PRODUCTS.B.dpProduct) return "B";
   if (produit === TRANSFER_PRODUCTS.A.dpProduct) return "A";
+  if (produit === TRANSFER_PRODUCTS.C.dpProduct || produit === "Tiers payant") return "C";
   return null;
 }
 
@@ -603,7 +604,7 @@ export async function syncTransferAmount(
     for (const line of lines) if (line.sens === "D" && Math.abs(line.montant - oldTotal) < 0.01) line.montant = total;
     const debit = round2(lines.filter((line) => line.sens === "D").reduce((sum, line) => sum + line.montant, 0));
     const knowledge = await loadKnowledge();
-    const analysis = analyseTransfer(lines, knowledge, { type: batch.type === "A" || batch.type === "B" ? batch.type : "auto", mois: batch.mois, fileName: batch.fichier, selfId: batch.id });
+    const analysis = analyseTransfer(lines, knowledge, { type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto", mois: batch.mois, fileName: batch.fichier, selfId: batch.id });
     const wasValidated = batch.status === "valide";
     const history = Array.isArray(obj(batch.extra).corrections) ? (obj(batch.extra).corrections as unknown[]) : [];
     await db.transferBatch.update({

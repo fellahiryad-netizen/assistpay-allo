@@ -176,13 +176,13 @@ export function analyseTransfer(
   const threshold = knowledge.monthlyThreshold ?? MONTHLY_DOUBLE_CHECK;
   let type: TransferProduct = "A";
   if (options.type === "auto") {
-    const votes = { A: 0, B: 0 };
+    const votes = { A: 0, B: 0, C: 0 };
     for (const line of lines) {
       const account = knowledge.accounts.get(`${line.banque}${line.compte}`);
-      if (account && line.sens === "C") for (const t of account.types) if (t === "A" || t === "B") votes[t] += 1;
+      if (account && line.sens === "C") for (const t of account.types) if (t === "A" || t === "B" || t === "C") votes[t] += 1;
     }
     const name = options.fileName.toUpperCase();
-    type = /BDG|BRIS|GLACE/.test(name) ? "B" : /ASSIS/.test(name) ? "A" : votes.B > votes.A ? "B" : "A";
+    type = /BDG|BRIS|GLACE/.test(name) ? "B" : /ASSIS/.test(name) ? "A" : /AUTRE/.test(name) ? "C" : votes.C > votes.A && votes.C > votes.B ? "C" : votes.B > votes.A ? "B" : "A";
   } else {
     type = options.type;
   }

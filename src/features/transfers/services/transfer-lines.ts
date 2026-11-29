@@ -77,5 +77,5 @@ export function transferBeneficiaries(lines: TransferLine[]): TransferBeneficiar
 
 /** Libellé du produit d'un envoi (A = assistance routière, B = BDG). */
 export function productLabel(type: string): string {
-  return type === "B" ? "BDG" : type === "A" ? "Assistance routière" : type || "—";
+  return type === "B" ? "BDG" : type === "A" ? "Assistance routière" : type === "C" ? "Autre" : type || "—";
 }

@@ -58,7 +58,7 @@ export function UploadCheck({ month, year }: Readonly<{ month: string; year: num
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <FileDrop
-        label={pending ? "Contrôle en cours…" : "Déposez le fichier de virements (VRMNT_ASSIS, VRMNT_BDG…)"}
+        label={pending ? "Contrôle en cours…" : "Déposez le fichier de virements (VRMNT_ASSIS, VRMNT_BDG, VRMNT_AUTRE…)"}
         hint="Colonnes BANQUE, AGENCE, COMPTE, Clé, NOM, PRENOM, ADRESSE, MONTANT, SENS"
         disabled={pending}
         onFile={choose}

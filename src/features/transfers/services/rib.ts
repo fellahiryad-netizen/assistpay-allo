@@ -37,10 +37,11 @@ export const BANKS: Readonly<Record<string, string>> = {
   "111": "Banque d'Algérie",
 };
 
-/** Produits des fichiers de virements : A = assistance routière, B = BDG. */
+/** Produits des fichiers de virements : A = assistance routière, B = BDG, C = autre (autres demandes et tiers payant). */
 export const TRANSFER_PRODUCTS = {
   A: { label: "Assistance routière", file: "VRMNT_ASSIS", dpProduct: "Assistance routière" },
   B: { label: "BDG", file: "VRMNT_BDG", dpProduct: "BDG" },
+  C: { label: "Autre", file: "VRMNT_AUTRE", dpProduct: "Autre" },
 } as const;
 export type TransferProduct = keyof typeof TRANSFER_PRODUCTS;
 

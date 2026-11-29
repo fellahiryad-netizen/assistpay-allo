@@ -42,7 +42,7 @@ const PROBLEMS: Readonly<Record<Exclude<SheetLine["problem"], "">, string>> = {
  */
 export function SheetBuilder({ requests, others, scoped, canEdit }: Readonly<SheetBuilderProps>): React.JSX.Element {
   const router = useRouter();
-  const initialProduct: TransferProduct = requests.some((request) => request.selected && request.product === "A") || !requests.some((request) => request.selected) ? "A" : "B";
+  const initialProduct: TransferProduct = requests.some((request) => request.selected && request.product === "A") || !requests.some((request) => request.selected) ? "A" : requests.some((request) => request.selected && request.product === "B") ? "B" : "C";
   const [product, setProduct] = useState<TransferProduct>(initialProduct);
   const [selected, setSelected] = useState<Set<string>>(new Set(requests.filter((request) => request.selected).map((request) => request.id)));
   const [grouped, setGrouped] = useState(true);
@@ -113,7 +113,7 @@ export function SheetBuilder({ requests, others, scoped, canEdit }: Readonly<She
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        {(["A", "B"] as const).map((code) => (
+        {(["A", "B", "C"] as const).map((code) => (
           <Button key={code} type="button" variant={product === code ? "default" : "outline"} onClick={() => setProduct(code)}>
             {TRANSFER_PRODUCTS[code].label} <Badge variant={product === code ? "muted" : "default"}>{countFor(code)}</Badge>
           </Button>

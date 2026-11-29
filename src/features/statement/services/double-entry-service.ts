@@ -182,7 +182,7 @@ export async function applyTransferReconciliation(actor: AuthUser, input: Transf
     if (Math.abs(decimalToNumber(batch.debit) - decimalToNumber(line.montant)) >= 0.01) return fail("Le montant de l'envoi ne correspond pas à ce débit.", "VALIDATION");
     const date = toIsoDate(line.date) ?? "";
     const matches = matchBeneficiaries(transferBeneficiaries(readTransferLines(batch.lines)), await debitPool(date, linked));
-    const categorie = batch.type === "B" ? "Prestataire BDG" : "Prestataire assistance routière";
+    const categorie = batch.type === "B" ? "Prestataire BDG" : batch.type === "C" ? "Prestataire autre" : "Prestataire assistance routière";
     let found = 0;
     let created = 0;
     await db.$transaction(async (tx) => {
