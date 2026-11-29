@@ -101,7 +101,7 @@ export function DpEditor({ request, canEdit, isAdmin }: Readonly<DpEditorProps>)
                 <option value="CHEQUE">Chèque</option>
               </NativeSelect>
             </Field>
-            <Field id="dp-produit" label="Type de prestataire">
+            <Field id="dp-produit" label="Type de prestataire (classement pour les virements)" hint="Assistance routière, BDG ou Autre (remboursements, achats, développement IT…). Cette demande apparaîtra dans l'onglet correspondant de l'état des virements.">
               <NativeSelect
                 id="dp-produit"
                 value={values.produit}

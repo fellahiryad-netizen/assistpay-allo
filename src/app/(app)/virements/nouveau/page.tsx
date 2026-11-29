@@ -22,7 +22,7 @@ export default async function TransferSheetPage({
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="État des virements indisponible" message={result.error} />;
   return (
     <>
-      <PageHeader title="État des virements à envoyer à la banque" description="Assistance routière et BDG séparés, un virement par prestataire, découpage au-delà de 1 000 000 DA." />
+      <PageHeader title="État des virements à envoyer à la banque" description="Assistance routière, BDG et Autre (remboursements, achats, développement IT…) séparés selon le type choisi sur la demande de paiement, un virement par prestataire, découpage au-delà de 1 000 000 DA." />
       <SheetBuilder requests={result.data.requests} others={result.data.others} scoped={Boolean(ids && ids.length)} canEdit={can(user, "VIR", "EDIT")} />
     </>
   );
