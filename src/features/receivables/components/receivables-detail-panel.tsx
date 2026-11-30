@@ -57,6 +57,12 @@ export function ReceivableDetailPanel({ detail, query, canExport, canRelance }: 
               Exporter ce détail en Excel
             </a>
           ) : null}
+          {canExport ? (
+            <a href={`/api/creances/partenaire?${qs}`} className={buttonVariants({ variant: "outline", size: "sm" })} title="Fichier propre, sans ancienneté ni relances, à envoyer à la direction financière du partenaire">
+              <Download />
+              Fichier pour la DFC du partenaire
+            </a>
+          ) : null}
           <Link href={`/imprimer/creances-detail?${qs}`} target="_blank" className={buttonVariants({ variant: "outline", size: "sm" })}>
             <Printer />
             Imprimer le détail
