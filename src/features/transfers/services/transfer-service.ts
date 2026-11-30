@@ -17,6 +17,7 @@ import {
   splitName,
   type TransferProduct,
 } from "@/features/transfers/services/rib";
+import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { getControlSettings } from "@/features/settings/services/settings-service";
 import { analyseTransfer, batchSignature, detectTransferSheet, extractTransferLines, type KnownAccount, type TransferKnowledge } from "@/features/transfers/services/transfer-check";
 import { productLabel, readTransferLines, storeTransferLine, type TransferLine } from "@/features/transfers/services/transfer-lines";
@@ -181,6 +182,7 @@ export async function checkUploadedFile(actor: AuthUser, file: TransferFile, opt
     ? await db.transferBatch.update({ where: { id: existing.id }, data: { ...data, extra: { ...obj(existing.extra), src: "crm", maj: actor.name } as Prisma.InputJsonObject } })
     : await db.transferBatch.create({ data: { ...data, legacyId: `env-${crypto.randomUUID()}`, extra: { src: "crm", cree: actor.name } } });
   await logAction(actor, "Contrôle virement prestataires", `${file.name} – ${analysis.credits} virement(s) – ${formatDA(analysis.credit)}`);
+  await alignStatementTitles(actor);
   return ok({ id: saved.id });
 }
 

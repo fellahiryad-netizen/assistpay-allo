@@ -4,6 +4,7 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
+import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { lineRefusals } from "@/features/statement/services/statement-service";
 import { proposeMatches, type MatchLine } from "@/features/transfers/lib/matching";
 import { decideBatch } from "@/features/transfers/services/transfer-service";
@@ -54,6 +55,7 @@ export async function listMatchings(actor: AuthUser): Promise<ActionResult<{ ite
   if (!guard.success) return guard;
   if (!can(actor, "RELEVE")) return ok({ items: [], canEdit: false });
   try {
+    if (can(actor, "VIR", "EDIT") && can(actor, "RELEVE", "EDIT")) await alignStatementTitles(actor);
     const batches = await db.transferBatch.findMany({ where: { status: "attente" }, orderBy: [{ annee: "desc" }, { updatedAt: "desc" }] });
     const debits = batches.map((batch) => batch.debit).filter((debit) => decimalToNumber(debit) > 0);
     if (debits.length === 0) return ok({ items: [], canEdit: can(actor, "VIR", "EDIT") && can(actor, "RELEVE", "EDIT") });

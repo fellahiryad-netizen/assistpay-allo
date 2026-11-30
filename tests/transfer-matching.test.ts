@@ -27,3 +27,22 @@ describe("rapprochement envoi ↔ relevé", () => {
     expect(proposeMatches([{ id: "b1", debit: 100 }], [line("l1", 100.01)])).toHaveLength(0);
   });
 });
+
+import { titleTargets } from "@/features/transfers/lib/matching";
+
+describe("titre automatique des lignes du relevé", () => {
+  const batch = (id: string, ref: string, debit: number) => ({ id, ref, debit });
+  const row = (id: string, montant: number, extra: { libelle?: string; refused?: string[]; claimedBy?: string | null } = {}) => ({ id, montant, libelle: extra.libelle ?? "VIRT DE SALAIRES", refused: extra.refused ?? [], claimedBy: extra.claimedBy ?? null });
+
+  it("remplace le libellé de la banque par le titre de l'envoi", () => {
+    expect(titleTargets([batch("b1", "VRMNT_BDG_12", 100)], [row("l1", 100), row("l2", 55)])).toEqual([{ lineId: "l1", batchId: "b1", title: "VRMNT_BDG_12" }]);
+  });
+  it("ne fait rien si le titre est déjà bon, ou si le cas est ambigu", () => {
+    expect(titleTargets([batch("b1", "X", 100)], [row("l1", 100, { libelle: "X" })])).toHaveLength(0);
+    expect(titleTargets([batch("b1", "X", 100), batch("b2", "Y", 100)], [row("l1", 100)])).toHaveLength(0);
+    expect(titleTargets([batch("b1", "X", 100)], [row("l1", 100), row("l2", 100)])).toHaveLength(0);
+  });
+  it("respecte les refus", () => {
+    expect(titleTargets([batch("b1", "X", 100)], [row("l1", 100, { refused: ["b1"] })])).toHaveLength(0);
+  });
+});

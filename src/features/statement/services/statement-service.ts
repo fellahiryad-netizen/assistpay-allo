@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { readWorkbook } from "@/lib/spreadsheet";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
@@ -263,6 +264,7 @@ async function analyseParsed(actor: AuthUser, all: ParsedLine[]): Promise<Action
     for (const match of result.recorded) {
       await upsertLine(match.line, "DEJA", match.parts.map(({ invoice, part }) => `${invoice.legacyId}:${part}`), actor);
     }
+    await alignStatementTitles(actor);
     await logAction(
       actor,
       "Import du relevé bancaire",
