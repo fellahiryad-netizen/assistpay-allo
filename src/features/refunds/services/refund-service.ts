@@ -46,7 +46,7 @@ export async function addRefundCompany(actor: AuthUser, input: { nom: string; su
   if (companies.some((company) => company.nom === nom)) return fail(`La compagnie « ${nom} » existe déjà.`, "CONFLICT");
   const succursales = [...new Set(input.succursales.map((name) => name.trim()).filter(Boolean))];
   const next = [...companies, { nom, succursales }];
-  const value = { compagnies: next, maj: { le: new Date().toISOString(), nom: actor.name } };
+  const value = JSON.parse(JSON.stringify({ compagnies: next, maj: { le: new Date().toISOString(), nom: actor.name } })) as Prisma.InputJsonObject;
   await db.setting.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
   await logAction(actor, "Compagnie de remboursement ajoutée", `${nom}${succursales.length ? ` (${succursales.length} succursales)` : ""}`);
   return ok(next);
