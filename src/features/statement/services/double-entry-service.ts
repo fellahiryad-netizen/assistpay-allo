@@ -2,17 +2,18 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
+import { remaining, settle, isSplit, toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
 import { writeExtra } from "@/features/invoices/services/invoice-extra";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
+import { allocatePayment } from "@/features/statement/lib/allocate";
 import type { DoubleEntryInput, LinkExistingInput, NotDoubleInput, TransferLinkInput } from "@/features/statement/schemas";
 import { lineRefusals, loadTransfers, transferForLine } from "@/features/statement/services/statement-service";
 import type { DoubleEntryCase, DoubleEntryRow, TransferReconciliation } from "@/features/statement/types/double-entry";
 import { productLabel, readTransferLines, transferBeneficiaries, type TransferBeneficiary } from "@/features/transfers/services/transfer-lines";
 import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
-import { dayGap, toIsoDate } from "@/utils/dates";
+import { dayGap, fromIsoDate, toIsoDate } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 import { nameSimilarity, sameBeneficiary, upperPlain } from "@/utils/text";
 
@@ -198,6 +199,22 @@ export async function applyTransferReconciliation(actor: AuthUser, input: Transf
             found += 1;
           }
         } else {
+          // Pas de facture au montant exact : le virement est affecté, de la plus ancienne à la plus récente, aux factures en attente du même prestataire (paiement partiel).
+          const open = match.candidates.filter((invoice) => invoice.status === "EN_ATTENTE" && !isSplit(invoice) && remaining(invoice) > 0);
+          const split = allocatePayment(open.map((invoice) => ({ id: invoice.id, remaining: remaining(invoice), dateFacture: invoice.dateFacture })), match.beneficiary.montant);
+          for (const part of split.allocations) {
+            const target = open.find((invoice) => invoice.id === part.id);
+            if (!target) continue;
+            const change = settle(target, "tout", { date: toIsoDate(line.date) ?? "", mode: "VIREMENT", numero: batch.ref }, part.amount);
+            await tx.invoice.update({
+              where: { id: target.id },
+              data: { status: change.status, dateOperation: change.status === "REGLE" ? line.date : target.dateOperation ? fromIsoDate(target.dateOperation) : null, mode: "VIREMENT", cheque: change.cheque, extra: writeExtra({ ...change.extra, envoi: batch.legacyId }), updatedById: actor.id },
+            });
+            refs.push(`${target.legacyId}:tout`);
+            found += 1;
+          }
+          if (split.leftover < 0.5 && split.allocations.length > 0) continue;
+          const rest = split.allocations.length > 0 ? split.leftover : match.beneficiary.montant;
           const legacyId = `env-${crypto.randomUUID()}`;
           await tx.invoice.create({
             data: {
@@ -207,7 +224,7 @@ export async function applyTransferReconciliation(actor: AuthUser, input: Transf
               categorie,
               tiers: match.beneficiary.nom,
               libelle: `Virement « ${batch.ref} » – ${match.beneficiary.nom}${match.beneficiary.count > 1 ? ` (${match.beneficiary.count} virements)` : ""}`,
-              montant: match.beneficiary.montant,
+              montant: rest,
               dateOperation: line.date,
               annee: line.date.getUTCFullYear(),
               mode: "VIREMENT",

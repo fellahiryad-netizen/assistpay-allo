@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckCircle2, Link2, Printer, Save, Trash2 } from "lucide-react";
+import { addRefundCompanyAction } from "@/app/actions/refund-actions";
 import { deleteRequestAction, linkRequestAction, updateRequestAction } from "@/app/actions/payment-request-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import { DpSheet } from "@/features/payment-requests/components/dp-sheet";
 import { InvoicePickerDialog } from "@/features/payment-requests/components/invoice-picker-dialog";
 import { dpUpdateSchema } from "@/features/payment-requests/schemas";
 import { DP_PRODUCTS, type DpMode, type DpProduct, type PaymentRequestDTO } from "@/features/payment-requests/types";
+import { REFUND_NATURE, type RefundCompany } from "@/features/refunds/lib/refunds";
 import { parseLooseAmount } from "@/utils/amounts";
 
 /** Propriétés de l'éditeur de demande. */
@@ -23,6 +25,8 @@ export interface DpEditorProps {
   request: PaymentRequestDTO;
   canEdit: boolean;
   isAdmin: boolean;
+  /** Compagnies d'assurance proposées pour un remboursement. */
+  companies: RefundCompany[];
 }
 
 function isProduct(value: string): value is DpProduct {
@@ -30,7 +34,7 @@ function isProduct(value: string): value is DpProduct {
 }
 
 /** Vérification, modification, validation et impression d'une demande de paiement (aperçu en direct). */
-export function DpEditor({ request, canEdit, isAdmin }: Readonly<DpEditorProps>): React.JSX.Element {
+export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanies }: Readonly<DpEditorProps>): React.JSX.Element {
   const router = useRouter();
   const [values, setValues] = useState({
     date: request.date ?? "",
@@ -42,8 +46,16 @@ export function DpEditor({ request, canEdit, isAdmin }: Readonly<DpEditorProps>)
     produit: (isProduct(request.produit) ? request.produit : "Autre") as DpProduct,
     pieces: request.pieces.join("\n"),
   });
+  const [refund, setRefund] = useState<{ on: boolean; compagnie: string; succursale: string }>({
+    on: Boolean(request.remboursement),
+    compagnie: request.remboursement?.compagnie ?? "",
+    succursale: request.remboursement?.succursale ?? "",
+  });
+  const [companies, setCompanies] = useState(initialCompanies);
+  const [newCompany, setNewCompany] = useState<{ open: boolean; nom: string; succursales: string }>({ open: false, nom: "", succursales: "" });
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [picker, setPicker] = useState(false);
+  const chosen = companies.find((company) => company.nom === refund.compagnie);
   const [pending, startTransition] = useTransition();
   const amount = parseLooseAmount(values.montant);
 
@@ -54,6 +66,7 @@ export function DpEditor({ request, canEdit, isAdmin }: Readonly<DpEditorProps>)
       montant: Number.isFinite(amount) ? amount : values.montant,
       pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),
       validate,
+      remboursement: refund.on ? { compagnie: refund.compagnie, succursale: refund.succursale } : null,
     });
     if (!parsed.success) {
       setMessage({ tone: "error", text: parsed.error.issues[0]?.message ?? "Formulaire incomplet." });
@@ -62,6 +75,21 @@ export function DpEditor({ request, canEdit, isAdmin }: Readonly<DpEditorProps>)
     startTransition(async () => {
       const result = await updateRequestAction(parsed.data);
       setMessage(result.success ? { tone: "success", text: validate ? `Demande ${request.ref} validée.` : `Demande ${request.ref} enregistrée.` } : { tone: "error", text: result.error });
+    });
+  }
+
+  function addCompany(): void {
+    startTransition(async () => {
+      const result = await addRefundCompanyAction({ nom: newCompany.nom, succursales: newCompany.succursales.split(/[,;\n]/).map((name) => name.trim()).filter(Boolean) });
+      if (!result.success) {
+        setMessage({ tone: "error", text: result.error });
+        return;
+      }
+      setCompanies(result.data);
+      const added = newCompany.nom.replace(/\s+/g, " ").trim().toUpperCase();
+      setRefund((current) => ({ ...current, compagnie: added, succursale: "" }));
+      setNewCompany({ open: false, nom: "", succursales: "" });
+      setMessage({ tone: "success", text: `Compagnie ${added} ajoutée : elle est maintenant proposée dans toutes les demandes.` });
     });
   }
 
@@ -94,7 +122,73 @@ export function DpEditor({ request, canEdit, isAdmin }: Readonly<DpEditorProps>)
             {field("montant", "Montant (DA)")}
             <div className="sm:col-span-2">{field("beneficiaire", "Bénéficiaire (nom et prénom ou raison sociale)")}</div>
             <div className="sm:col-span-2">{field("adresse", "Adresse")}</div>
-            <div className="sm:col-span-2">{field("nature", "Nature de la dépense")}</div>
+            <Field id="dp-nature-type" label="Nature de la dépense" className="sm:col-span-2">
+              <NativeSelect
+                id="dp-nature-type"
+                value={refund.on ? "remboursement" : "libre"}
+                disabled={!canEdit}
+                onChange={(event) => {
+                  const on = event.target.value === "remboursement";
+                  setRefund((current) => ({ ...current, on }));
+                  if (on) setValues((current) => ({ ...current, produit: "Autre" }));
+                }}
+              >
+                <option value="libre">Autre nature (texte libre)</option>
+                <option value="remboursement">{REFUND_NATURE} client</option>
+              </NativeSelect>
+            </Field>
+            {refund.on ? (
+              <>
+                <Field id="dp-compagnie" label="Compagnie d'assurance">
+                  <NativeSelect id="dp-compagnie" value={refund.compagnie} disabled={!canEdit} onChange={(event) => setRefund({ on: true, compagnie: event.target.value, succursale: "" })}>
+                    <option value="">Choisir…</option>
+                    {companies.map((company) => (
+                      <option key={company.nom} value={company.nom}>
+                        {company.nom}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+                {chosen && chosen.succursales.length > 0 ? (
+                  <Field id="dp-succursale" label={`Succursale ${chosen.nom}`}>
+                    <NativeSelect id="dp-succursale" value={refund.succursale} disabled={!canEdit} onChange={(event) => setRefund((current) => ({ ...current, succursale: event.target.value }))}>
+                      <option value="">Choisir…</option>
+                      {chosen.succursales.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                ) : null}
+                {isAdmin && canEdit ? (
+                  <div className="sm:col-span-2">
+                    {newCompany.open ? (
+                      <div className="flex flex-wrap items-end gap-2 rounded-md border p-2">
+                        <Field id="dp-new-company" label="Nouvelle compagnie">
+                          <Input id="dp-new-company" value={newCompany.nom} onChange={(event) => setNewCompany((current) => ({ ...current, nom: event.target.value }))} />
+                        </Field>
+                        <Field id="dp-new-branches" label="Succursales (facultatif, séparées par des virgules)">
+                          <Input id="dp-new-branches" value={newCompany.succursales} onChange={(event) => setNewCompany((current) => ({ ...current, succursales: event.target.value }))} />
+                        </Field>
+                        <Button type="button" size="sm" onClick={addCompany} disabled={pending || !newCompany.nom.trim()}>
+                          Ajouter
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setNewCompany({ open: false, nom: "", succursales: "" })}>
+                          Annuler
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button type="button" size="sm" variant="outline" onClick={() => setNewCompany((current) => ({ ...current, open: true }))}>
+                        + Ajouter une compagnie d&apos;assurance
+                      </Button>
+                    )}
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="sm:col-span-2">{field("nature", "Précisez la nature de la dépense")}</div>
+            )}
             <Field id="dp-mode" label="Type de règlement">
               <NativeSelect id="dp-mode" value={values.mode} disabled={!canEdit} onChange={(event) => setValues((current) => ({ ...current, mode: event.target.value === "CHEQUE" ? "CHEQUE" : "VIRMT" }))}>
                 <option value="VIRMT">Virement</option>
@@ -173,7 +267,7 @@ export function DpEditor({ request, canEdit, isAdmin }: Readonly<DpEditorProps>)
               beneficiaire: values.beneficiaire.toUpperCase(),
               adresse: values.adresse,
               montant: Number.isFinite(amount) ? amount : 0,
-              nature: values.nature,
+              nature: refund.on ? `${REFUND_NATURE} client${refund.compagnie ? ` – ${refund.compagnie}` : ""}${refund.succursale ? ` – ${refund.succursale}` : ""}` : values.nature,
               mode: values.mode,
               produit: values.produit,
               pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),

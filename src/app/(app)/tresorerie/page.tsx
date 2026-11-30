@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { StateMessage } from "@/components/common/state-message";
+import { can } from "@/features/access/services/access-rules";
+import { listSettlementCorrections } from "@/features/statement/services/settlement-correction";
+import { SettlementCorrectionCard } from "@/features/treasury/components/settlement-correction-card";
 import { TreasuryScreen } from "@/features/treasury/components/treasury-screen";
 import { canAccessTreasury } from "@/features/treasury/services/treasury-access";
 import { getTreasuryView } from "@/features/treasury/services/treasury-service";
@@ -17,5 +20,11 @@ export default async function TreasuryPage({
   const value = Array.isArray(raw.demandes) ? raw.demandes[0] : raw.demandes;
   const result = await getTreasuryView(user, { demandes: value === "1" });
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Trésorerie indisponible" message={result.error} />;
-  return <TreasuryScreen view={result.data} />;
+  const corrections = can(user, "FFOUR") ? await listSettlementCorrections(user) : null;
+  return (
+    <>
+      {corrections?.success ? <SettlementCorrectionCard items={corrections.data} canEdit={can(user, "FFOUR", "EDIT") && can(user, "RELEVE", "EDIT")} /> : null}
+      <TreasuryScreen view={result.data} />
+    </>
+  );
 }

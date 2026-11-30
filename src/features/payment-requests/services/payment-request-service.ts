@@ -9,6 +9,8 @@ import { logAction } from "@/features/journal/services/journal-service";
 import type { DpCreateInput, DpLinkInput, DpPrintListInput, DpQuery, DpUpdateInput } from "@/features/payment-requests/schemas";
 import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/features/payment-requests/services/dp-import-parser";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
+import { getRefundCompanies } from "@/features/refunds/services/refund-service";
+import { normalizeCompany, readRefund, refundNature } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { fromIsoDate, toIsoDate, todayIso } from "@/utils/dates";
@@ -129,6 +131,7 @@ function toDTO(request: PaymentRequest, invoices: InvoiceLite[]): PaymentRequest
     payment: paymentState(invoices),
     transferSent: transferSent(request.extra),
     createdBy,
+    remboursement: readRefund(request.extra),
   };
 }
 
@@ -207,6 +210,21 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
   try {
     const current = await db.paymentRequest.findUnique({ where: { id: input.id } });
     if (!current) return fail("Demande introuvable.", "NOT_FOUND");
+    let nature = input.nature;
+    const extra: Record<string, unknown> = { ...extraObject(current.extra) };
+    if (input.remboursement) {
+      const companies = await getRefundCompanies();
+      const compagnie = normalizeCompany(input.remboursement.compagnie);
+      const known = companies.find((company) => company.nom === compagnie);
+      if (!known) return fail(`La compagnie « ${compagnie} » n'est pas dans la liste.`, "VALIDATION");
+      if (known.succursales.length > 0 && !known.succursales.includes(input.remboursement.succursale)) return fail(`Choisissez la succursale ${known.nom}.`, "VALIDATION");
+      const info = { compagnie: known.nom, succursale: known.succursales.length > 0 ? input.remboursement.succursale : "" };
+      extra.remboursement = info;
+      nature = refundNature(info);
+    } else {
+      delete extra.remboursement;
+    }
+    if (input.validate) extra.valideeLe = new Date().toISOString();
     const updated = await db.paymentRequest.update({
       where: { id: input.id },
       data: {
@@ -214,11 +232,12 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
         beneficiaire: input.beneficiaire,
         adresse: input.adresse,
         montant: input.montant,
-        nature: input.nature,
+        nature,
+        extra: extra as Prisma.InputJsonObject,
         mode: input.mode,
         produit: input.produit,
         pieces: input.pieces.filter(Boolean),
-        ...(input.validate ? { status: "emise", extra: { ...extraObject(current.extra), valideeLe: new Date().toISOString() } as Prisma.InputJsonObject } : {}),
+        ...(input.validate ? { status: "emise" } : {}),
       },
     });
     await logAction(actor, input.validate ? "Validation demande de paiement" : "Modification demande de paiement", `${updated.ref} – ${updated.beneficiaire} – ${formatDA(input.montant)}`);

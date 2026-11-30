@@ -4,6 +4,7 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
+import { applyTransferReconciliation } from "@/features/statement/services/double-entry-service";
 import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { lineRefusals } from "@/features/statement/services/statement-service";
 import { proposeMatches, type MatchLine } from "@/features/transfers/lib/matching";
@@ -117,6 +118,12 @@ export async function validateMatching(actor: AuthUser, input: { batchId: string
   try {
     const decision = await decideBatch(actor, { id: batch.id, statut: "valide", comment: `Rapproché du relevé du ${formatDate(toIsoDate(line.date))}` });
     if (!decision.success) return decision;
+    // Une fois l'envoi validé et rapproché, les paiements en attente de chaque prestataire sont soldés automatiquement.
+    let settled = "";
+    if (line.status === "A_TRAITER" && can(actor, "FFOUR", "EDIT")) {
+      const applied = await applyTransferReconciliation(actor, { lineId: line.id, batchId: batch.id });
+      settled = applied.success ? `${applied.data.found} facture(s) soldée(s) ou payée(s) en partie, ${applied.data.created} ligne(s) créée(s)` : "";
+    }
     const title = batch.ref || batch.fichier;
     const base = obj(line.extra);
     await db.bankStatementLine.update({
@@ -126,7 +133,7 @@ export async function validateMatching(actor: AuthUser, input: { batchId: string
         extra: { ...base, libelleBanque: bankLabel(line.extra) || line.libelle, rapprocheEnvoi: batch.id, rapprochePar: actor.name } as Prisma.InputJsonObject,
       },
     });
-    await logAction(actor, "Rapprochement validé : envoi ↔ relevé", `${title} – ${formatDA(decimalToNumber(batch.debit))} – ligne du ${formatDate(toIsoDate(line.date))} (« ${line.libelle} »)`);
+    await logAction(actor, "Rapprochement validé : envoi ↔ relevé", `${title} – ${formatDA(decimalToNumber(batch.debit))} – ligne du ${formatDate(toIsoDate(line.date))} (« ${line.libelle} »)${settled ? ` – ${settled}` : ""}`);
     return ok(true);
   } catch (error) {
     console.error("[virements] validation du rapprochement :", error);

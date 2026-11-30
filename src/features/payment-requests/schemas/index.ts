@@ -23,6 +23,11 @@ export const dpUpdateSchema = z.object({
   produit: z.enum(DP_PRODUCTS),
   pieces: z.array(z.string().trim().max(200)).max(30),
   validate: z.boolean().default(false),
+  /** Remboursement client : compagnie d'assurance et, pour CAAT/CAAR, succursale. Absent pour une autre nature de dépense. */
+  remboursement: z
+    .object({ compagnie: z.string().trim().min(1, "Choisissez la compagnie d'assurance.").max(60), succursale: z.string().trim().max(60).default("") })
+    .nullable()
+    .default(null),
 });
 export type DpUpdateInput = z.infer<typeof dpUpdateSchema>;
 

@@ -58,9 +58,10 @@ export function cellAt(rows: SheetCell[][], address: string): SheetCell {
   return rows[r]?.[c] ?? null;
 }
 
-/** Écrit un classeur .xlsx et renvoie son contenu binaire. */
-export function writeWorkbook(sheets: SheetToWrite[]): Uint8Array {
+/** Écrit un classeur .xlsx et renvoie son contenu binaire ; `author` signe les propriétés du fichier. */
+export function writeWorkbook(sheets: SheetToWrite[], options?: { author?: string; title?: string }): Uint8Array {
   const workbook = XLSX.utils.book_new();
+  if (options?.author) workbook.Props = { Author: options.author, LastAuthor: options.author, Title: options.title ?? "", CreatedDate: new Date() };
   for (const sheet of sheets) {
     const rows = sheet.rows.map((row) => row.map((cell) => (cell !== null && typeof cell === "object" && "f" in cell ? { t: "n" as const, f: cell.f, v: cell.v } : cell)));
     const worksheet = XLSX.utils.aoa_to_sheet(rows, { cellDates: true });

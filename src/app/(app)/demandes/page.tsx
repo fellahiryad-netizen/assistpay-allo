@@ -4,7 +4,8 @@ import { PageHeader } from "@/components/common/page-header";
 import { Pagination } from "@/components/common/pagination";
 import { StateMessage } from "@/components/common/state-message";
 import { TabsNav } from "@/components/common/tabs-nav";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { can } from "@/features/access/services/access-rules";
 import { SupplierImportDialog } from "@/features/payment-requests/components/supplier-import-dialog";
@@ -45,6 +46,9 @@ export default async function RequestsPage({
         description={`Prochaine demande : n° ${data.nextRef} · ${data.total} demande(s), total ${formatDA(data.sumMontant)}`}
         actions={
           <>
+            <Link href="/demandes/remboursements" className={buttonVariants({ variant: "outline" })}>
+              Remboursements
+            </Link>
             <DpPrintPicker />
             {data.canEdit ? (
               <>

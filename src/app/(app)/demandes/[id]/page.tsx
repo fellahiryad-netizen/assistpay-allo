@@ -8,6 +8,7 @@ import { StateMessage } from "@/components/common/state-message";
 import { buttonVariants } from "@/components/ui/button";
 import { DpEditor } from "@/features/payment-requests/components/dp-editor";
 import { dpIdSchema } from "@/features/payment-requests/schemas";
+import { getRefundCompanies } from "@/features/refunds/services/refund-service";
 import { getRequest } from "@/features/payment-requests/services/payment-request-service";
 
 export const metadata: Metadata = { title: "Demande de paiement" };
@@ -23,6 +24,7 @@ export default async function RequestPage({ params }: Readonly<{ params: Promise
     if (result.code === "NOT_FOUND") notFound();
     return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Demande inaccessible" message={result.error} />;
   }
+  const companies = await getRefundCompanies();
   return (
     <>
       <PageHeader
@@ -35,7 +37,7 @@ export default async function RequestPage({ params }: Readonly<{ params: Promise
           </Link>
         }
       />
-      <DpEditor request={result.data.request} canEdit={result.data.canEdit} isAdmin={result.data.isAdmin} />
+      <DpEditor request={result.data.request} canEdit={result.data.canEdit} isAdmin={result.data.isAdmin} companies={companies} />
     </>
   );
 }

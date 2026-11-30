@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { applySettlementCorrections } from "@/features/statement/services/settlement-correction";
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
 import {
   applyProposalsSchema,
@@ -182,5 +183,16 @@ export async function applyDoubleEntryAction(input: DoubleEntryInput): Promise<A
 export async function markNotDoubleAction(input: NotDoubleInput): Promise<ActionResult<true>> {
   const result = await runAction(notDoubleSchema, input, markNotDouble);
   if (result.success) refresh();
+  return result;
+}
+
+/** Affecte les paiements déjà effectués aux factures en attente de chaque prestataire (onglet Trésorerie). */
+export async function applySettlementCorrectionsAction(input: { ids: string[] }): Promise<ActionResult<{ corrected: number }>> {
+  const result = await runAction(z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(300) }), input, applySettlementCorrections);
+  if (result.success) {
+    refresh();
+    revalidatePath("/tresorerie");
+    revalidatePath("/factures");
+  }
   return result;
 }

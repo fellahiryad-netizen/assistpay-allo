@@ -46,3 +46,28 @@ describe("titre automatique des lignes du relevé", () => {
     expect(titleTargets([batch("b1", "X", 100)], [row("l1", 100, { refused: ["b1"] })])).toHaveLength(0);
   });
 });
+
+import { allocatePayment } from "@/features/statement/lib/allocate";
+
+describe("affectation d'un virement aux factures en attente", () => {
+  it("solde la plus ancienne d'abord puis enregistre le reste en paiement partiel", () => {
+    const result = allocatePayment(
+      [
+        { id: "b", remaining: 1236661, dateFacture: "2026-11-10" },
+        { id: "a", remaining: 400000, dateFacture: "2026-11-04" },
+      ],
+      618330.5,
+    );
+    expect(result.allocations).toEqual([
+      { id: "a", amount: 400000 },
+      { id: "b", amount: 218330.5 },
+    ]);
+    expect(result.leftover).toBe(0);
+  });
+  it("renvoie ce qui dépasse les factures en attente", () => {
+    expect(allocatePayment([{ id: "a", remaining: 100, dateFacture: null }], 150)).toEqual({ allocations: [{ id: "a", amount: 100 }], leftover: 50 });
+  });
+  it("ne fait rien sans facture en attente", () => {
+    expect(allocatePayment([], 100)).toEqual({ allocations: [], leftover: 100 });
+  });
+});

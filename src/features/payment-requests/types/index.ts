@@ -33,6 +33,8 @@ export interface PaymentRequestDTO {
   payment: { state: DpPaymentState; label: string; invoices: Array<{ id: string; label: string; status: string }> };
   transferSent: string | null;
   createdBy: string;
+  /** Rattachement d'un remboursement client (compagnie, succursale) ; null pour une autre nature de dépense. */
+  remboursement: { compagnie: string; succursale: string } | null;
 }
 
 /** Facture fournisseur proposée pour une demande. */
