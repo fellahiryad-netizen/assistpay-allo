@@ -10,6 +10,8 @@ export interface ReceivablesFiltersProps {
   years: number[];
   query: ReceivablesQuery;
   canExport: boolean;
+  /** Compagnies ayant des factures en attente (choix du fichier pour la DFC). */
+  companies?: string[];
 }
 
 function paramsOf(query: ReceivablesQuery): string {
@@ -21,46 +23,101 @@ function paramsOf(query: ReceivablesQuery): string {
 }
 
 /** Filtres (année de facture, activité) en formulaire GET, plus les boutons d'export et d'impression. */
-export function ReceivablesFilters({ years, query, canExport }: Readonly<ReceivablesFiltersProps>): React.JSX.Element {
+export function ReceivablesFilters({
+  years,
+  query,
+  canExport,
+  companies = [],
+}: Readonly<ReceivablesFiltersProps>): React.JSX.Element {
   const suffix = paramsOf(query);
   return (
-    <form method="get" className="mb-5 flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end print:hidden">
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:w-44">
-        Année de facture
-        <NativeSelect name="annee" defaultValue={query.annee ? String(query.annee) : ""}>
-          <option value="">Toutes les années</option>
-          {years.map((year) => (
-            <option key={year} value={year}>
-              {year}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:w-44">
-        Activité
-        <NativeSelect name="activite" defaultValue={query.activite ?? ""}>
-          <option value="">Toutes</option>
-          <option value="ASSISTANCE">Assistance</option>
-          <option value="BDG">BDG</option>
-        </NativeSelect>
-      </label>
-      {query.detail ? <input type="hidden" name="detail" value={query.detail} /> : null}
-      {query.anc ? <input type="hidden" name="anc" value={query.anc} /> : null}
-      <button type="submit" className={cn(buttonVariants({ variant: "violet" }))}>
-        Appliquer
-      </button>
-      <div className="flex flex-wrap gap-2 sm:ml-auto">
-        {canExport ? (
-          <a href={`/api/creances/export${suffix}`} className={buttonVariants({ variant: "outline" })}>
-            <Download />
-            Excel
-          </a>
+    <>
+      <form
+        method="get"
+        className="mb-5 flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end print:hidden"
+      >
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:w-44">
+          Année de facture
+          <NativeSelect
+            name="annee"
+            defaultValue={query.annee ? String(query.annee) : ""}
+          >
+            <option value="">Toutes les années</option>
+            {years.map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:w-44">
+          Activité
+          <NativeSelect name="activite" defaultValue={query.activite ?? ""}>
+            <option value="">Toutes</option>
+            <option value="ASSISTANCE">Assistance</option>
+            <option value="BDG">BDG</option>
+          </NativeSelect>
+        </label>
+        {query.detail ? (
+          <input type="hidden" name="detail" value={query.detail} />
         ) : null}
-        <Link href={`/imprimer/creances${suffix}`} target="_blank" className={buttonVariants({ variant: "outline" })}>
-          <Printer />
-          Version imprimable
-        </Link>
-      </div>
-    </form>
+        {query.anc ? (
+          <input type="hidden" name="anc" value={query.anc} />
+        ) : null}
+        <button
+          type="submit"
+          className={cn(buttonVariants({ variant: "violet" }))}
+        >
+          Appliquer
+        </button>
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
+          {canExport ? (
+            <a
+              href={`/api/creances/export${suffix}`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Download />
+              Excel
+            </a>
+          ) : null}
+          <Link
+            href={`/imprimer/creances${suffix}`}
+            target="_blank"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            <Printer />
+            Version imprimable
+          </Link>
+        </div>
+      </form>
+      {canExport && companies.length > 0 ? (
+        <form
+          method="get"
+          action="/api/creances/partenaire"
+          className="mb-5 flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end print:hidden"
+        >
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:w-64">
+            Extraction par partenaire (fichier pour sa DFC)
+            <NativeSelect name="detail" defaultValue={companies[0]}>
+              {companies.map((company) => (
+                <option key={company} value={company}>
+                  {company}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          {query.annee ? (
+            <input type="hidden" name="annee" value={query.annee} />
+          ) : null}
+          <button
+            type="submit"
+            className={cn(buttonVariants({ variant: "violet" }))}
+          >
+            <Download />
+            Télécharger les paiements en attente
+          </button>
+        </form>
+      ) : null}
+    </>
   );
 }

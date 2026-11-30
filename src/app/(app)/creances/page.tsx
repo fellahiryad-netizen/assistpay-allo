@@ -31,7 +31,7 @@ export default async function ReceivablesPage({ searchParams }: Readonly<{ searc
   return (
     <>
       <PageHeader title="Créances par compagnie" description={`Factures partenaires en attente d'encaissement, situation au ${formatDate(summary.asOf)}.`} />
-      <ReceivablesFilters years={years} query={result.data.query} canExport={can(user, "A_EXPORT", "EDIT")} />
+      <ReceivablesFilters years={years} query={result.data.query} canExport={can(user, "A_EXPORT", "EDIT")} companies={summary.companies.map((row) => row.company)} />
       <ReceivablesView summary={summary} query={result.data.query} detail={result.data.detail} canExport={can(user, "A_EXPORT", "EDIT")} canRelance={result.data.canRelance} />
     </>
   );
