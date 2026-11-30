@@ -5,7 +5,8 @@ const row = (compagnie: string, succursale: string, montant: number): RefundRow 
 
 describe("remboursements clients", () => {
   it("propose CAAT, CAAR, GAM et TRUST, avec succursales pour CAAT et CAAR", () => {
-    expect(DEFAULT_REFUND_COMPANIES.map((company) => company.nom)).toEqual(["CAAT", "CAAR", "GAM", "TRUST"]);
+    expect(DEFAULT_REFUND_COMPANIES.map((company) => company.nom)).toEqual(["CAAT", "CAAR", "GAM", "TRUST", "EMPLOYÉS ALLO ASSISTANCE"]);
+    expect(refundNature({ compagnie: "EMPLOYÉS ALLO ASSISTANCE", succursale: "" })).toBe("Remboursement employé – EMPLOYÉS ALLO ASSISTANCE");
     expect(DEFAULT_REFUND_COMPANIES.find((company) => company.nom === "CAAR")?.succursales).toContain("Annaba");
     expect(DEFAULT_REFUND_COMPANIES.find((company) => company.nom === "GAM")?.succursales).toHaveLength(0);
   });

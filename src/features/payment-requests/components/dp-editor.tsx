@@ -17,7 +17,7 @@ import { DpSheet } from "@/features/payment-requests/components/dp-sheet";
 import { InvoicePickerDialog } from "@/features/payment-requests/components/invoice-picker-dialog";
 import { dpUpdateSchema } from "@/features/payment-requests/schemas";
 import { DP_PRODUCTS, type DpMode, type DpProduct, type PaymentRequestDTO } from "@/features/payment-requests/types";
-import { REFUND_NATURE, type RefundCompany } from "@/features/refunds/lib/refunds";
+import { REFUND_NATURE, refundNature, type RefundCompany } from "@/features/refunds/lib/refunds";
 import { parseLooseAmount } from "@/utils/amounts";
 
 /** Propriétés de l'éditeur de demande. */
@@ -273,7 +273,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
               beneficiaire: values.beneficiaire.toUpperCase(),
               adresse: values.adresse,
               montant: Number.isFinite(amount) ? amount : 0,
-              nature: refund.on ? `${REFUND_NATURE} client${refund.compagnie ? ` – ${refund.compagnie}` : ""}${refund.succursale ? ` – ${refund.succursale}` : ""}` : values.nature,
+              nature: refund.on ? (refund.compagnie ? refundNature({ compagnie: refund.compagnie, succursale: refund.succursale }) : `${REFUND_NATURE} client`) : values.nature,
               mode: values.mode,
               produit: values.produit,
               pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),

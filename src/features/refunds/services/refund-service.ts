@@ -30,7 +30,10 @@ function parseCompanies(value: Prisma.JsonValue | undefined): RefundCompany[] | 
 export async function getRefundCompanies(): Promise<RefundCompany[]> {
   try {
     const row = await db.setting.findUnique({ where: { key: KEY } });
-    return parseCompanies(row?.value) ?? DEFAULT_REFUND_COMPANIES.map((company) => ({ ...company, succursales: [...company.succursales] }));
+    const stored = parseCompanies(row?.value);
+    const defaults = DEFAULT_REFUND_COMPANIES.map((company) => ({ ...company, succursales: [...company.succursales] }));
+    // Une compagnie proposée par défaut qui manque dans la liste enregistrée (ajoutée depuis) est ajoutée à la fin.
+    return stored ? [...stored, ...defaults.filter((company) => !stored.some((entry) => entry.nom === company.nom))] : defaults;
   } catch {
     return DEFAULT_REFUND_COMPANIES.map((company) => ({ ...company, succursales: [...company.succursales] }));
   }

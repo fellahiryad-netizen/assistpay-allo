@@ -9,12 +9,16 @@ export interface RefundCompany {
   succursales: string[];
 }
 
+/** Rattachement des remboursements faits aux collègues d'Allo Assistance. */
+export const EMPLOYEES_COMPANY = "EMPLOYÉS ALLO ASSISTANCE";
+
 /** Compagnies proposées par défaut ; la liste est modifiable par l'administrateur. */
 export const DEFAULT_REFUND_COMPANIES: readonly RefundCompany[] = [
   { nom: "CAAT", succursales: [...CAAT_SUCCURSALES] },
   { nom: "CAAR", succursales: ["Chéraga", "Bouzaréah", "Constantine", "Annaba", "Oran"] },
   { nom: "GAM", succursales: [] },
   { nom: "TRUST", succursales: [] },
+  { nom: EMPLOYEES_COMPANY, succursales: [] },
 ];
 
 /** Compagnie et succursale d'un remboursement. */
@@ -25,6 +29,7 @@ export interface RefundInfo {
 
 /** Texte de la nature de dépense imprimé sur la demande. */
 export function refundNature(info: RefundInfo): string {
+  if (info.compagnie === EMPLOYEES_COMPANY) return `${REFUND_NATURE} employé – ${EMPLOYEES_COMPANY}`;
   return `${REFUND_NATURE} client – ${info.compagnie}${info.succursale ? ` – ${info.succursale}` : ""}`;
 }
 
