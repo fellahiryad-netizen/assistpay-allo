@@ -83,3 +83,18 @@ export function summarizeRefunds(rows: readonly RefundRow[]): { byCompany: Refun
   const sorted = (map: Map<string, RefundTotal>): RefundTotal[] => [...map.values()].sort((a, b) => a.label.localeCompare(b.label, "fr"));
   return { byCompany: sorted(companies), bySuccursale: [...branches.entries()].sort(([a], [b]) => a.localeCompare(b, "fr")).map(([compagnie, inner]) => ({ compagnie, rows: sorted(inner) })) };
 }
+
+/** Le texte parle d'un remboursement (« remboursement », « Remb. client »…) ? */
+export function mentionsRefund(text: string): boolean {
+  return /rembours/i.test(text);
+}
+
+/**
+ * État d'un remboursement : « incomplet » tant que la compagnie n'est pas choisie (cas d'un import ou d'un texte libre qui parle de remboursement),
+ * « complet » une fois la compagnie enregistrée, null si la demande n'est pas un remboursement.
+ */
+export function refundStatus(extra: unknown, nature: string): "complet" | "incomplet" | null {
+  if (readRefund(extra)) return "complet";
+  const pending = Boolean(extra && typeof extra === "object" && !Array.isArray(extra) && (extra as Record<string, unknown>).remboursement);
+  return pending || mentionsRefund(nature) ? "incomplet" : null;
+}

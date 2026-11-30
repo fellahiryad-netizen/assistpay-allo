@@ -47,7 +47,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     pieces: request.pieces.join("\n"),
   });
   const [refund, setRefund] = useState<{ on: boolean; compagnie: string; succursale: string }>({
-    on: Boolean(request.remboursement),
+    on: Boolean(request.remboursement) || request.remboursementIncomplet,
     compagnie: request.remboursement?.compagnie ?? "",
     succursale: request.remboursement?.succursale ?? "",
   });
@@ -112,6 +112,12 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
       <Card>
         <CardContent className="flex flex-col gap-3 pt-4 sm:pt-5">
+          {request.remboursementIncomplet ? (
+            <Notice tone="error">
+              <strong>Remboursement incomplet.</strong> Choisissez la compagnie d&apos;assurance{" "}
+              {refund.compagnie === "CAAT" || refund.compagnie === "CAAR" ? "et la succursale " : "(et la succursale pour CAAT ou CAAR) "}puis enregistrez.
+            </Notice>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {request.status === "a_valider" ? <Badge variant="warning">Nouvelle, à valider</Badge> : <Badge variant="success">Émise</Badge>}
             <Badge variant={request.payment.state === "payee" ? "success" : request.payment.state === "non_reliee" ? "muted" : "warning"}>{request.payment.label}</Badge>

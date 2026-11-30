@@ -24,7 +24,7 @@ export default async function RefundsPage({
   const result = await listRefunds(user, { annee, compagnie });
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Remboursements indisponibles" message={result.error} />;
   const companies = await getRefundCompanies();
-  const { rows, years } = result.data;
+  const { rows, years, incomplete } = result.data;
   const summary = summarizeRefunds(rows);
   const total = rows.reduce((sum, row) => sum + row.montant, 0);
   const link = (patch: Record<string, string>): string => {
@@ -53,6 +53,14 @@ export default async function RefundsPage({
           </>
         }
       />
+      {incomplete > 0 ? (
+        <p role="alert" className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <strong className="text-destructive">{incomplete} remboursement(s) incomplet(s)</strong> : la compagnie n&apos;est pas choisie, ils ne figurent pas dans ces totaux.{" "}
+          <Link href="/demandes?filtre=incomplete" className="font-semibold underline">
+            Les compléter
+          </Link>
+        </p>
+      ) : null}
       <div className="mb-2 flex flex-wrap items-center gap-1">
         <span className="mr-1 text-xs text-muted-foreground">Année</span>
         <Link href={link({ annee: "" })} className={chip(!annee)}>

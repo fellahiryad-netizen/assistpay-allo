@@ -41,3 +41,19 @@ describe("export signé", () => {
     expect(book.Props?.LastAuthor).toBe("Riad FELLAHI");
   });
 });
+
+import { mentionsRefund, refundStatus } from "@/features/refunds/lib/refunds";
+
+describe("remboursement incomplet", () => {
+  it("reconnaît le mot remboursement quelle que soit la forme", () => {
+    expect(mentionsRefund("Remboursement client")).toBe(true);
+    expect(mentionsRefund("REMBOURSEMENT PRIME")).toBe(true);
+    expect(mentionsRefund("Règlement de facture prestataire")).toBe(false);
+  });
+  it("est incomplet tant que la compagnie n'est pas choisie", () => {
+    expect(refundStatus({ remboursement: { compagnie: "", succursale: "" } }, "Remboursement")).toBe("incomplet");
+    expect(refundStatus({}, "Remboursement client")).toBe("incomplet");
+    expect(refundStatus({ remboursement: { compagnie: "CAAR", succursale: "Annaba" } }, "Remboursement client – CAAR – Annaba")).toBe("complet");
+    expect(refundStatus({}, "Règlement de facture prestataire")).toBeNull();
+  });
+});

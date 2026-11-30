@@ -3,7 +3,7 @@ import { DP_MODES, DP_PRODUCTS } from "@/features/payment-requests/types";
 
 /** Filtres de la liste. */
 export const dpQuerySchema = z.object({
-  filtre: z.enum(["a_valider", "non_payee", "toutes"]).default("toutes").catch("toutes"),
+  filtre: z.enum(["a_valider", "non_payee", "incomplete", "toutes"]).default("toutes").catch("toutes"),
   q: z.string().trim().max(120).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).default(1).catch(1),
 });

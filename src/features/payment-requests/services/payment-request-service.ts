@@ -10,7 +10,7 @@ import type { DpCreateInput, DpLinkInput, DpPrintListInput, DpQuery, DpUpdateInp
 import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/features/payment-requests/services/dp-import-parser";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { getRefundCompanies } from "@/features/refunds/services/refund-service";
-import { normalizeCompany, readRefund, refundNature } from "@/features/refunds/lib/refunds";
+import { normalizeCompany, readRefund, refundNature, refundStatus } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { fromIsoDate, toIsoDate, todayIso } from "@/utils/dates";
@@ -132,6 +132,7 @@ function toDTO(request: PaymentRequest, invoices: InvoiceLite[]): PaymentRequest
     transferSent: transferSent(request.extra),
     createdBy,
     remboursement: readRefund(request.extra),
+    remboursementIncomplet: refundStatus(request.extra, request.nature) === "incomplet",
   };
 }
 
@@ -139,7 +140,7 @@ function toDTO(request: PaymentRequest, invoices: InvoiceLite[]): PaymentRequest
 export async function listRequests(
   actor: AuthUser,
   query: DpQuery,
-): Promise<ActionResult<Paginated<PaymentRequestDTO> & { nextRef: string; toValidate: number; canEdit: boolean; sumMontant: number }>> {
+): Promise<ActionResult<Paginated<PaymentRequestDTO> & { nextRef: string; toValidate: number; incomplete: number; canEdit: boolean; sumMontant: number }>> {
   const guard = requireAccess(actor, "DP");
   if (!guard.success) return guard;
   const where: Prisma.PaymentRequestWhereInput = {
@@ -156,11 +157,14 @@ export async function listRequests(
       : {}),
   };
   try {
-    const [all, toValidate, next] = await Promise.all([
+    const [found, toValidate, next, light] = await Promise.all([
       db.paymentRequest.findMany({ where, orderBy: [{ createdAt: "desc" }, { num: "desc" }] }),
       db.paymentRequest.count({ where: { status: "a_valider" } }),
       nextNumber(),
+      db.paymentRequest.findMany({ where: { archived: false }, select: { extra: true, nature: true } }),
     ]);
+    const incomplete = light.filter((request) => refundStatus(request.extra, request.nature) === "incomplet").length;
+    const all = query.filtre === "incomplete" ? found.filter((request) => refundStatus(request.extra, request.nature) === "incomplet") : found;
     let list = all;
     let maps = await invoiceMaps(query.filtre === "non_payee" ? all : all.slice((query.page - 1) * PAGE_SIZE, query.page * PAGE_SIZE));
     if (query.filtre === "non_payee") {
@@ -179,6 +183,7 @@ export async function listRequests(
       pageCount: Math.max(1, Math.ceil(list.length / PAGE_SIZE)),
       nextRef: requestRef(next, Number(todayIso().slice(0, 4))),
       toValidate,
+      incomplete,
       canEdit: can(actor, "DP", "EDIT"),
       sumMontant: round2(list.reduce((sum, request) => sum + decimalToNumber(request.montant), 0)),
     });

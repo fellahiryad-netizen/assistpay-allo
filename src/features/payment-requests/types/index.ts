@@ -35,6 +35,8 @@ export interface PaymentRequestDTO {
   createdBy: string;
   /** Rattachement d'un remboursement client (compagnie, succursale) ; null pour une autre nature de dépense. */
   remboursement: { compagnie: string; succursale: string } | null;
+  /** Remboursement dont la compagnie (ou la succursale) reste à choisir : à signaler en rouge. */
+  remboursementIncomplet: boolean;
 }
 
 /** Facture fournisseur proposée pour une demande. */

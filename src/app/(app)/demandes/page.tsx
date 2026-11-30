@@ -63,6 +63,7 @@ export default async function RequestsPage({
       <TabsNav
         tabs={[
           { href: href({ ...query, filtre: "a_valider" }, 1), label: "À valider", active: query.filtre === "a_valider", count: data.toValidate },
+          { href: href({ ...query, filtre: "incomplete" }, 1), label: "Remboursements incomplets", active: query.filtre === "incomplete", count: data.incomplete },
           { href: href({ ...query, filtre: "non_payee" }, 1), label: "Non payées", active: query.filtre === "non_payee" },
           { href: href({ ...query, filtre: "toutes" }, 1), label: "Toutes", active: query.filtre === "toutes" },
         ]}
@@ -75,7 +76,7 @@ export default async function RequestsPage({
         </Button>
       </form>
       {data.items.length === 0 ? (
-        <StateMessage kind="empty" title={query.filtre === "a_valider" ? "Aucune demande en attente de validation" : "Aucune demande"} />
+        <StateMessage kind="empty" title={query.filtre === "a_valider" ? "Aucune demande en attente de validation" : query.filtre === "incomplete" ? "Aucun remboursement incomplet" : "Aucune demande"} />
       ) : (
         <>
           <DpList items={data.items} isAdmin={user.isAdmin} />

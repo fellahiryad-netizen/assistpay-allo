@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { mentionsRefund, REFUND_NATURE } from "@/features/refunds/lib/refunds";
 import { readWorkbook, writeWorkbook, type SheetCell, type SheetData } from "@/lib/spreadsheet";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireAccess } from "@/features/access/services/access-rules";
@@ -299,14 +300,16 @@ export async function applySupplierImport(actor: AuthUser, file: SupplierFile): 
       const legacyIds = group.rows.map(() => `n-${crypto.randomUUID()}`);
       const allPaid = group.rows.every((item) => item.datePay !== "");
       const first = group.rows[0]!;
+      // Le mot « remboursement » dans le fichier : la demande est classée Remboursement, à compléter (compagnie, puis succursale pour CAAT/CAAR).
+      const refund = group.rows.some((item) => mentionsRefund(`${item.nature} ${item.objet}`));
       const request = await createWithNextNumber({
         date: fromIsoDate(today),
         beneficiaire: group.benef,
         adresse: first.adresse,
         montant: group.total,
-        nature: first.nature,
+        nature: refund ? REFUND_NATURE : first.nature,
         mode: group.mode,
-        produit: group.produit,
+        produit: refund ? "Autre" : group.produit,
         status: allPaid ? "emise" : "a_valider",
         source: "canevas",
         invoiceIds: legacyIds,
@@ -314,6 +317,7 @@ export async function applySupplierImport(actor: AuthUser, file: SupplierFile): 
         extra: {
           factures: group.rows.map((item) => ({ n: item.facture, d: item.dateDoc })),
           ...(group.rows.find((item) => item.rib)?.rib ? { rib: group.rows.find((item) => item.rib)?.rib } : {}),
+          ...(refund ? { remboursement: { compagnie: "", succursale: "" } } : {}),
           cree: { nom: actor.name, par: actor.id, le: new Date().toISOString() },
         } as Prisma.InputJsonObject,
       });

@@ -77,9 +77,10 @@ export function DpList({ items, isAdmin = false }: Readonly<{ items: PaymentRequ
                 </TableCell>
               ) : null}
               <TableCell className="whitespace-nowrap">
-                <Link href={`/demandes/${request.id}`} className="font-semibold hover:underline">
+                <Link href={`/demandes/${request.id}`} className={request.remboursementIncomplet ? "font-bold text-destructive hover:underline" : "font-semibold hover:underline"}>
                   {request.ref}
                 </Link>
+                {request.remboursementIncomplet ? <span className="block text-xs font-bold text-destructive">Incomplet : compagnie à choisir</span> : null}
                 {request.status === "a_valider" ? <span className="block text-xs font-medium text-warning">Nouvelle, à valider</span> : null}
                 {request.date ? <span className="block text-xs text-muted-foreground">{formatDate(request.date)}</span> : null}
               </TableCell>
@@ -90,6 +91,7 @@ export function DpList({ items, isAdmin = false }: Readonly<{ items: PaymentRequ
               <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{formatDA(request.montant)}</TableCell>
               <TableCell className="hidden whitespace-nowrap md:table-cell">
                 {request.produit || "—"}
+                {request.remboursement ? <span className="block text-xs font-medium">Remb. {request.remboursement.compagnie}{request.remboursement.succursale ? ` · ${request.remboursement.succursale}` : ""}</span> : null}
                 <span className="block text-xs text-muted-foreground">{request.mode === "CHEQUE" ? "chèque" : request.mode ? "virement" : ""}</span>
               </TableCell>
               <TableCell>

@@ -5,7 +5,7 @@ import { requireAccess, requireAdmin } from "@/features/access/services/access-r
 import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
-import { DEFAULT_REFUND_COMPANIES, normalizeCompany, readRefund, summarizeRefunds, type RefundCompany, type RefundRow } from "@/features/refunds/lib/refunds";
+import { DEFAULT_REFUND_COMPANIES, normalizeCompany, readRefund, refundStatus, summarizeRefunds, type RefundCompany, type RefundRow } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult } from "@/types";
 import { toIsoDate, todayIso } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
@@ -59,13 +59,15 @@ export interface RefundFilters {
 }
 
 /** Remboursements enregistrés dans les demandes de paiement, filtrés par année et compagnie. */
-export async function listRefunds(actor: AuthUser, filters: RefundFilters): Promise<ActionResult<{ rows: RefundRow[]; years: number[] }>> {
+export async function listRefunds(actor: AuthUser, filters: RefundFilters): Promise<ActionResult<{ rows: RefundRow[]; years: number[]; incomplete: number }>> {
   const guard = requireAccess(actor, "DP");
   if (!guard.success) return guard;
   try {
     const requests = await db.paymentRequest.findMany({ where: { archived: false }, orderBy: [{ date: "desc" }, { num: "desc" }] });
     const all: RefundRow[] = [];
+    let incomplete = 0;
     for (const request of requests) {
+      if (refundStatus(request.extra, request.nature) === "incomplet") incomplete += 1;
       const info = readRefund(request.extra);
       if (!info) continue;
       all.push({
@@ -82,7 +84,7 @@ export async function listRefunds(actor: AuthUser, filters: RefundFilters): Prom
     }
     const years = [...new Set(all.map((row) => Number((row.date ?? "").slice(0, 4))).filter((year) => year > 2000))].sort((a, b) => b - a);
     const rows = all.filter((row) => (!filters.annee || (row.date ?? "").startsWith(String(filters.annee))) && (!filters.compagnie || row.compagnie === filters.compagnie));
-    return ok({ rows, years });
+    return ok({ rows, years, incomplete });
   } catch (error) {
     console.error("[remboursements] liste :", error);
     return fail("Les remboursements n'ont pas pu être chargés.", "DATABASE");
