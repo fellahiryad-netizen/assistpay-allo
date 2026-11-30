@@ -1,19 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
 import {
   decideBatchSchema,
+  matchingSchema,
   ribActionSchema,
   ribSaveSchema,
   sheetSchema,
   uploadCheckSchema,
   type DecideBatchInput,
+  type MatchingInput,
   type RibActionInput,
   type RibSaveInput,
   type SheetInput,
 } from "@/features/transfers/schemas";
 import { ribAction, saveRib } from "@/features/transfers/services/rib-service";
+import { rejectMatching, validateExactMatchings, validateMatching } from "@/features/transfers/services/transfer-matching";
 import { checkUploadedFile, computeSheet, decideBatch, generateSheet } from "@/features/transfers/services/transfer-service";
 import type { SheetLine } from "@/features/transfers/types";
 import { fail, type ActionResult } from "@/types";
@@ -64,6 +68,27 @@ export async function ribActionAction(input: RibActionInput): Promise<ActionResu
 /** Ajout / modification d'un compte du référentiel. */
 export async function saveRibAction(input: RibSaveInput): Promise<ActionResult<{ id: string }>> {
   const result = await runAction(ribSaveSchema, input, saveRib);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Valide un rapprochement envoi ↔ relevé (le titre de la ligne prend celui de l'envoi). */
+export async function validateMatchingAction(input: MatchingInput): Promise<ActionResult<true>> {
+  const result = await runAction(matchingSchema, input, validateMatching);
+  if (result.success) refresh();
+  return result;
+}
+
+/** « Ce n'est pas ce virement » : la ligne n'est plus proposée pour cet envoi. */
+export async function rejectMatchingAction(input: MatchingInput): Promise<ActionResult<true>> {
+  const result = await runAction(matchingSchema, input, rejectMatching);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Valide tous les rapprochements sans ambiguïté. */
+export async function validateExactMatchingsAction(): Promise<ActionResult<{ validated: number; skipped: number }>> {
+  const result = await runAction(z.object({}), {}, (actor) => validateExactMatchings(actor));
   if (result.success) refresh();
   return result;
 }

@@ -8,11 +8,13 @@ import { TabsNav } from "@/components/common/tabs-nav";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BatchHistory, monthRank } from "@/features/transfers/components/batch-history";
+import { MatchingPanel } from "@/features/transfers/components/matching-panel";
 import { RibFormDialog } from "@/features/transfers/components/rib-form-dialog";
 import { RibTable } from "@/features/transfers/components/rib-table";
 import { UploadCheck } from "@/features/transfers/components/upload-check";
 import { ribQuerySchema } from "@/features/transfers/schemas";
 import { listRibs } from "@/features/transfers/services/rib-service";
+import { listMatchings } from "@/features/transfers/services/transfer-matching";
 import { listBatches } from "@/features/transfers/services/transfer-service";
 import { MONTHS_FR, todayIso } from "@/utils/dates";
 
@@ -32,9 +34,10 @@ export default async function TransfersPage({
   const monthFilter = Number(one(raw.mois) ?? 0) || 0;
   const productFilter = one(raw.produit) ?? "";
   const statusFilter = one(raw.statut) ?? "";
-  const [history, ribs] = await Promise.all([
+  const [history, ribs, matchings] = await Promise.all([
     tab === "envois" ? listBatches(user, year !== null && Number.isFinite(year) ? year : null) : Promise.resolve(null),
     tab === "rib" ? listRibs(user, ribQuerySchema.parse({ filtre: one(raw.filtre), q: one(raw.q) })) : Promise.resolve(null),
+    tab === "envois" ? listMatchings(user) : Promise.resolve(null),
   ]);
   const ribQuery = ribQuerySchema.parse({ filtre: one(raw.filtre), q: one(raw.q) });
   return (
@@ -111,6 +114,7 @@ export default async function TransfersPage({
                       </Link>
                     ))}
                   </div>
+                  {matchings?.success ? <MatchingPanel items={matchings.data.items} canEdit={matchings.data.canEdit} /> : null}
                   {filtered.length ? <BatchHistory batches={filtered} /> : <StateMessage kind="empty" title="Aucun envoi pour ce filtre" />}
                 </>
               );

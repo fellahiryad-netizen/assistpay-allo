@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { proposeMatches, type MatchLine } from "@/features/transfers/lib/matching";
+
+const line = (id: string, montant: number, extra: Partial<MatchLine> = {}): MatchLine => ({ id, date: "2026-11-26", libelle: "VIRT DE SALAIRES", montant, status: "RAPPROCHE", refused: [], claimedBy: null, ...extra });
+
+describe("rapprochement envoi ↔ relevé", () => {
+  it("propose la ligne de même montant, sans ambiguïté", () => {
+    const result = proposeMatches([{ id: "b1", debit: 10851981 }], [line("l1", 10851981), line("l2", 500)]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ batchId: "b1", ambiguous: false });
+    expect(result[0]?.line.id).toBe("l1");
+  });
+
+  it("signale une ligne qui convient à deux envois", () => {
+    const result = proposeMatches([{ id: "b1", debit: 100 }, { id: "b2", debit: 100 }], [line("l1", 100)]);
+    expect(result.every((entry) => entry.ambiguous)).toBe(true);
+  });
+
+  it("écarte les envois refusés et les lignes déjà validées pour un autre envoi", () => {
+    expect(proposeMatches([{ id: "b1", debit: 100 }], [line("l1", 100, { refused: ["b1"] })])).toHaveLength(0);
+    expect(proposeMatches([{ id: "b1", debit: 100 }], [line("l1", 100, { claimedBy: "b9" })])).toHaveLength(0);
+    expect(proposeMatches([{ id: "b1", debit: 100 }], [line("l1", 100, { claimedBy: "b1" })])).toHaveLength(1);
+  });
+
+  it("accepte l'écart d'un demi-centime mais pas d'un centime", () => {
+    expect(proposeMatches([{ id: "b1", debit: 100 }], [line("l1", 100.005)])).toHaveLength(1);
+    expect(proposeMatches([{ id: "b1", debit: 100 }], [line("l1", 100.01)])).toHaveLength(0);
+  });
+});

@@ -21,6 +21,10 @@ export const decideBatchSchema = z.object({
 });
 export type DecideBatchInput = z.infer<typeof decideBatchSchema>;
 
+/** Rapprochement d'un envoi avec une ligne du relevé. */
+export const matchingSchema = z.object({ batchId: z.string().min(1).max(64), lineId: z.string().min(1).max(64) });
+export type MatchingInput = z.infer<typeof matchingSchema>;
+
 const overrideSchema = z.object({
   rib: z.string().max(30).optional(),
   accountId: z.string().max(64).optional(),

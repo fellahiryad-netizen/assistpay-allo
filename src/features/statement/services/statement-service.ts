@@ -143,10 +143,14 @@ export async function upsertLine(line: ParsedLine, status: "A_TRAITER" | "RAPPRO
     status,
     invoiceRefs: refs,
   };
+  // Un titre déjà corrigé (rapprochement d'un envoi validé) n'est pas écrasé par un nouvel import du relevé.
+  const [known] = await db.bankStatementLine.findMany({ where: { legacyId: { in: [line.key] } }, select: { extra: true } });
+  const titled = Boolean(known?.extra && typeof known.extra === "object" && !Array.isArray(known.extra) && (known.extra as Record<string, unknown>).rapprocheEnvoi);
+  const { libelle: bankLabel, ...withoutLabel } = data;
   await db.bankStatementLine.upsert({
     where: { legacyId: line.key },
     create: { legacyId: line.key, ...data, extra: { par: actor.name } },
-    update: data,
+    update: titled ? withoutLabel : { ...withoutLabel, libelle: bankLabel },
   });
 }
 
