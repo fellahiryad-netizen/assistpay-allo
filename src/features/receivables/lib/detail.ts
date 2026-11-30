@@ -98,6 +98,7 @@ export function buildDetail(lines: readonly DetailLine[], scope: DetailScope, mi
         aging: line.aging,
         amount: line.montant,
         partner: line.partner,
+        activity: line.activity,
         lastReminder: lastReminderOf(reminders, line),
       }));
     const dated = items.filter((line) => line.ageDays !== null);

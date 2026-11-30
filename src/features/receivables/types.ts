@@ -107,6 +107,8 @@ export interface DetailInvoice {
   aging: AgingKey;
   amount: number;
   partner: string;
+  /** Activité de la facture (assistance, BDG…). */
+  activity?: ReceivableActivity;
   /** Dernière relance connue (`AAAA-MM-JJ`), `null` si aucune ou si le droit Partenaires manque. */
   lastReminder: string | null;
 }

@@ -15,14 +15,15 @@ const detail = {
     branches: [
       {
         label: "Oran",
-        count: 2,
-        amount: 300,
+        count: 3,
+        amount: 350,
         share: 100,
         oldestDate: null,
         oldestDays: null,
         lastReminder: null,
         invoices: [
-          { numero: "FACT1/2026", libelle: "Honoraires", periode: "Octobre 2026", date: "2026-11-02", ageDays: 28, aging: "d0_30", amount: 100, lastReminder: null },
+          { numero: "FACT1/2026", libelle: "Honoraires", periode: "Octobre 2026", date: "2026-11-02", ageDays: 28, aging: "d0_30", amount: 100, activity: "ASSISTANCE", lastReminder: null },
+          { numero: "FACT2/2026", libelle: "Bris de glace", periode: "Octobre 2026", date: "2026-11-05", ageDays: 25, aging: "d0_30", amount: 50, activity: "BDG", lastReminder: null },
           { numero: "TDA26-00085", libelle: "Direct client", periode: "", date: "2026-11-03", ageDays: 27, aging: "d0_30", amount: 200, lastReminder: null },
         ],
       },
@@ -49,6 +50,9 @@ describe("fichier des paiements en attente pour la DFC d'un partenaire", () => {
     const text = JSON.stringify(XLSX.utils.sheet_to_json(book.Sheets["Détail des factures"] as XLSX.WorkSheet, { header: 1 }));
     expect(text).toContain("FACT1/2026");
     expect(text).not.toContain("TDA26");
+    expect(text).toContain("FACT2/2026");
+    expect(text).toContain("TOTAL ASSISTANCE");
+    expect(text).toContain("TOTAL BDG");
     expect(text).not.toMatch(/Ancienneté|relance/i);
     expect(JSON.stringify(XLSX.utils.sheet_to_json(book.Sheets["Situation"] as XLSX.WorkSheet, { header: 1 }))).toContain("Établi par Riad FELLAHI");
   });
