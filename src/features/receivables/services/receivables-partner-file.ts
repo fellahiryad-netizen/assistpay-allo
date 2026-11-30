@@ -1,4 +1,4 @@
-import { writeWorkbook, type SheetToWrite } from "@/lib/spreadsheet";
+import { writePartnerWorkbook } from "@/lib/spreadsheet";
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { logAction } from "@/features/journal/services/journal-service";
@@ -11,10 +11,6 @@ import { getReceivableDetail } from "@/features/receivables/services/receivables
 import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { formatDA, formatDate } from "@/utils/format";
-
-function excelDate(iso: string | null): Date | "" {
-  return iso ? new Date(`${iso}T12:00:00Z`) : "";
-}
 
 /**
  * Fichier Excel des paiements en attente d'un partenaire, à envoyer à sa direction financière (DFC) :
@@ -34,68 +30,43 @@ export async function exportPartnerFile(actor: AuthUser, query: ReceivablesQuery
     const count = detail.branches.reduce((sum, branch) => sum + branch.count, 0);
     const total = round2(detail.branches.reduce((sum, branch) => sum + branch.amount, 0));
     if (count === 0) return fail(`Aucune facture en attente pour ${partner}.`, "VALIDATION");
-    const signature = `Établi par ${actor.name}, le ${formatDate(asOf)}`;
     // Assistance et BDG sont présentés séparément, puis additionnés.
     const order: ReceivableActivity[] = ["ASSISTANCE", "BDG", "AUTRE"];
     const flat = detail.branches.flatMap((branch) => branch.invoices.map((invoice) => ({ branch: branch.label, ...invoice, activity: invoice.activity ?? "AUTRE" })));
     const activities = order.filter((activity) => flat.some((invoice) => invoice.activity === activity));
-    const sum = (rows: typeof flat): number => round2(rows.reduce((total, invoice) => total + invoice.amount, 0));
-    const header: Array<string> = ["Succursale"];
+    const sum = (rows: typeof flat): number => round2(rows.reduce((amount, invoice) => amount + invoice.amount, 0));
+    const header: string[] = ["Succursale"];
     for (const activity of activities) header.push(`${ACTIVITY_LABELS[activity]} (factures)`, `${ACTIVITY_LABELS[activity]} (DA)`);
     header.push("Total factures", "Total (DA)");
-    const money = header.map((_, index) => index).filter((index) => index > 0 && index % 2 === 0);
-    const summary: SheetToWrite = {
-      name: "Situation",
-      widths: [34, ...header.slice(1).map(() => 20)],
-      moneyCols: money,
-      rows: [
-        ["EURL ALLO ASSISTANCE"],
-        [`Factures en attente de règlement — ${partner}`],
-        [`Situation au ${formatDate(asOf)}`],
-        [],
-        header,
-        ...detail.branches.map((branch): Array<string | number> => {
-          const mine = flat.filter((invoice) => invoice.branch === branch.label);
-          const row: Array<string | number> = [branch.label];
-          for (const activity of activities) {
-            const part = mine.filter((invoice) => invoice.activity === activity);
-            row.push(part.length, sum(part));
-          }
-          row.push(mine.length, sum(mine));
-          return row;
-        }),
-        (() => {
-          const row: Array<string | number> = ["TOTAL"];
-          for (const activity of activities) {
-            const part = flat.filter((invoice) => invoice.activity === activity);
-            row.push(part.length, sum(part));
-          }
-          row.push(count, total);
-          return row;
-        })(),
-        [],
-        [signature],
-      ],
-    };
-    const lines: SheetToWrite["rows"] = [];
-    for (const activity of activities) {
-      const part = flat.filter((invoice) => invoice.activity === activity);
-      lines.push([`${ACTIVITY_LABELS[activity].toUpperCase()}`, "", "", "", "", ""]);
-      for (const branch of detail.branches) {
-        const mine = part.filter((invoice) => invoice.branch === branch.label);
-        for (const invoice of mine) lines.push([branch.label, invoice.numero, invoice.libelle, invoice.periode, excelDate(invoice.date), invoice.amount]);
-        if (mine.length > 0) lines.push([`Sous-total ${branch.label}`, `${mine.length} facture(s)`, "", "", "", sum(mine)]);
+    const rowOf = (label: string, rows: typeof flat): Array<string | number> => {
+      const row: Array<string | number> = [label];
+      for (const activity of activities) {
+        const part = rows.filter((invoice) => invoice.activity === activity);
+        row.push(part.length, sum(part));
       }
-      lines.push([`TOTAL ${ACTIVITY_LABELS[activity].toUpperCase()}`, `${part.length} facture(s)`, "", "", "", sum(part)]);
-      lines.push([]);
-    }
-    const detailSheet: SheetToWrite = {
-      name: "Détail des factures",
-      widths: [28, 24, 56, 18, 14, 20],
-      moneyCols: [5],
-      rows: [[`${partner} — détail des factures en attente au ${formatDate(asOf)}`], [], ["Succursale", "N° facture", "Libellé", "Période", "Date de facture", "Montant (DA)"], ...lines, ["TOTAL GÉNÉRAL", `${count} facture(s)`, "", "", "", total], [], [signature]],
+      row.push(rows.length, sum(rows));
+      return row;
     };
-    const bytes = writeWorkbook([summary, detailSheet], { author: actor.name, title: `Factures en attente — ${partner}` });
+    const summary = [header, ...detail.branches.map((branch) => rowOf(branch.label, flat.filter((invoice) => invoice.branch === branch.label))), rowOf("TOTAL", flat)];
+    const cards = [
+      { label: "Total à régler (DA)", value: total, money: true },
+      ...activities.slice(0, 2).map((activity) => ({ label: `${ACTIVITY_LABELS[activity]} (DA)`, value: sum(flat.filter((invoice) => invoice.activity === activity)), money: true })),
+    ];
+    const sections = activities.map((activity) => {
+      const part = flat.filter((invoice) => invoice.activity === activity);
+      return {
+        title: ACTIVITY_LABELS[activity],
+        count: part.length,
+        amount: sum(part),
+        branches: detail.branches
+          .map((branch) => {
+            const mine = part.filter((invoice) => invoice.branch === branch.label);
+            return { label: branch.label, amount: sum(mine), invoices: mine.map((invoice) => ({ numero: invoice.numero, libelle: invoice.libelle, periode: invoice.periode, date: invoice.date ? new Date(`${invoice.date}T12:00:00Z`) : null, amount: invoice.amount })) };
+          })
+          .filter((branch) => branch.invoices.length > 0),
+      };
+    });
+    const bytes = await writePartnerWorkbook({ partner, asOf: formatDate(asOf), signedBy: actor.name, cards, summary, sections, count, amount: total });
     await logAction(actor, "Extraction des paiements en attente (partenaire)", `${partner} – ${count} facture(s) – ${formatDA(total)}`, true);
     const slug = partner.replace(/[^A-Za-z0-9]+/g, "_");
     return ok({ name: `Paiements_en_attente_${slug}_${asOf}.xlsx`, bytes });

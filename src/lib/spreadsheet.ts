@@ -767,3 +767,200 @@ export async function writePaymentWorkbook(spec: PaymentWorkbookSpec): Promise<U
   const buffer = await wb.xlsx.writeBuffer();
   return new Uint8Array(buffer);
 }
+
+/** Facture d'une section du fichier partenaire. */
+export interface PartnerInvoiceSpec {
+  numero: string;
+  libelle: string;
+  periode: string;
+  date: Date | null;
+  amount: number;
+}
+
+/** Section d'activité (Assistance, BDG…) du fichier partenaire : factures groupées par succursale. */
+export interface PartnerSectionSpec {
+  title: string;
+  branches: Array<{ label: string; invoices: PartnerInvoiceSpec[]; amount: number }>;
+  count: number;
+  amount: number;
+}
+
+/** Contenu du fichier « paiements en attente » destiné à la direction financière d'un partenaire. */
+export interface PartnerWorkbookSpec {
+  partner: string;
+  /** Date de situation, déjà mise en forme (« 30/11/2026 »). */
+  asOf: string;
+  signedBy: string;
+  /** Cartes de synthèse : libellé et montant (DA) ou nombre. */
+  cards: Array<{ label: string; value: number; money: boolean }>;
+  /** Tableau de situation par succursale (première ligne = en-têtes, dernière = total). */
+  summary: Array<Array<string | number>>;
+  sections: PartnerSectionSpec[];
+  count: number;
+  amount: number;
+}
+
+/**
+ * Écrit le fichier des paiements en attente d'un partenaire : feuille « Situation » (cartes et tableau par succursale)
+ * et feuille « Détail des factures » (une section par activité, sous-totaux par succursale). Mise en page A4 paysage,
+ * en-têtes répétés, numérotation des pages, signature du compte connecté dans le fichier et en pied de feuille.
+ */
+export async function writePartnerWorkbook(spec: PartnerWorkbookSpec): Promise<Uint8Array> {
+  const ExcelRuntime = (await import("exceljs")).default;
+  const wb = new ExcelRuntime.Workbook();
+  const title = `Factures en attente de règlement — ${spec.partner}`;
+  wb.creator = spec.signedBy || "Allo Assistance";
+  wb.lastModifiedBy = spec.signedBy || "Allo Assistance";
+  wb.title = title;
+  const footer = `&L&8EURL ALLO ASSISTANCE — ${spec.partner}&C&8Établi par ${spec.signedBy.replace(/&/g, "&&")}&R&8Page &P / &N`;
+  const banner = (ws: ExcelJS.Worksheet, lastCol: number, subtitle: string): void => {
+    ws.mergeCells(1, 1, 1, lastCol);
+    const t = ws.getCell(1, 1);
+    t.value = title;
+    t.font = { bold: true, size: 16, color: { argb: "FFFFFFFF" } };
+    t.fill = etatsFill(PA_VIOLET);
+    t.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(1).height = 32;
+    ws.mergeCells(2, 1, 2, lastCol);
+    const s = ws.getCell(2, 1);
+    s.value = subtitle;
+    s.font = { italic: true, size: 10, color: { argb: "FF595959" } };
+    s.alignment = { indent: 1 };
+    for (let c = 1; c <= lastCol; c += 1) ws.getCell(3, c).border = { bottom: { style: "medium", color: { argb: PA_ORANGE } } };
+  };
+  const headRow = (row: ExcelJS.Row, rightFrom: number): void => {
+    row.height = 26;
+    row.eachCell({ includeEmpty: false }, (cell, col) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = etatsFill(PA_VIOLET);
+      cell.alignment = { vertical: "middle", horizontal: col >= rightFrom ? "right" : "left", wrapText: true, indent: 1 };
+      cell.border = PA_BORDER;
+    });
+  };
+  const subtitle = `Situation au ${spec.asOf} · établi par ${spec.signedBy} · montants en DA`;
+
+  // 1. Situation.
+  const ws1 = wb.addWorksheet("Situation", { views: [{ showGridLines: false }] });
+  const cols = spec.summary[0]?.length ?? 3;
+  ws1.getColumn(1).width = 34;
+  for (let c = 2; c <= cols; c += 1) ws1.getColumn(c).width = 20;
+  banner(ws1, Math.max(cols, 6), subtitle);
+  spec.cards.slice(0, 3).forEach((card, i) => {
+    const col = 1 + i * 2;
+    ws1.mergeCells(5, col, 5, col + 1);
+    ws1.mergeCells(6, col, 6, col + 1);
+    const l = ws1.getCell(5, col);
+    l.value = card.label;
+    l.font = { bold: true, size: 10, color: { argb: PA_VIOLET } };
+    l.alignment = { indent: 1 };
+    const v = ws1.getCell(6, col);
+    v.value = card.value;
+    v.numFmt = card.money ? "#,##0.00" : "0";
+    v.font = { bold: true, size: 16 };
+    v.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    for (const r of [5, 6]) for (const c of [col, col + 1]) ws1.getCell(r, c).fill = etatsFill(PA_TINT);
+    ws1.getCell(5, col).border = { left: { style: "thick", color: { argb: PA_ORANGE } } };
+    ws1.getCell(6, col).border = { left: { style: "thick", color: { argb: PA_ORANGE } } };
+  });
+  ws1.getRow(6).height = 30;
+  ws1.getCell(8, 1).value = "Situation par succursale";
+  ws1.getCell(8, 1).font = { bold: true, size: 12, color: { argb: PA_VIOLET } };
+  spec.summary.forEach((line, i) => {
+    const row = ws1.getRow(9 + i);
+    line.forEach((value, c) => {
+      row.getCell(c + 1).value = value;
+    });
+    if (i === 0) {
+      headRow(row, 2);
+      return;
+    }
+    const total = i === spec.summary.length - 1;
+    row.eachCell({ includeEmpty: true }, (cell, col) => {
+      if (col > line.length) return;
+      cell.border = PA_BORDER;
+      cell.alignment = { horizontal: col === 1 ? "left" : "right", indent: 1 };
+      if (col > 1 && col % 2 === 1 && (spec.summary[0]?.[col - 1] ?? "") !== "") cell.numFmt = "#,##0.00";
+      if (total) {
+        cell.font = { bold: true };
+        cell.fill = etatsFill(PA_TINT);
+      }
+    });
+  });
+  ws1.getCell(9 + spec.summary.length + 1, 1).value = `Établi par ${spec.signedBy}, le ${spec.asOf}`;
+  ws1.getCell(9 + spec.summary.length + 1, 1).font = { italic: true, size: 9, color: { argb: "FF595959" } };
+  ws1.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.7, header: 0.3, footer: 0.3 } };
+  ws1.headerFooter = { oddFooter: footer };
+
+  // 2. Détail.
+  const ws2 = wb.addWorksheet("Détail des factures", { views: [{ state: "frozen", ySplit: 3, showGridLines: false }] });
+  [28, 24, 56, 18, 14, 20].forEach((w, i) => {
+    ws2.getColumn(i + 1).width = w;
+  });
+  banner(ws2, 6, subtitle);
+  let r = 5;
+  for (const section of spec.sections) {
+    ws2.mergeCells(r, 1, r, 6);
+    const band = ws2.getCell(r, 1);
+    band.value = section.title.toUpperCase();
+    band.font = { bold: true, size: 12, color: { argb: PA_VIOLET } };
+    band.fill = etatsFill(PA_TINT);
+    band.border = { left: { style: "thick", color: { argb: PA_ORANGE } } };
+    band.alignment = { indent: 1, vertical: "middle" };
+    ws2.getRow(r).height = 22;
+    r += 1;
+    const head = ws2.getRow(r);
+    head.values = ["Succursale", "N° facture", "Libellé", "Période", "Date de facture", "Montant (DA)"];
+    headRow(head, 6);
+    for (const c of [4, 5]) head.getCell(c).alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    r += 1;
+    for (const branch of section.branches) {
+      for (const invoice of branch.invoices) {
+        const row = ws2.getRow(r);
+        row.values = [branch.label, invoice.numero, invoice.libelle, invoice.periode, invoice.date, invoice.amount];
+        row.eachCell({ includeEmpty: true }, (cell, col) => {
+          cell.border = PA_BORDER;
+          cell.alignment = { vertical: "middle", horizontal: col === 6 ? "right" : col >= 4 ? "center" : "left", indent: col === 6 ? 1 : 0, wrapText: col === 3 };
+        });
+        row.getCell(5).numFmt = "dd/mm/yyyy";
+        row.getCell(6).numFmt = "#,##0.00";
+        r += 1;
+      }
+      const sub = ws2.getRow(r);
+      sub.values = [`Sous-total ${branch.label}`, `${branch.invoices.length} facture(s)`, "", "", "", branch.amount];
+      sub.eachCell({ includeEmpty: true }, (cell) => {
+        cell.font = { bold: true };
+        cell.fill = etatsFill("FFF7F7F7");
+        cell.border = PA_BORDER;
+      });
+      sub.getCell(6).numFmt = "#,##0.00";
+      sub.getCell(6).alignment = { horizontal: "right", indent: 1 };
+      r += 1;
+    }
+    const total = ws2.getRow(r);
+    total.values = [`TOTAL ${section.title.toUpperCase()}`, `${section.count} facture(s)`, "", "", "", section.amount];
+    total.eachCell({ includeEmpty: true }, (cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = etatsFill(PA_VIOLET);
+    });
+    total.getCell(6).numFmt = "#,##0.00";
+    total.getCell(6).alignment = { horizontal: "right", indent: 1 };
+    total.height = 22;
+    r += 2;
+  }
+  const grand = ws2.getRow(r);
+  grand.values = ["TOTAL GÉNÉRAL", `${spec.count} facture(s)`, "", "", "", spec.amount];
+  grand.eachCell({ includeEmpty: true }, (cell) => {
+    cell.font = { bold: true, size: 12 };
+    cell.fill = etatsFill(PA_TINT);
+    cell.border = { top: { style: "medium", color: { argb: PA_ORANGE } }, bottom: { style: "medium", color: { argb: PA_ORANGE } } };
+  });
+  grand.getCell(6).numFmt = "#,##0.00";
+  grand.getCell(6).alignment = { horizontal: "right", indent: 1 };
+  grand.height = 26;
+  ws2.getCell(r + 2, 1).value = `Établi par ${spec.signedBy}, le ${spec.asOf}`;
+  ws2.getCell(r + 2, 1).font = { italic: true, size: 9, color: { argb: "FF595959" } };
+  ws2.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:3", margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.7, header: 0.3, footer: 0.3 } };
+  ws2.headerFooter = { oddFooter: footer };
+  const buffer = await wb.xlsx.writeBuffer();
+  return new Uint8Array(buffer);
+}
