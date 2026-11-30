@@ -8,6 +8,7 @@ import { TabsNav } from "@/components/common/tabs-nav";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BatchHistory, monthRank } from "@/features/transfers/components/batch-history";
+import { DeleteRejected } from "@/features/transfers/components/delete-rejected";
 import { MatchingPanel } from "@/features/transfers/components/matching-panel";
 import { RibFormDialog } from "@/features/transfers/components/rib-form-dialog";
 import { RibTable } from "@/features/transfers/components/rib-table";
@@ -115,7 +116,16 @@ export default async function TransfersPage({
                     ))}
                   </div>
                   {matchings?.success ? <MatchingPanel items={matchings.data.items} canEdit={matchings.data.canEdit} /> : null}
-                  {filtered.length ? <BatchHistory batches={filtered} /> : <StateMessage kind="empty" title="Aucun envoi pour ce filtre" />}
+                  {history.data.canEdit && filtered.some((batch) => batch.status === "rejete") ? (
+                    <div className="mb-2 flex justify-end">
+                      <DeleteRejected
+                        ids={filtered.filter((batch) => batch.status === "rejete").map((batch) => batch.id)}
+                        label={`Supprimer les ${filtered.filter((batch) => batch.status === "rejete").length} rejetés affichés`}
+                        confirmText={`Supprimer définitivement les ${filtered.filter((batch) => batch.status === "rejete").length} envois rejetés affichés ? Cette action est irréversible.`}
+                      />
+                    </div>
+                  ) : null}
+                  {filtered.length ? <BatchHistory batches={filtered} canEdit={history.data.canEdit} /> : <StateMessage kind="empty" title="Aucun envoi pour ce filtre" />}
                 </>
               );
             })()}

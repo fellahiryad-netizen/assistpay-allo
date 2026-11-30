@@ -275,6 +275,43 @@ export async function decideBatch(actor: AuthUser, input: DecideBatchInput): Pro
   return ok(result);
 }
 
+/**
+ * Supprime définitivement des envois **rejetés** (jamais un envoi validé ou en attente), par exemple quand l'envoi a été refait.
+ * Une ligne du relevé qui portait le titre d'un envoi supprimé retrouve le libellé de la banque. L'opération est écrite dans le journal.
+ */
+export async function deleteRejectedBatches(actor: AuthUser, input: { ids: string[] }): Promise<ActionResult<{ deleted: number }>> {
+  const guard = requireAccess(actor, "VIR", "EDIT");
+  if (!guard.success) return guard;
+  try {
+    const batches = await db.transferBatch.findMany({ where: { id: { in: input.ids } } });
+    if (batches.length === 0) return fail("Envoi introuvable.", "NOT_FOUND");
+    const notRejected = batches.filter((batch) => batch.status !== "rejete");
+    if (notRejected.length > 0) return fail(`Seuls les envois rejetés peuvent être supprimés (« ${notRejected[0]?.ref || notRejected[0]?.fichier} » ne l'est pas).`, "CONFLICT");
+    for (const batch of batches) {
+      const titled = await db.bankStatementLine.findMany({ where: { extra: { path: ["rapprocheEnvoi"], equals: batch.id } } });
+      for (const line of titled) {
+        const { libelleBanque, rapprocheEnvoi: _removed, rapprochePar: _by, ...rest } = obj(line.extra);
+        void _removed;
+        void _by;
+        await db.bankStatementLine.update({
+          where: { id: line.id },
+          data: { libelle: typeof libelleBanque === "string" && libelleBanque ? libelleBanque : line.libelle, extra: rest as Prisma.InputJsonObject },
+        });
+      }
+    }
+    await db.transferBatch.deleteMany({ where: { id: { in: batches.map((batch) => batch.id) }, status: "rejete" } });
+    await logAction(
+      actor,
+      "Envois de virements rejetés supprimés",
+      batches.map((batch) => `${batch.ref || batch.fichier} (${formatDA(decimalToNumber(batch.debit))}, ${batch.nb} virements)`).join(" ; "),
+    );
+    return ok({ deleted: batches.length });
+  } catch (error) {
+    console.error("[virements] suppression des rejets :", error);
+    return fail("La suppression n'a pas pu être faite.", "DATABASE");
+  }
+}
+
 /** Fichier Excel au format de la banque (ligne D puis lignes C). */
 export async function batchWorkbook(actor: AuthUser, id: string): Promise<ActionResult<{ name: string; bytes: Uint8Array }>> {
   const guard = requireAccess(actor, "VIR");

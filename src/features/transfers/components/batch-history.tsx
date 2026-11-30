@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { DeleteRejected } from "@/features/transfers/components/delete-rejected";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { TransferBatchDTO } from "@/features/transfers/types";
 import { round2 } from "@/utils/amounts";
@@ -21,7 +22,7 @@ export function monthRank(mois: string): number {
 }
 
 /** Historique des envois de virements, classés du plus récent au plus ancien et regroupés par mois. */
-export function BatchHistory({ batches }: Readonly<{ batches: TransferBatchDTO[] }>): React.JSX.Element {
+export function BatchHistory({ batches, canEdit = false }: Readonly<{ batches: TransferBatchDTO[]; canEdit?: boolean }>): React.JSX.Element {
   const sorted = [...batches].sort((a, b) => (b.annee ?? 0) - (a.annee ?? 0) || monthRank(b.mois) - monthRank(a.mois) || b.updatedAt.localeCompare(a.updatedAt));
   const groups: Array<{ key: string; label: string; items: TransferBatchDTO[] }> = [];
   for (const batch of sorted) {
@@ -42,12 +43,13 @@ export function BatchHistory({ batches }: Readonly<{ batches: TransferBatchDTO[]
             <TableHead className="text-right">Virements</TableHead>
             <TableHead>Statut</TableHead>
             <TableHead className="hidden md:table-cell">Relevé</TableHead>
+            {canEdit ? <TableHead className="text-right">Rejet</TableHead> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
           {groups.flatMap((group) => [
             <TableRow key={`h-${group.key}`} className="bg-muted/60 hover:bg-muted/60">
-              <TableCell colSpan={7} className="py-2 text-sm font-semibold">
+              <TableCell colSpan={canEdit ? 8 : 7} className="py-2 text-sm font-semibold">
                 {group.label}
                 <span className="ml-3 text-xs font-normal text-muted-foreground">
                   {group.items.length} envoi(s) · {formatDA(round2(group.items.reduce((sum, item) => sum + item.debit, 0)))} · {group.items.reduce((sum, item) => sum + item.nb, 0)} virements
@@ -73,6 +75,13 @@ export function BatchHistory({ batches }: Readonly<{ batches: TransferBatchDTO[]
                     <Badge variant={status.variant}>{status.label}</Badge>
                   </TableCell>
                   <TableCell className="hidden text-xs md:table-cell">{batch.statement ? `${formatDate(batch.statement.date)} (${batch.statement.status === "A_TRAITER" ? "à rapprocher" : "rapproché"})` : "—"}</TableCell>
+                  {canEdit ? (
+                    <TableCell className="text-right">
+                      {batch.status === "rejete" ? (
+                        <DeleteRejected ids={[batch.id]} label="Supprimer" confirmText={`Supprimer définitivement l'envoi rejeté « ${batch.ref || batch.fichier} » (${formatDA(batch.debit)}) ? Cette action est irréversible.`} />
+                      ) : null}
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               );
             }),

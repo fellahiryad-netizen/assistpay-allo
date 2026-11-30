@@ -5,12 +5,14 @@ import { z } from "zod";
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
 import {
   decideBatchSchema,
+  deleteBatchesSchema,
   matchingSchema,
   ribActionSchema,
   ribSaveSchema,
   sheetSchema,
   uploadCheckSchema,
   type DecideBatchInput,
+  type DeleteBatchesInput,
   type MatchingInput,
   type RibActionInput,
   type RibSaveInput,
@@ -18,7 +20,7 @@ import {
 } from "@/features/transfers/schemas";
 import { ribAction, saveRib } from "@/features/transfers/services/rib-service";
 import { rejectMatching, validateExactMatchings, validateMatching } from "@/features/transfers/services/transfer-matching";
-import { checkUploadedFile, computeSheet, decideBatch, generateSheet } from "@/features/transfers/services/transfer-service";
+import { checkUploadedFile, computeSheet, decideBatch, deleteRejectedBatches, generateSheet } from "@/features/transfers/services/transfer-service";
 import type { SheetLine } from "@/features/transfers/types";
 import { fail, type ActionResult } from "@/types";
 
@@ -89,6 +91,13 @@ export async function rejectMatchingAction(input: MatchingInput): Promise<Action
 /** Valide tous les rapprochements sans ambiguïté. */
 export async function validateExactMatchingsAction(): Promise<ActionResult<{ validated: number; skipped: number }>> {
   const result = await runAction(z.object({}), {}, (actor) => validateExactMatchings(actor));
+  if (result.success) refresh();
+  return result;
+}
+
+/** Supprime des envois rejetés (après confirmation dans l'écran). */
+export async function deleteRejectedBatchesAction(input: DeleteBatchesInput): Promise<ActionResult<{ deleted: number }>> {
+  const result = await runAction(deleteBatchesSchema, input, deleteRejectedBatches);
   if (result.success) refresh();
   return result;
 }

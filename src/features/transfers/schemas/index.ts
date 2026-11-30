@@ -70,3 +70,7 @@ export const ribQuerySchema = z.object({
   q: z.string().trim().max(120).optional().catch(undefined),
 });
 export type RibQuery = z.infer<typeof ribQuerySchema>;
+
+/** Suppression d'envois rejetés. */
+export const deleteBatchesSchema = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) });
+export type DeleteBatchesInput = z.infer<typeof deleteBatchesSchema>;
