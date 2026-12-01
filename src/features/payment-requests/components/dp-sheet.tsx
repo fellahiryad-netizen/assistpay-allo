@@ -1,4 +1,5 @@
 import type { PaymentRequestDTO } from "@/features/payment-requests/types";
+import { mentionsRefund } from "@/features/refunds/lib/refunds";
 import { amountInWords } from "@/utils/amounts";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -11,6 +12,7 @@ function Box({ checked }: Readonly<{ checked: boolean }>): React.JSX.Element {
 
 /** Fiche « Demande de paiement » (modèle EURL ALLO ASSISTANCE), prête à imprimer. */
 export function DpSheet({ data }: Readonly<{ data: DpSheetData }>): React.JSX.Element {
+  const isRefund = mentionsRefund(data.nature);
   const pieces = [...data.pieces.slice(0, 12)];
   // Pas de lignes pointillées vides : seules les pièces réelles sont imprimées (une ligne minimum).
   if (pieces.length === 0) pieces.push("");
@@ -69,7 +71,9 @@ export function DpSheet({ data }: Readonly<{ data: DpSheetData }>): React.JSX.El
         <span>BDG</span>
         <Box checked={data.produit === "BDG"} />
         <span>Autre</span>
-        <Box checked={data.produit === "Autre"} />
+        <Box checked={data.produit === "Autre" && !isRefund} />
+        <span>Remboursement</span>
+        <Box checked={isRefund} />
       </div>
       <div className="dp-row">
         <span className="dp-label">PIECES JOINTES</span>

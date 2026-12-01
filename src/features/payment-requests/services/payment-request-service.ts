@@ -233,7 +233,8 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
     const updated = await db.paymentRequest.update({
       where: { id: input.id },
       data: {
-        date: fromIsoDate(input.date),
+        // La date d'établissement d'origine ne change jamais (elle date le passif) : on ne la renseigne que si la demande n'en avait pas.
+        ...(current.date ? {} : { date: fromIsoDate(input.date) }),
         beneficiaire: input.beneficiaire,
         adresse: input.adresse,
         montant: input.montant,

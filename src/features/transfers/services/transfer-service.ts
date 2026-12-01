@@ -20,6 +20,8 @@ import {
 import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { getControlSettings } from "@/features/settings/services/settings-service";
 import { analyseTransfer, batchSignature, detectTransferSheet, extractTransferLines, type KnownAccount, type TransferKnowledge } from "@/features/transfers/services/transfer-check";
+import { batchProductLabel, type RefundRequestLite } from "@/features/transfers/lib/batch-product";
+import { loadRefundRequests } from "@/features/transfers/services/batch-product";
 import { productLabel, readTransferLines, storeTransferLine, type TransferLine } from "@/features/transfers/services/transfer-lines";
 import type { SheetLine, SheetRequest, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
 import { fail, ok, type ActionResult } from "@/types";
@@ -82,14 +84,14 @@ async function loadKnowledge(): Promise<TransferKnowledge & { ribs: ProviderRib[
   return { accounts, batches: known, byName, ribs, monthlyThreshold: settings.seuil };
 }
 
-function toBatchDTO(batch: TransferBatch, statement: TransferBatchDTO["statement"]): TransferBatchDTO {
+function toBatchDTO(batch: TransferBatch, statement: TransferBatchDTO["statement"], refunds: readonly RefundRequestLite[] = []): TransferBatchDTO {
   const extra = obj(batch.extra);
   return {
     id: batch.id,
     ref: batch.ref,
     fichier: batch.fichier,
     type: batch.type,
-    produit: productLabel(batch.type),
+    produit: batchProductLabel(batch.type, batch.lines, refunds, productLabel(batch.type)),
     annee: batch.annee,
     mois: batch.mois,
     debit: decimalToNumber(batch.debit),
@@ -114,10 +116,11 @@ export async function listBatches(actor: AuthUser, year: number | null): Promise
     const selected = year ? all.filter((batch) => batch.annee === year) : all;
     const debits = selected.map((batch) => batch.debit).filter((debit) => decimalToNumber(debit) > 0);
     const lines = debits.length && can(actor, "RELEVE") ? await db.bankStatementLine.findMany({ where: { sens: "DEBIT", montant: { in: debits } }, select: { montant: true, date: true, status: true } }) : [];
+    const refunds = await loadRefundRequests();
     return ok({
       batches: selected.map((batch) => {
         const match = lines.find((line) => Math.abs(decimalToNumber(line.montant) - decimalToNumber(batch.debit)) < 0.01);
-        return toBatchDTO(batch, match ? { date: toIsoDate(match.date) ?? "", status: match.status } : null);
+        return toBatchDTO(batch, match ? { date: toIsoDate(match.date) ?? "", status: match.status } : null, refunds);
       }),
       years,
       canEdit: can(actor, "VIR", "EDIT"),
@@ -141,7 +144,7 @@ export async function getBatch(actor: AuthUser, id: string): Promise<ActionResul
     fileName: batch.fichier,
     selfId: batch.id,
   });
-  return ok({ batch: toBatchDTO(batch, null), analysis, canEdit: can(actor, "VIR", "EDIT"), isAdmin: actor.isAdmin });
+  return ok({ batch: toBatchDTO(batch, null, await loadRefundRequests()), analysis, canEdit: can(actor, "VIR", "EDIT"), isAdmin: actor.isAdmin });
 }
 
 /**

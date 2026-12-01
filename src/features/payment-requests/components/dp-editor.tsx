@@ -104,7 +104,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
 
   const field = (key: "beneficiaire" | "adresse" | "nature" | "montant" | "date", label: string, type = "text"): React.JSX.Element => (
     <Field id={`dp-${key}`} label={label}>
-      <Input id={`dp-${key}`} type={type} value={values[key]} disabled={!canEdit} onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} />
+      <Input id={`dp-${key}`} type={type} value={values[key]} disabled={!canEdit || (key === "date" && Boolean(request.date))} title={key === "date" && request.date ? "La date d'établissement d'origine ne se modifie pas." : undefined} onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} />
     </Field>
   );
 

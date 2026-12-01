@@ -9,6 +9,8 @@ import { alignStatementTitles } from "@/features/statement/services/title-servic
 import { lineRefusals } from "@/features/statement/services/statement-service";
 import { proposeMatches, type MatchLine } from "@/features/transfers/lib/matching";
 import { decideBatch } from "@/features/transfers/services/transfer-service";
+import { batchProductLabel } from "@/features/transfers/lib/batch-product";
+import { loadRefundRequests } from "@/features/transfers/services/batch-product";
 import { productLabel } from "@/features/transfers/services/transfer-lines";
 import { fail, ok, type ActionResult } from "@/types";
 import { toIsoDate } from "@/utils/dates";
@@ -70,6 +72,7 @@ export async function listMatchings(actor: AuthUser): Promise<ActionResult<{ ite
       refused: lineRefusals(row.extra),
       claimedBy: claimedBy(row.extra),
     }));
+    const refunds = await loadRefundRequests();
     const proposals = proposeMatches(batches.map((batch) => ({ id: batch.id, debit: decimalToNumber(batch.debit) })), lines);
     const items: MatchingDTO[] = proposals.flatMap((proposal) => {
       const batch = batches.find((entry) => entry.id === proposal.batchId);
@@ -80,7 +83,7 @@ export async function listMatchings(actor: AuthUser): Promise<ActionResult<{ ite
         {
           batchId: batch.id,
           ref: batch.ref || batch.fichier,
-          produit: productLabel(batch.type),
+          produit: batchProductLabel(batch.type, batch.lines, refunds, productLabel(batch.type)),
           mois: batch.mois,
           annee: batch.annee,
           nb: batch.nb,
