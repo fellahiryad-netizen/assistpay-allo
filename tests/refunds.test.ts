@@ -58,3 +58,18 @@ describe("remboursement incomplet", () => {
     expect(refundStatus({}, "Règlement de facture prestataire")).toBeNull();
   });
 });
+
+import { requestDate } from "@/features/refunds/lib/refunds";
+
+describe("date d'établissement d'une ancienne demande", () => {
+  it("garde la date enregistrée", () => {
+    expect(requestDate("2026-03-05", { factures: [{ n: "1", d: "2026-02-01" }] })).toBe("2026-03-05");
+  });
+  it("reprend la date de la facture quand la demande n'en a pas", () => {
+    expect(requestDate(null, { factures: [{ n: "", d: "" }, { n: "2", d: "2026-09-27" }] })).toBe("2026-09-27");
+  });
+  it("reste vide quand rien n'est connu", () => {
+    expect(requestDate(null, { factures: [{ n: "", d: "" }] })).toBeNull();
+    expect(requestDate(null, null)).toBeNull();
+  });
+});

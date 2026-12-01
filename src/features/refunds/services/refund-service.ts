@@ -5,7 +5,7 @@ import { requireAccess, requireAdmin } from "@/features/access/services/access-r
 import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
-import { DEFAULT_REFUND_COMPANIES, normalizeCompany, readRefund, refundStatus, summarizeRefunds, type RefundCompany, type RefundRow } from "@/features/refunds/lib/refunds";
+import { DEFAULT_REFUND_COMPANIES, normalizeCompany, readRefund, refundStatus, requestDate, summarizeRefunds, type RefundCompany, type RefundRow } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult } from "@/types";
 import { toIsoDate, todayIso } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
@@ -76,7 +76,7 @@ export async function listRefunds(actor: AuthUser, filters: RefundFilters): Prom
       all.push({
         id: request.id,
         ref: request.ref,
-        date: toIsoDate(request.date),
+        date: requestDate(toIsoDate(request.date), request.extra),
         beneficiaire: request.beneficiaire,
         montant: decimalToNumber(request.montant),
         nature: request.nature,

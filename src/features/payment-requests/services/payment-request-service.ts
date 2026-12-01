@@ -10,7 +10,7 @@ import type { DpCreateInput, DpLinkInput, DpPrintListInput, DpQuery, DpUpdateInp
 import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/features/payment-requests/services/dp-import-parser";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { getRefundCompanies } from "@/features/refunds/services/refund-service";
-import { normalizeCompany, readRefund, refundNature, refundStatus } from "@/features/refunds/lib/refunds";
+import { normalizeCompany, readRefund, requestDate, refundNature, refundStatus } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { fromIsoDate, toIsoDate, todayIso } from "@/utils/dates";
@@ -116,7 +116,7 @@ function toDTO(request: PaymentRequest, invoices: InvoiceLite[]): PaymentRequest
     id: request.id,
     num: request.num,
     ref: request.ref,
-    date: toIsoDate(request.date),
+    date: requestDate(toIsoDate(request.date), request.extra),
     beneficiaire: request.beneficiaire,
     adresse: request.adresse,
     montant: decimalToNumber(request.montant),

@@ -103,3 +103,18 @@ export function refundStatus(extra: unknown, nature: string): "complet" | "incom
   const pending = Boolean(extra && typeof extra === "object" && !Array.isArray(extra) && (extra as Record<string, unknown>).remboursement);
   return pending || mentionsRefund(nature) ? "incomplet" : null;
 }
+
+/**
+ * Date d'établissement d'une demande : la date enregistrée ; à défaut (anciennes demandes venues du classeur Excel,
+ * qui n'avaient pas de date) la date de la première facture indiquée sur la demande, pour ne pas perdre le passif.
+ */
+export function requestDate(date: string | null, extra: unknown): string | null {
+  if (date) return date;
+  const factures = extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>).factures : null;
+  if (!Array.isArray(factures)) return null;
+  for (const item of factures) {
+    const value = item && typeof item === "object" ? (item as { d?: unknown }).d : null;
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  }
+  return null;
+}
