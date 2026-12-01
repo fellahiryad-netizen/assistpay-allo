@@ -75,6 +75,8 @@ export interface InvoiceListResult {
   cumul: string[] | null;
   /** Virement cumulé qui a réglé la facture (id de la ligne → date, montant du virement, nombre de factures). */
   cumulPaid: Record<string, { date: string; montant: number; nb: number }>;
+  /** Lot de virements groupé qui a payé chaque facture fournisseur réglée (clé : id de la facture). */
+  lots: Record<string, string>;
   /** Avoirs rattachés aux factures de la page (id de la ligne → avoirs actifs, total, net). */
   avoirs: Record<string, AvoirBadgeDTO>;
   /** Factures émises (module Facturation) liées aux lignes de la page : id de la ligne → id de la facture imprimable. */

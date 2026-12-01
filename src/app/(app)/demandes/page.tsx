@@ -14,6 +14,8 @@ import { DpPrintPicker } from "@/features/payment-requests/components/dp-print-p
 import { DpList } from "@/features/payment-requests/components/dp-list";
 import { NewRequestButton } from "@/features/payment-requests/components/new-request-button";
 import { dpQuerySchema, type DpQuery } from "@/features/payment-requests/schemas";
+import { MissingDebitsCard } from "@/features/payment-requests/components/missing-debits-card";
+import { listMissingDebits } from "@/features/payment-requests/services/dp-debit-service";
 import { listRequests } from "@/features/payment-requests/services/payment-request-service";
 import { formatDA } from "@/utils/format";
 
@@ -39,8 +41,10 @@ export default async function RequestsPage({
     return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Demandes de paiement indisponibles" message={result.error} />;
   }
   const data = result.data;
+  const missing = await listMissingDebits(user);
   return (
     <>
+      {missing.success ? <MissingDebitsCard items={missing.data} /> : null}
       <PageHeader
         title="Demandes de paiement"
         description={`Prochaine demande : n° ${data.nextRef} · ${data.total} demande(s), total ${formatDA(data.sumMontant)}`}

@@ -41,6 +41,7 @@ export interface InvoiceTableProps {
   printable?: Record<string, string>;
   /** id de la facture → virement cumulé qui l'a réglée. */
   cumulPaid?: Record<string, { date: string; montant: number; nb: number }>;
+  lots?: Record<string, string>;
   /** id de la facture → avoirs actifs rattachés. */
   avoirs?: Record<string, AvoirBadgeDTO>;
   isAdmin?: boolean;
@@ -50,7 +51,7 @@ export interface InvoiceTableProps {
  * Liste des factures (cartes sur mobile, tableau à partir de la tablette) avec règlement en un clic.
  * Le passage à « Réglé » est affiché immédiatement (useOptimistic) puis confirmé par le serveur.
  */
-export function InvoiceTable({ items, canEdit, today, showSens, printable = {}, cumulPaid = {}, avoirs = {}, isAdmin = false }: Readonly<InvoiceTableProps>): React.JSX.Element {
+export function InvoiceTable({ items, canEdit, today, showSens, printable = {}, cumulPaid = {}, lots = {}, avoirs = {}, isAdmin = false }: Readonly<InvoiceTableProps>): React.JSX.Element {
   const [optimisticItems, applyPatch] = useOptimisticInvoices(items);
   const [, startTransition] = useTransition();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -169,7 +170,7 @@ export function InvoiceTable({ items, canEdit, today, showSens, printable = {}, 
             </div>
             <div className="mt-2 flex items-end justify-between gap-2">
               <div className="text-xs text-muted-foreground">
-                {showSens ? <SensBadge sens={invoice.sens} /> : null} {formatDate(invoice.dateOperation ?? invoice.dateFacture)}
+                {showSens ? <SensBadge sens={invoice.sens} /> : null} {formatDate(invoice.dateOperation ?? invoice.dateFacture)}{lots[invoice.id] ? ` · ${lots[invoice.id]}` : ""}
               </div>
               <p className="font-semibold tabular-nums">{formatDA(invoice.montant)}</p>
             </div>
@@ -192,6 +193,7 @@ export function InvoiceTable({ items, canEdit, today, showSens, printable = {}, 
               <TableHead>Partenaire / catégorie</TableHead>
               <TableHead className="text-right">Montant (DA)</TableHead>
               <TableHead>Date de règlement</TableHead>
+              <TableHead>Virement groupé</TableHead>
               <TableHead>État</TableHead>
               <TableHead>Par</TableHead>
               <TableHead className="text-right">
@@ -234,6 +236,7 @@ export function InvoiceTable({ items, canEdit, today, showSens, printable = {}, 
                       <span className="block text-xs text-muted-foreground">{[invoice.mode ? MODE_SHORT[invoice.mode] : "", invoice.cheque].filter(Boolean).join(" ")}</span>
                     ) : null}
                   </TableCell>
+                  <TableCell className="max-w-48 text-sm font-medium">{lots[invoice.id] ?? "—"}</TableCell>
                   <TableCell>
                     <StatusBadge status={invoice.status} />
                     {cumulBadge(invoice.id)}

@@ -14,6 +14,7 @@ import {
   previewRequestImport,
   updateRequest,
 } from "@/features/payment-requests/services/payment-request-service";
+import { createMissingDebitsAfterImport } from "@/features/payment-requests/services/dp-debit-service";
 import { applySupplierImport, previewSupplierImport, type SupplierPlan } from "@/features/payment-requests/services/supplier-import";
 import type { DpImportPlan, DpInvoiceOption, DpPrintableDTO, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { ok, type ActionResult } from "@/types";
@@ -64,8 +65,16 @@ export async function previewRequestImportAction(formData: FormData): Promise<Ac
 
 /** Application de l'import d'un classeur de demandes. */
 export async function applyRequestImportAction(formData: FormData): Promise<ActionResult<{ created: string[]; updated: number }>> {
-  const result = await runUploadAction(formData, applyRequestImport);
-  if (result.success) refresh();
+  // Les demandes importées laissent aussitôt leur débit dans « Factures fournisseurs ».
+  const result = await runUploadAction(formData, async (actor, file) => {
+    const done = await applyRequestImport(actor, file);
+    if (done.success) await createMissingDebitsAfterImport(actor);
+    return done;
+  });
+  if (result.success) {
+    refresh();
+    revalidatePath("/factures");
+  }
   return result;
 }
 

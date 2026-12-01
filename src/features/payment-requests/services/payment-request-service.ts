@@ -58,10 +58,10 @@ function productOfInvoice(categorie: string, nature: string): DpProduct {
   return "Autre";
 }
 
-type InvoiceLite = { id: string; legacyId: string; numero: string; tiers: string; montant: Prisma.Decimal; status: string; dateOperation: Date | null; sens: string };
+export type InvoiceLite = { id: string; legacyId: string; numero: string; tiers: string; montant: Prisma.Decimal; status: string; dateOperation: Date | null; sens: string };
 
 /** Factures reliées : par identifiant si la demande en a, sinon par n° de facture et bénéficiaire. */
-function linkedInvoices(request: PaymentRequest, byLegacy: Map<string, InvoiceLite>, debitByNumber: Map<string, InvoiceLite[]>): InvoiceLite[] {
+export function linkedInvoices(request: PaymentRequest, byLegacy: Map<string, InvoiceLite>, debitByNumber: Map<string, InvoiceLite[]>): InvoiceLite[] {
   if (request.invoiceIds.length) return request.invoiceIds.flatMap((id) => (byLegacy.get(id) ? [byLegacy.get(id) as InvoiceLite] : []));
   const out: InvoiceLite[] = [];
   for (const facture of storedFactures(request.extra)) {
@@ -93,7 +93,7 @@ function paymentState(invoices: InvoiceLite[]): PaymentRequestDTO["payment"] {
   return { state, label, invoices: list };
 }
 
-async function invoiceMaps(requests: PaymentRequest[]): Promise<{ byLegacy: Map<string, InvoiceLite>; debitByNumber: Map<string, InvoiceLite[]> }> {
+export async function invoiceMaps(requests: PaymentRequest[]): Promise<{ byLegacy: Map<string, InvoiceLite>; debitByNumber: Map<string, InvoiceLite[]> }> {
   const ids = [...new Set(requests.flatMap((request) => request.invoiceIds))];
   const select = { id: true, legacyId: true, numero: true, tiers: true, montant: true, status: true, dateOperation: true, sens: true } as const;
   const byIds = ids.length ? await db.invoice.findMany({ where: { legacyId: { in: ids } }, select }) : [];
