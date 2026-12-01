@@ -96,6 +96,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/suppressions", label: "Historique des suppressions", icon: "alert", module: "history" },
       { href: "/acces", label: "Utilisateurs et accès", icon: "users", module: "admin" },
       { href: "/journal", label: "Journal des actions", icon: "journal", module: "all" },
+      { href: "/monitoring", label: "Monitoring", icon: "dashboard", module: "admin" },
       { href: "/compte", label: "Mon compte", icon: "account", module: "all" },
     ],
   },
