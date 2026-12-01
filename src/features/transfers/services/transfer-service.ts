@@ -290,19 +290,25 @@ export async function deleteRejectedBatches(actor: AuthUser, input: { ids: strin
     if (batches.length === 0) return fail("Envoi introuvable.", "NOT_FOUND");
     const notRejected = batches.filter((batch) => batch.status !== "rejete");
     if (notRejected.length > 0) return fail(`Seuls les envois rejetés peuvent être supprimés (« ${notRejected[0]?.ref || notRejected[0]?.fichier} » ne l'est pas).`, "CONFLICT");
-    for (const batch of batches) {
-      const titled = await db.bankStatementLine.findMany({ where: { extra: { path: ["rapprocheEnvoi"], equals: batch.id } } });
-      for (const line of titled) {
-        const { libelleBanque, rapprocheEnvoi: _removed, rapprochePar: _by, ...rest } = obj(line.extra);
-        void _removed;
-        void _by;
-        await db.bankStatementLine.update({
-          where: { id: line.id },
-          data: { libelle: typeof libelleBanque === "string" && libelleBanque ? libelleBanque : line.libelle, extra: rest as Prisma.InputJsonObject },
-        });
-      }
-    }
-    await db.transferBatch.deleteMany({ where: { id: { in: batches.map((batch) => batch.id) }, status: "rejete" } });
+    // Tout ou rien : les lignes du relevé retrouvent leur libellé et les envois disparaissent dans la même transaction.
+    await db.$transaction(
+      async (tx) => {
+        for (const batch of batches) {
+          const titled = await tx.bankStatementLine.findMany({ where: { extra: { path: ["rapprocheEnvoi"], equals: batch.id } } });
+          for (const line of titled) {
+            const { libelleBanque, rapprocheEnvoi: _removed, rapprochePar: _by, ...rest } = obj(line.extra);
+            void _removed;
+            void _by;
+            await tx.bankStatementLine.update({
+              where: { id: line.id },
+              data: { libelle: typeof libelleBanque === "string" && libelleBanque ? libelleBanque : line.libelle, extra: rest as Prisma.InputJsonObject },
+            });
+          }
+        }
+        await tx.transferBatch.deleteMany({ where: { id: { in: batches.map((batch) => batch.id) }, status: "rejete" } });
+      },
+      { timeout: 30000, maxWait: 10000 },
+    );
     await logAction(
       actor,
       "Envois de virements rejetés supprimés",
@@ -489,9 +495,16 @@ async function nextFileName(prefix: string): Promise<string> {
   return `${prefix}_${max + 1}`;
 }
 
+/** Une demande de paiement est déjà partie dans un autre état de virements. */
+class AlreadySentError extends Error {
+  constructor(readonly ref: string) {
+    super(`Demande ${ref} déjà envoyée`);
+  }
+}
+
 /**
- * Génère l'état des virements d'un produit : enregistre l'envoi « en attente » (contrôlé),
- * complète le référentiel RIB (nouveaux comptes, changements signalés) et marque les demandes « virement préparé ».
+ * Génère l'état des virements d'un produit : enregistre l'envoi « en attente » (contrôlé) et marque les demandes « virement préparé »
+ * en une seule transaction (tout ou rien), puis complète le référentiel RIB (nouveaux comptes, changements signalés).
  */
 export async function generateSheet(actor: AuthUser, input: SheetInput): Promise<ActionResult<{ batchId: string; name: string; batches: Array<{ id: string; name: string }> }>> {
   const guard = requireAccess(actor, "VIR", "EDIT");
@@ -511,41 +524,57 @@ export async function generateSheet(actor: AuthUser, input: SheetInput): Promise
     const fileCount = Math.max(...lines.map((line) => line.parts.length));
     const today = todayIso();
     const knowledge = await loadKnowledge();
-    const created: Array<{ id: string; name: string }> = [];
-    for (let k = 0; k < fileCount; k++) {
-      const name = `${prefix}_${startNumber + k}`;
-      const credits: TransferLine[] = [];
-      for (const line of lines) {
-        const amount = line.parts[k];
-        const parts = ribParts(line.rib);
-        if (amount === undefined || !parts) continue;
-        credits.push({ row: 0, banque: parts.banque, agence: parts.agence, compte: parts.compte, cle: parts.cle, nom: line.nom, prenom: line.prenom, adresse: line.adresse, montant: amount, sens: "C" });
-      }
-      const fileTotal = round2(credits.reduce((sum, credit) => sum + credit.montant, 0));
-      const stored: TransferLine[] = [
-        { row: 2, banque: DONOR.banque, agence: DONOR.agence, compte: DONOR.compte, cle: DONOR.cle, nom: DONOR.nom, prenom: DONOR.prenom, adresse: DONOR.adresse, montant: fileTotal, sens: "D" },
-        ...credits.map((credit, index) => ({ ...credit, row: index + 3 })),
-      ];
-      const analysis = analyseTransfer(stored, knowledge, { type: input.product, mois: MONTHS_FR[Number(today.slice(5, 7)) - 1] ?? "", fileName: `${name}.xlsx`, selfId: null });
-      const batch = await db.transferBatch.create({
-        data: {
-          legacyId: `env-${crypto.randomUUID()}`,
-          ref: name,
-          fichier: `${name}.xlsx`,
-          type: input.product,
-          annee: Number(today.slice(0, 4)),
-          mois: MONTHS_FR[Number(today.slice(5, 7)) - 1] ?? "",
-          debit: fileTotal,
-          credit: fileTotal,
-          nb: credits.length,
-          status: "attente",
-          verdict: analysis.verdict,
-          lines: stored.map(storeTransferLine) as Prisma.InputJsonValue,
-          extra: { src: "crm", cree: actor.name, demandes: k === 0 ? lines.flatMap((line) => line.requestIds) : [], ...(fileCount > 1 ? { partie: `${k + 1}/${fileCount}` } : {}) },
-        },
-      });
-      created.push({ id: batch.id, name });
-    }
+    // Tout ou rien : les états, et le marquage « envoyé » des demandes, s'écrivent dans la même transaction.
+    // Une demande déjà envoyée (par un autre état généré entre-temps) arrête tout : pas de double paiement.
+    const requestIds = [...new Set(lines.flatMap((line) => line.requestIds))];
+    const created: Array<{ id: string; name: string }> = await db.$transaction(
+      async (tx) => {
+        const made: Array<{ id: string; name: string }> = [];
+        const rows = await tx.paymentRequest.findMany({ where: { id: { in: requestIds } } });
+        const already = rows.find((row) => Boolean(obj(row.extra).virEnvoi));
+        if (already) throw new AlreadySentError(already.ref);
+        for (let k = 0; k < fileCount; k++) {
+          const name = `${prefix}_${startNumber + k}`;
+          const credits: TransferLine[] = [];
+          for (const line of lines) {
+            const amount = line.parts[k];
+            const parts = ribParts(line.rib);
+            if (amount === undefined || !parts) continue;
+            credits.push({ row: 0, banque: parts.banque, agence: parts.agence, compte: parts.compte, cle: parts.cle, nom: line.nom, prenom: line.prenom, adresse: line.adresse, montant: amount, sens: "C" });
+          }
+          const fileTotal = round2(credits.reduce((sum, credit) => sum + credit.montant, 0));
+          const stored: TransferLine[] = [
+            { row: 2, banque: DONOR.banque, agence: DONOR.agence, compte: DONOR.compte, cle: DONOR.cle, nom: DONOR.nom, prenom: DONOR.prenom, adresse: DONOR.adresse, montant: fileTotal, sens: "D" },
+            ...credits.map((credit, index) => ({ ...credit, row: index + 3 })),
+          ];
+          const analysis = analyseTransfer(stored, knowledge, { type: input.product, mois: MONTHS_FR[Number(today.slice(5, 7)) - 1] ?? "", fileName: `${name}.xlsx`, selfId: null });
+          const batch = await tx.transferBatch.create({
+            data: {
+              legacyId: `env-${crypto.randomUUID()}`,
+              ref: name,
+              fichier: `${name}.xlsx`,
+              type: input.product,
+              annee: Number(today.slice(0, 4)),
+              mois: MONTHS_FR[Number(today.slice(5, 7)) - 1] ?? "",
+              debit: fileTotal,
+              credit: fileTotal,
+              nb: credits.length,
+              status: "attente",
+              verdict: analysis.verdict,
+              lines: stored.map(storeTransferLine) as Prisma.InputJsonValue,
+              extra: { src: "crm", cree: actor.name, demandes: k === 0 ? lines.flatMap((line) => line.requestIds) : [], ...(fileCount > 1 ? { partie: `${k + 1}/${fileCount}` } : {}) },
+            },
+          });
+          made.push({ id: batch.id, name });
+        }
+        const sentName = made.map((entry) => entry.name).join(", ");
+        for (const row of rows) {
+          await tx.paymentRequest.update({ where: { id: row.id }, data: { extra: { ...obj(row.extra), virEnvoi: { ref: sentName, le: new Date().toISOString(), par: actor.name } } as Prisma.InputJsonObject } });
+        }
+        return made;
+      },
+      { timeout: 60000, maxWait: 10000 },
+    );
     const name = created.map((entry) => entry.name).join(", ");
     const total = computed.data.total;
     const first = created[0];
@@ -589,16 +618,10 @@ export async function generateSheet(actor: AuthUser, input: SheetInput): Promise
       });
       await logAction(actor, "RIB prestataire saisi", `${name2} – ${line.rib} (${name})`);
     }
-    for (const line of lines) {
-      for (const requestId of line.requestIds) {
-        const request = await db.paymentRequest.findUnique({ where: { id: requestId } });
-        if (!request) continue;
-        await db.paymentRequest.update({ where: { id: requestId }, data: { extra: { ...obj(request.extra), virEnvoi: { ref: name, le: new Date().toISOString(), par: actor.name } } as Prisma.InputJsonObject } });
-      }
-    }
     await logAction(actor, "État des virements généré", `${name} – ${TRANSFER_PRODUCTS[input.product].label} – ${computed.data.transfers} virement(s) – ${formatDA(total)}`);
     return ok({ batchId: first.id, name, batches: created });
   } catch (error) {
+    if (error instanceof AlreadySentError) return fail(`La demande ${error.ref} a déjà été envoyée dans un autre état de virements. Rien n'a été généré : relancez le calcul.`, "CONFLICT");
     console.error("[virements] génération :", error);
     return fail("L'état des virements n'a pas pu être généré.", "DATABASE");
   }
