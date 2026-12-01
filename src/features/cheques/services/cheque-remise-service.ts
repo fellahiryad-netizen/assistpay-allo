@@ -1,0 +1,172 @@
+import { db } from "@/lib/db";
+import type { Invoice, Prisma } from "@/generated/prisma/client";
+import { requireAccess } from "@/features/access/services/access-rules";
+import type { AuthUser } from "@/features/access/types";
+import { chequeNumberKey, remiseBalanced, remiseGap, type ChequeRemise, type RemiseLite } from "@/features/cheques/lib/cheques-remise";
+import { readExtra } from "@/features/invoices/services/invoice-extra";
+import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
+import { logAction } from "@/features/journal/services/journal-service";
+import { fail, ok, type ActionResult } from "@/types";
+import { toIsoDate } from "@/utils/dates";
+import { formatDA } from "@/utils/format";
+
+const KEY = "cheques-remise";
+
+/** Facture couverte par un chèque en remise. */
+export interface RemiseInvoice {
+  id: string;
+  tiers: string;
+  numero: string;
+  libelle: string;
+  montant: number;
+  dateFacture: string | null;
+  status: "EN_ATTENTE" | "REGLE";
+  dateOperation: string | null;
+}
+
+/** Chèque en remise avec l'état de ses factures. */
+export interface RemiseView extends ChequeRemise {
+  invoices: RemiseInvoice[];
+  /** « en_remise » : factures en attente ; « rapproche » : toutes réglées au relevé ; « annule » : retiré. */
+  state: "en_remise" | "rapproche" | "annule";
+  /** Date du règlement (date du relevé) quand le chèque est rapproché. */
+  reglesLe: string | null;
+}
+
+/** Facture en attente que l'on peut ajouter à un chèque. */
+export type RemiseCandidate = Omit<RemiseInvoice, "status" | "dateOperation">;
+
+function read(value: Prisma.JsonValue | undefined): ChequeRemise[] {
+  const items = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>).items : null;
+  return Array.isArray(items) ? (items as ChequeRemise[]) : [];
+}
+
+async function load(): Promise<ChequeRemise[]> {
+  const row = await db.setting.findUnique({ where: { key: KEY } });
+  return read(row?.value);
+}
+
+async function save(items: ChequeRemise[]): Promise<void> {
+  const value = JSON.parse(JSON.stringify({ items: items.slice(0, 500) })) as Prisma.InputJsonValue;
+  await db.setting.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
+}
+
+function extraObject(value: Prisma.JsonValue): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? { ...(value as Record<string, unknown>) } : {};
+}
+
+function toInvoice(row: Invoice): RemiseInvoice {
+  return {
+    id: row.id,
+    tiers: row.tiers,
+    numero: row.numero,
+    libelle: row.libelle,
+    montant: decimalToNumber(row.montant),
+    dateFacture: toIsoDate(row.dateFacture),
+    status: row.status === "REGLE" ? "REGLE" : "EN_ATTENTE",
+    dateOperation: toIsoDate(row.dateOperation),
+  };
+}
+
+/** Chèques en remise et factures clients encore libres, pour la fenêtre de saisie (accès aux factures clients). */
+export async function listChequeRemises(actor: AuthUser): Promise<ActionResult<{ remises: RemiseView[]; candidates: RemiseCandidate[]; canEdit: boolean }>> {
+  const guard = requireAccess(actor, "FCLI");
+  if (!guard.success) return guard;
+  try {
+    const items = await load();
+    const ids = [...new Set(items.flatMap((item) => item.invoiceIds))];
+    const rows = ids.length ? await db.invoice.findMany({ where: { id: { in: ids } } }) : [];
+    const remises = items.map((item): RemiseView => {
+      const invoices = item.invoiceIds.map((id) => rows.find((row) => row.id === id)).filter((row): row is Invoice => Boolean(row)).map(toInvoice);
+      const settled = invoices.length > 0 && invoices.every((invoice) => invoice.status === "REGLE");
+      const dates = invoices.map((invoice) => invoice.dateOperation).filter((date): date is string => Boolean(date)).sort();
+      return { ...item, invoices, state: item.status === "annule" ? "annule" : settled ? "rapproche" : "en_remise", reglesLe: settled ? (dates[dates.length - 1] ?? null) : null };
+    });
+    const taken = new Set(items.filter((item) => item.status === "remise").flatMap((item) => item.invoiceIds));
+    const pending = await db.invoice.findMany({ where: { sens: "CREDIT", status: "EN_ATTENTE", archived: false, payroll: false }, orderBy: [{ tiers: "asc" }, { dateFacture: "asc" }] });
+    const candidates = pending
+      .filter((row) => !taken.has(row.id) && (readExtra(row.extra).paiements ?? []).length === 0)
+      .map((row): RemiseCandidate => {
+        const { status: _status, dateOperation: _date, ...rest } = toInvoice(row);
+        return rest;
+      });
+    return ok({ remises, candidates, canEdit: requireAccess(actor, "FCLI", "EDIT").success });
+  } catch (error) {
+    console.error("[cheques] liste impossible :", error);
+    return fail("Les chèques en remise n'ont pas pu être chargés.", "DATABASE");
+  }
+}
+
+/** Données d'un nouveau chèque en remise. */
+export interface NewRemiseInput {
+  numero: string;
+  banque: string;
+  montant: number;
+  dateRemise: string;
+  invoiceIds: string[];
+}
+
+/** Enregistre un chèque en remise : les factures restent en attente jusqu'au rapprochement du relevé. */
+export async function createChequeRemise(actor: AuthUser, input: NewRemiseInput): Promise<ActionResult<{ id: string }>> {
+  const guard = requireAccess(actor, "FCLI", "EDIT");
+  if (!guard.success) return guard;
+  try {
+    if (!chequeNumberKey(input.numero)) return fail("Le numéro du chèque doit comporter au moins 5 chiffres.", "VALIDATION");
+    const items = await load();
+    const key = chequeNumberKey(input.numero);
+    if (items.some((item) => item.status === "remise" && chequeNumberKey(item.numero) === key)) return fail("Ce chèque est déjà en remise.", "CONFLICT");
+    const rows = await db.invoice.findMany({ where: { id: { in: input.invoiceIds } } });
+    if (rows.length !== new Set(input.invoiceIds).size) return fail("Une des factures est introuvable.", "NOT_FOUND");
+    const taken = new Set(items.filter((item) => item.status === "remise").flatMap((item) => item.invoiceIds));
+    const bad = rows.find((row) => row.sens !== "CREDIT" || row.status !== "EN_ATTENTE" || taken.has(row.id));
+    if (bad) return fail(`La facture ${bad.numero || bad.tiers} n'est plus disponible (déjà réglée ou déjà sur un autre chèque).`, "CONFLICT");
+    const amounts = rows.map((row) => decimalToNumber(row.montant));
+    if (!remiseBalanced(input.montant, amounts)) {
+      const gap = remiseGap(input.montant, amounts);
+      return fail(`La somme des factures ne correspond pas au global du chèque : il ${gap > 0 ? "manque" : "y a en trop"} ${formatDA(Math.abs(gap))}.`, "VALIDATION");
+    }
+    const remise: ChequeRemise = { id: `cr-${crypto.randomUUID()}`, numero: input.numero.trim(), banque: input.banque.trim(), montant: input.montant, dateRemise: input.dateRemise, invoiceIds: rows.map((row) => row.id), status: "remise", by: actor.name, at: new Date().toISOString() };
+    for (const row of rows) {
+      const extra = { ...extraObject(row.extra), chequeRemise: { id: remise.id, numero: remise.numero, banque: remise.banque } } as Prisma.InputJsonObject;
+      await db.invoice.update({ where: { id: row.id }, data: { extra, updatedById: actor.id } });
+    }
+    await save([remise, ...items]);
+    await logAction(actor, "Chèque mis en remise", `Chèque ${remise.numero} (${remise.banque || "banque non précisée"}) – ${formatDA(remise.montant)} – ${rows.length} facture(s) : ${rows.map((row) => row.numero || row.tiers).join(", ")}`);
+    return ok({ id: remise.id });
+  } catch (error) {
+    console.error("[cheques] enregistrement impossible :", error);
+    return fail("Le chèque n'a pas pu être enregistré.", "DATABASE");
+  }
+}
+
+/** Retire un chèque de la remise (chèque rejeté ou saisi par erreur) : ses factures redeviennent libres. */
+export async function cancelChequeRemise(actor: AuthUser, id: string): Promise<ActionResult<{ id: string }>> {
+  const guard = requireAccess(actor, "FCLI", "EDIT");
+  if (!guard.success) return guard;
+  try {
+    const items = await load();
+    const remise = items.find((item) => item.id === id);
+    if (!remise) return fail("Chèque introuvable.", "NOT_FOUND");
+    if (remise.status === "annule") return fail("Ce chèque est déjà retiré.", "CONFLICT");
+    const rows = await db.invoice.findMany({ where: { id: { in: remise.invoiceIds } } });
+    if (rows.length > 0 && rows.every((row) => row.status === "REGLE")) return fail("Ce chèque est déjà rapproché du relevé : ses factures sont réglées.", "CONFLICT");
+    for (const row of rows) {
+      const extra = extraObject(row.extra);
+      delete extra.chequeRemise;
+      await db.invoice.update({ where: { id: row.id }, data: { extra: extra as Prisma.InputJsonObject, updatedById: actor.id } });
+    }
+    remise.status = "annule";
+    await save(items);
+    await logAction(actor, "Chèque retiré de la remise", `Chèque ${remise.numero} – ${formatDA(remise.montant)}`);
+    return ok({ id });
+  } catch (error) {
+    console.error("[cheques] retrait impossible :", error);
+    return fail("Le chèque n'a pas pu être retiré.", "DATABASE");
+  }
+}
+
+/** Chèques en remise encore en attente, pour le rapprochement du relevé (usage interne). */
+export async function loadActiveRemises(): Promise<RemiseLite[]> {
+  const items = (await load()).filter((item) => item.status === "remise");
+  return items.map((item) => ({ id: item.id, numero: item.numero, montant: item.montant, invoiceIds: item.invoiceIds }));
+}

@@ -14,6 +14,7 @@ import { logAction } from "@/features/journal/services/journal-service";
 import { recordStatementBalance } from "@/features/treasury/services/treasury-import";
 import { IGNORE_MOTIFS, type ApplyProposalsInput, type AssignCaatInput, type AssignCaatMonthsInput, type IgnoreLineInput, AssignLineInput, AssignSearchInput, CreateFromLineInput, StatementQuery } from "@/features/statement/schemas";
 import { strongHrMatches, type HrBankEntry } from "@/features/hr/lib/hr-bank-match";
+import { loadActiveRemises } from "@/features/cheques/services/cheque-remise-service";
 import { analyseLines, bankBranch, branchCompat, inFamily, paidEntries } from "@/features/statement/services/statement-matching";
 import {
   BANK_FEE_PATTERN,
@@ -215,7 +216,9 @@ async function analyseParsed(actor: AuthUser, all: ParsedLine[]): Promise<Action
     ]);
     const pending = pendingRows.map(toPayable).filter((invoice) => can(actor, moduleForSens(invoice.sens), "EDIT"));
     const recorded = [...recordedRows.map(toPayable), ...pending.filter((invoice) => !recordedRows.some((row) => row.id === invoice.id) && (invoice.extra.regDebours || invoice.extra.regFrais || (invoice.extra.paiements ?? []).length > 0))];
+    const remises = await loadActiveRemises();
     const result = analyseLines({
+      remises,
       lines: business,
       pending,
       recorded,

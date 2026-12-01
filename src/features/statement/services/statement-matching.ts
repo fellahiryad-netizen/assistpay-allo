@@ -3,6 +3,7 @@ import { branchOf } from "@/features/invoices/services/branch";
 import type { Confidence, ParsedLine, Proposal, ProposalItem, RecordedMatch } from "@/features/statement/types";
 import { round2 } from "@/utils/amounts";
 import { dayGap } from "@/utils/dates";
+import { remiseForLine, type RemiseLite } from "@/features/cheques/lib/cheques-remise";
 import { alnumKey, upperPlain } from "@/utils/text";
 
 /** Payeurs reconnus dans les libellés bancaires → famille de catégories. */
@@ -263,6 +264,8 @@ export interface MatchingInput {
   linkedInvoiceIds: Set<string>;
   /** Référence de l'envoi de virements correspondant à un débit, le cas échéant. */
   transferFor: (line: ParsedLine) => string | null;
+  /** Chèques remis à la banque, factures en attente jusqu'au rapprochement (facultatif). */
+  remises?: RemiseLite[];
 }
 
 /** Résultat brut de l'analyse. */
@@ -288,12 +291,24 @@ export function analyseLines(input: MatchingInput): MatchingOutput {
   let todo: ParsedLine[] = [];
 
   for (const line of [...input.lines].sort((a, b) => a.date.localeCompare(b.date))) {
+    let sureRemise = false;
     const lineBranch = bankBranch(line.libelle);
     // Chaque succursale ne paie que ses factures : une facture d'une autre succursale n'est jamais proposée.
     const candidates = input.pending.filter((invoice) => invoice.sens === line.sens && inFamily(line.libelle, invoice) && branchCompat(lineBranch, invoice) !== "non");
     const exact = candidates.flatMap((invoice) => paymentOptions(invoice, used)).filter((option) => Math.abs(option.amount - line.montant) <= TOLERANCE);
     let picked: { items: PaymentOption[]; alternatives: PaymentOption[]; sure: boolean } | null = null;
-    if (exact.length) {
+    // Chèque remis à la banque : le numéro et le global désignent à coup sûr les factures de la remise.
+    const remise = remiseForLine(line, input.remises ?? []);
+    if (remise) {
+      const options = remise.invoiceIds
+        .map((id) => input.pending.find((invoice) => invoice.id === id))
+        .map((invoice) => (invoice ? paymentOptions(invoice, used).find((entry) => entry.part === "tout") : undefined));
+      if (options.length > 0 && options.every((option): option is PaymentOption => option !== undefined)) {
+        picked = { items: options, alternatives: [], sure: true };
+        sureRemise = true;
+      }
+    }
+    if (!picked && exact.length) {
       const scored = exact
         .map((option) => ({ option, score: matchScore(line.libelle, option.invoice, option.part) + (option.invoice.dateFacture && option.invoice.dateFacture <= line.date ? 1 : 0) }))
         .sort((a, b) => b.score - a.score || (a.option.invoice.dateFacture ?? "9").localeCompare(b.option.invoice.dateFacture ?? "9"));
@@ -329,7 +344,7 @@ export function analyseLines(input: MatchingInput): MatchingOutput {
         line,
         items: picked.items.map(itemOf),
         alternatives: picked.alternatives.map(itemOf),
-        confidence: confidence(line, picked.items, picked.sure, transferRef !== null),
+        confidence: sureRemise ? "sur" : confidence(line, picked.items, picked.sure, transferRef !== null),
         transferRef,
       });
       continue;
