@@ -16,7 +16,7 @@ export async function lotsOfInvoices(rows: readonly Invoice[]): Promise<Record<s
   const paid = rows.filter((row) => row.sens === "DEBIT" && row.status === "REGLE");
   if (paid.length === 0) return {};
   const batches = await db.transferBatch.findMany({ select: { id: true, legacyId: true, ref: true, status: true, lines: true } });
-  const refOf = new Map(batches.flatMap((batch) => [[batch.legacyId, batch.ref] as const, [batch.id, batch.ref] as const]));
+  const refOf = new Map<string, string>(batches.flatMap((batch: { id: string; legacyId: string; ref: string }): Array<[string, string]> => [[batch.legacyId, batch.ref], [batch.id, batch.ref]]));
   const lines = creditLines(batches);
   const out: Record<string, string> = {};
   for (const row of paid) {
