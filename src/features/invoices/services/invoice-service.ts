@@ -23,7 +23,7 @@ import {
   type InvoiceFilterOptions,
   type InvoiceListResult,
 } from "@/features/invoices/types";
-import { logAction } from "@/features/journal/services/journal-service";
+import { logAction, snapshotOf } from "@/features/journal/services/journal-service";
 import { fail, ok, type ActionResult } from "@/types";
 import { fromIsoDate } from "@/utils/dates";
 import { cumulForAmount, cumulForInvoices } from "@/features/statement/services/cumul";
@@ -552,7 +552,7 @@ export async function deleteInvoice(actor: AuthUser, id: string): Promise<Action
     if (current.sens === "CREDIT" && (await hasActiveAvoir(current.legacyId))) return fail("Cette facture a un avoir actif : annulez-le d'abord (onglet Factures d'avoir).", "CONFLICT");
     await db.invoice.delete({ where: { id } });
     if (current.sens === "CREDIT") await dropIssuedDocument(current.legacyId);
-    await logAction(actor, "Suppression facture", describe(dto));
+    await logAction(actor, "Suppression facture", describe(dto), false, { entity: "Invoice", entityId: current.legacyId, avant: snapshotOf(current), apres: {} });
     // La demande de paiement et la demande de facture prestataire liées suivent la suppression.
     if (current.sens === "DEBIT") {
       await detachDeletedInvoice(actor, current);

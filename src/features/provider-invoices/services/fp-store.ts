@@ -2,7 +2,7 @@ import { z } from "zod";
 import { autoRequestForInvoice } from "@/features/payment-requests/services/payment-request-service";
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { logAction } from "@/features/journal/services/journal-service";
+import { logAction, snapshotOf } from "@/features/journal/services/journal-service";
 import { formatNum, FP_STATUTS, FP_SUIVANT, gaps, lastNumber, parseNum, type FpPrestataire, type FpProduit, type FpRequest, type FpStatut } from "@/features/provider-invoices/services/fp-engine";
 import initial from "@/features/provider-invoices/data/initial.json";
 import { db } from "@/lib/db";
@@ -184,7 +184,7 @@ export async function fpDelete(actor: AuthUser, id: string): Promise<ActionResul
   if (!row) return fail("Facture introuvable.", "NOT_FOUND");
   const req = row.value as unknown as FpRequest;
   await db.setting.delete({ where: { key: `${REQ}${id}` } });
-  await logAction(actor, "Facture prestataire supprimée du suivi", `${req.num} – ${req.nom} ${req.prenom}`);
+  await logAction(actor, "Facture prestataire supprimée du suivi", `${req.num} – ${req.nom} ${req.prenom}`, false, { entity: "FpRequest", entityId: id, avant: snapshotOf(req), apres: {} });
   return ok(true);
 }
 

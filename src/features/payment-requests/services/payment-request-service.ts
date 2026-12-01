@@ -5,7 +5,7 @@ import { can, requireAccess, requireAdmin } from "@/features/access/services/acc
 import type { AuthUser } from "@/features/access/types";
 import { remaining, toPayable } from "@/features/invoices/services/invoice-balance";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
-import { logAction } from "@/features/journal/services/journal-service";
+import { logAction, snapshotOf } from "@/features/journal/services/journal-service";
 import type { DpCreateInput, DpLinkInput, DpPrintListInput, DpQuery, DpUpdateInput } from "@/features/payment-requests/schemas";
 import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/features/payment-requests/services/dp-import-parser";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
@@ -441,7 +441,7 @@ export async function deleteRequest(actor: AuthUser, id: string): Promise<Action
     for (const invoice of linked) await tx.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: invoice.paymentRefs.filter((ref) => ref !== request.ref) } });
     await tx.paymentRequest.delete({ where: { id } });
   });
-  await logAction(actor, "Suppression demande de paiement", `${request.ref} – ${request.beneficiaire} – ${formatDA(decimalToNumber(request.montant))}`);
+  await logAction(actor, "Suppression demande de paiement", `${request.ref} – ${request.beneficiaire} – ${formatDA(decimalToNumber(request.montant))}`, false, { entity: "PaymentRequest", entityId: request.legacyId, avant: snapshotOf(request), apres: {} });
   return ok(true);
 }
 

@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { AuthUser } from "@/features/access/types";
 import { requireAdmin } from "@/features/access/services/access-rules";
 import type { JournalItem, JournalQuery } from "@/features/journal/types";
+import { snapshotOf } from "@/features/journal/lib/snapshot";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 
 const PAGE_SIZE = 50;
@@ -10,6 +11,8 @@ const PAGE_SIZE = 50;
 function asRecord(value: Prisma.JsonValue | null | undefined): Record<string, string | number | boolean | null> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, string | number | boolean | null>) : null;
 }
+
+export { snapshotOf };
 
 /** Trace d'une modification : objet touché et son état avant / après (valeurs simples). */
 export interface JournalTrace {

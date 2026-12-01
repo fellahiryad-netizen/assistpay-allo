@@ -11,7 +11,7 @@ import { HR_GROUP_LABELS, hrGroup, type HrDetailDTO, type HrLineDTO, type HrAnom
 import { detectHrAnomalies, mergeValidations, parseValidations, partitionAnomalies, removeValidation, type HrAnomaly, type HrAnomalyValidation, type HrValidationUpdate } from "@/features/hr/lib/hr-anomalies";
 import { isBankEntry, matchHrToBank, type HrBankEntry, type HrBankLine, type HrBankMatch } from "@/features/hr/lib/hr-bank-match";
 import { describeHrEntry, duplicateMessage, evaluateDuplicate, type HrDuplicate, type HrEntryLike } from "@/features/hr/lib/hr-duplicates";
-import { logAction } from "@/features/journal/services/journal-service";
+import { logAction, snapshotOf } from "@/features/journal/services/journal-service";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { MONTHS_FR, fromIsoDate, shiftIsoDate, toIsoDate, todayIso } from "@/utils/dates";
@@ -328,7 +328,7 @@ export async function deleteHrEntry(actor: AuthUser, input: { id: string }): Pro
   if (!current) return fail("Saisie introuvable.", "NOT_FOUND");
   await db.hrEntry.delete({ where: { id: input.id } });
   await syncHrAggregates();
-  await logAction(actor, "Suppression saisie RH", `${current.nature} – ${current.beneficiaire} – ${formatDA(Number(current.montant))}`);
+  await logAction(actor, "Suppression saisie RH", `${current.nature} – ${current.beneficiaire} – ${formatDA(Number(current.montant))}`, false, { entity: "HrEntry", entityId: current.legacyId, avant: snapshotOf(current), apres: {} });
   return ok({ id: input.id });
 }
 

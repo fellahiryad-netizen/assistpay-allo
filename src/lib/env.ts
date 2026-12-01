@@ -14,7 +14,8 @@ export const env = createEnv({
     SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
     COOKIE_SECURE: z
       .enum(["true", "false"])
-      .default("false")
+      // Sécurisé par défaut en production (HTTPS) ; « false » doit être demandé explicitement.
+      .default(process.env.NODE_ENV === "production" ? "true" : "false")
       .transform((value) => value === "true"),
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   },
