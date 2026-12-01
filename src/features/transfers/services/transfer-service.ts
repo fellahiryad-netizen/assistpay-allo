@@ -20,7 +20,7 @@ import {
 import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { getControlSettings } from "@/features/settings/services/settings-service";
 import { analyseTransfer, batchSignature, detectTransferSheet, extractTransferLines, type KnownAccount, type TransferKnowledge } from "@/features/transfers/services/transfer-check";
-import { batchProductLabel, type RefundRequestLite } from "@/features/transfers/lib/batch-product";
+import { batchProductLabel, onlyRefunds, REFUND_FILE, type RefundRequestLite } from "@/features/transfers/lib/batch-product";
 import { loadRefundRequests } from "@/features/transfers/services/batch-product";
 import { productLabel, readTransferLines, storeTransferLine, type TransferLine } from "@/features/transfers/services/transfer-lines";
 import type { SheetLine, SheetRequest, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
@@ -478,8 +478,7 @@ export async function computeSheet(actor: AuthUser, input: SheetInput): Promise<
   });
 }
 
-async function nextFileName(product: TransferProduct): Promise<string> {
-  const prefix = TRANSFER_PRODUCTS[product].file;
+async function nextFileName(prefix: string): Promise<string> {
   const batches = await db.transferBatch.findMany({ where: { OR: [{ fichier: { startsWith: prefix } }, { ref: { startsWith: prefix } }] }, select: { fichier: true, ref: true } });
   let max = 0;
   const pattern = new RegExp(`^${prefix}_(\\d+)`, "i");
@@ -503,8 +502,10 @@ export async function generateSheet(actor: AuthUser, input: SheetInput): Promise
   if (lines.length === 0) return fail("Aucun virement à générer pour ce produit.", "VALIDATION");
   if (computed.data.problems) return fail("Complétez ou confirmez les lignes signalées (RIB, clé, adresse, nom) avant de générer le fichier.", "VALIDATION");
   try {
-    const firstName = await nextFileName(input.product);
-    const prefix = TRANSFER_PRODUCTS[input.product].file;
+    // Un fichier « Autre » fait uniquement de remboursements s'appelle VRMNT_REMBOURSEMENT_n.
+    const requestRows = input.product === "C" ? await db.paymentRequest.findMany({ where: { id: { in: lines.flatMap((line) => line.requestIds) } }, select: { nature: true, extra: true } }) : [];
+    const prefix = input.product === "C" && onlyRefunds(requestRows) ? REFUND_FILE : TRANSFER_PRODUCTS[input.product].file;
+    const firstName = await nextFileName(prefix);
     const startNumber = Number(firstName.slice(prefix.length + 1));
     // La banque refuse deux virements au même bénéficiaire dans un fichier : la part n° k de chaque prestataire va dans le fichier n° k.
     const fileCount = Math.max(...lines.map((line) => line.parts.length));

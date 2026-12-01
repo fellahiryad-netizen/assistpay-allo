@@ -182,7 +182,7 @@ export function analyseTransfer(
       if (account && line.sens === "C") for (const t of account.types) if (t === "A" || t === "B" || t === "C") votes[t] += 1;
     }
     const name = options.fileName.toUpperCase();
-    type = /BDG|BRIS|GLACE/.test(name) ? "B" : /ASSIS/.test(name) ? "A" : /AUTRE/.test(name) ? "C" : votes.C > votes.A && votes.C > votes.B ? "C" : votes.B > votes.A ? "B" : "A";
+    type = /BDG|BRIS|GLACE/.test(name) ? "B" : /ASSIS/.test(name) ? "A" : /AUTRE|REMBOURS/.test(name) ? "C" : votes.C > votes.A && votes.C > votes.B ? "C" : votes.B > votes.A ? "B" : "A";
   } else {
     type = options.type;
   }

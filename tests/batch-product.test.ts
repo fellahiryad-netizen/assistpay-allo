@@ -16,3 +16,16 @@ describe("libellé du type d'un lot", () => {
     expect(batchProductLabel("B", [debit, credit("KERD SAMIRA", 8000)], refunds, "BDG")).toBe("BDG");
   });
 });
+
+import { onlyRefunds, REFUND_FILE } from "@/features/transfers/lib/batch-product";
+
+describe("fichier de remboursements", () => {
+  it("nomme le fichier VRMNT_REMBOURSEMENT quand toutes les demandes sont des remboursements", () => {
+    expect(REFUND_FILE).toBe("VRMNT_REMBOURSEMENT");
+    expect(onlyRefunds([{ nature: "Remboursement CAAT", extra: {} }, { nature: "BON DE REMBOURSEMENT", extra: {} }])).toBe(true);
+  });
+  it("garde VRMNT_AUTRE dès qu'une demande n'est pas un remboursement", () => {
+    expect(onlyRefunds([{ nature: "Remboursement CAAT", extra: {} }, { nature: "Achat matériel", extra: {} }])).toBe(false);
+    expect(onlyRefunds([])).toBe(false);
+  });
+});

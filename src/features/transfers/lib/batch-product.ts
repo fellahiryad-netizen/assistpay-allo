@@ -1,4 +1,13 @@
+import { mentionsRefund } from "@/features/refunds/lib/refunds";
 import { sameBeneficiary } from "@/utils/text";
+
+/** Nom des fichiers de virements qui ne contiennent que des remboursements. */
+export const REFUND_FILE = "VRMNT_REMBOURSEMENT";
+
+/** Toutes ces demandes sont-elles des remboursements (nature « remboursement » ou compagnie choisie) ? */
+export function onlyRefunds(requests: ReadonlyArray<{ nature: string; extra: unknown }>): boolean {
+  return requests.length > 0 && requests.every((request) => mentionsRefund(request.nature) || Boolean(request.extra && typeof request.extra === "object" && !Array.isArray(request.extra) && (request.extra as Record<string, unknown>).remboursement));
+}
 
 /** Demande de paiement de remboursement, réduite à ce qui sert à la reconnaître dans un lot. */
 export interface RefundRequestLite {
