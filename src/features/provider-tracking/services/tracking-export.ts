@@ -1,6 +1,6 @@
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { paymentEvents, providerSummaryText, providerTracks, TRACK_LABELS, type TrackActivity } from "@/features/provider-tracking/lib/tracking";
+import { monthlySummary, paymentEvents, providerSummaryText, providerTracks, TRACK_LABELS, type TrackActivity } from "@/features/provider-tracking/lib/tracking";
 import { loadTracking } from "@/features/provider-tracking/services/tracking-service";
 import { writeTableWorkbook } from "@/lib/spreadsheet";
 import { fail, ok, type ActionResult } from "@/types";
@@ -17,10 +17,12 @@ export async function exportProviderTracking(actor: AuthUser, query: { tiers: st
   try {
     const label = query.year ? String(query.year) : "toutes années";
     const events = paymentEvents(mine, { activity: query.activity, year: query.year });
+    const summary = monthlySummary(events);
     const pending = mine.filter((i) => !i.reglee && i.reste > 0 && (!query.year || i.date.startsWith(String(query.year)) || !i.date) && (!query.activity || i.activity === query.activity));
     const bytes = await writeTableWorkbook([
       { name: "Situation", header: ["Rubrique", "Valeur"], rows: [["Prestataire", track.tiers], ["Période", label], ["Édité par", data.data.user], ["Édité le", data.data.today.split("-").reverse().join("/")], ["Total débloqué (DA)", track.paid], ["Factures payées", track.paidCount], ["En attente (DA)", track.due], ["Factures en attente", track.dueCount], ["Résumé", providerSummaryText(track, label)]], widths: [26, 90] },
-      { name: "Paiements débloqués", header: ["Date", "Facture", "Libellé", "Activité", "Montant payé", "Montant facture", "Mode", "Référence"], rows: events.map((e) => [e.date.split("-").reverse().join("/"), e.numero, e.libelle, TRACK_LABELS[e.activity], e.montant, e.facture, e.mode, e.ref]), widths: [12, 20, 40, 20, 16, 16, 18, 22], amountCols: [4, 5], totalLabel: "TOTAL", sumCols: [4] },
+      { name: "Résumé par mois", header: ["Mois", "Paiements", "Débloqué (DA)", "Remarque"], rows: [...summary.rows.map((m): Array<string | number | null> => [m.label, m.count, m.amount, m.approx ? "mois déduit du lot de virement" : ""]), ["TOTAL GLOBAL", summary.total.count, summary.total.amount, `${summary.total.invoices} facture(s)`]], widths: [24, 12, 18, 36], amountCols: [2] },
+      { name: "Paiements débloqués", header: ["Date", "Facture", "Libellé", "Activité", "Montant payé", "Montant facture", "Mode", "Référence"], rows: events.map((e) => [(e.date ? e.date.split("-").reverse().join("/") : e.month ? `≈ ${e.month.slice(5)}/${e.month.slice(0, 4)}` : ""), e.numero, e.libelle, TRACK_LABELS[e.activity], e.montant, e.facture, e.mode, e.ref]), widths: [12, 20, 40, 20, 16, 16, 18, 22], amountCols: [4, 5], totalLabel: "TOTAL", sumCols: [4] },
       { name: "En attente", header: ["Date facture", "Facture", "Libellé", "Activité", "Reste à payer", "Montant facture"], rows: pending.map((i) => [i.date.split("-").reverse().join("/"), i.numero, i.libelle, TRACK_LABELS[i.activity], i.reste, i.montant]), widths: [12, 20, 40, 20, 16, 16], amountCols: [4, 5], totalLabel: "TOTAL", sumCols: [4] },
     ]);
     return ok({ bytes, name: `Suivi_paiements_${query.tiers.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40)}_${data.data.today}.xlsx` });

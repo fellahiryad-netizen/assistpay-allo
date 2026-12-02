@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { monthlyPayments, paymentEvents, providerSummaryText, providerTracks, trackTotals, TRACK_LABELS, type ProviderTrack, type TrackActivity } from "@/features/provider-tracking/lib/tracking";
+import { monthlyPayments, monthlySummary, monthOfPayment, paymentEvents, providerSummaryText, providerTracks, trackTotals, TRACK_LABELS, type ProviderTrack, type TrackActivity } from "@/features/provider-tracking/lib/tracking";
 import type { TrackingData } from "@/features/provider-tracking/services/tracking-service";
 import { cn } from "@/utils/cn";
 import { formatDA, formatDate } from "@/utils/format";
@@ -52,6 +52,7 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
   const sel = all.find((t) => t.tiers === selected) ?? null;
   const selInvoices = sel ? data.invoices.filter((i) => i.tiers === sel.tiers && (!activity || i.activity === activity)) : [];
   const selEvents = sel ? paymentEvents(selInvoices, { activity, year }) : [];
+  const selMonths = monthlySummary(selEvents);
   const selPending = selInvoices.filter((i) => !i.reglee && i.reste > 0 && (!year || i.date.startsWith(String(year)) || !i.date)).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   const exportHref = sel ? `/api/prestataires/suivi?${new URLSearchParams({ tiers: sel.tiers, ...(activity ? { activite: activity } : {}), ...(year ? { annee: String(year) } : {}) }).toString()}` : "";
   const lastAll = events[0] ?? null;
@@ -202,6 +203,45 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
                 <Link href={`/factures?sens=DEBIT&q=${encodeURIComponent(sel.tiers)}`} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Ses factures</Link>
               </div>
               <details open>
+                <summary className="cursor-pointer text-sm font-semibold">Résumé par mois</summary>
+                <table className="mt-2 w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th className="py-1 font-medium">Mois</th>
+                      <th className="py-1 text-right font-medium">Paiements</th>
+                      <th className="py-1 text-right font-medium">Débloqué</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selMonths.rows.length ? (
+                      selMonths.rows.map((m) => (
+                        <tr key={m.key} className="border-t">
+                          <td className="py-1">{m.approx ? "≈ " : ""}{m.label}</td>
+                          <td className="py-1 text-right tabular-nums">{m.count}</td>
+                          <td className="py-1 text-right tabular-nums">{formatDA(m.amount)}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={3} className="py-2 text-muted-foreground">Aucun paiement sur cette période.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 font-semibold">
+                      <td className="py-1.5">Total global</td>
+                      <td className="py-1.5 text-right tabular-nums">{selMonths.total.count}</td>
+                      <td className="py-1.5 text-right tabular-nums">{formatDA(selMonths.total.amount)}</td>
+                    </tr>
+                    <tr>
+                      <td colSpan={2} className="pb-1 text-xs font-normal text-muted-foreground">En attente</td>
+                      <td className="pb-1 text-right text-xs font-normal tabular-nums text-muted-foreground">{formatDA(sel.due)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+                {selMonths.rows.some((m) => m.approx > 0) ? <p className="mt-1 text-xs text-muted-foreground">≈ : mois déduit du lot de virement (date exacte non saisie sur la facture).</p> : null}
+              </details>
+              <details open>
                 <summary className="cursor-pointer text-sm font-semibold">Historique des paiements ({selEvents.length})</summary>
                 <ul className="mt-2 max-h-72 divide-y overflow-y-auto text-sm">
                   {selEvents.length ? (
@@ -209,7 +249,7 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
                       <li key={`${e.invoiceId}-${i}`} className="flex items-start justify-between gap-2 py-1.5">
                         <span>
                           <span className="block">{e.numero || "sans n°"}</span>
-                          <span className="block text-xs text-muted-foreground">{formatDate(e.date) || "date inconnue"}{e.mode ? ` · ${e.mode}` : ""}{e.ref ? ` · ${e.ref}` : ""}</span>
+                          <span className="block text-xs text-muted-foreground">{formatDate(e.date) || (monthOfPayment(e) ? `≈ ${monthOfPayment(e).slice(5)}/${monthOfPayment(e).slice(0, 4)}` : "date inconnue")}{e.mode ? ` · ${e.mode}` : ""}{e.ref ? ` · ${e.ref}` : ""}</span>
                         </span>
                         <span className="tabular-nums">{formatDA(e.montant)}</span>
                       </li>

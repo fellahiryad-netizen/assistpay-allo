@@ -11,6 +11,10 @@ export const TRACK_LABELS: Readonly<Record<TrackActivity, string>> = { assistanc
 export interface TrackPayment {
   /** Date du paiement (AAAA-MM-JJ), vide si inconnue. */
   date: string;
+  /** Mois du paiement (AAAA-MM) quand la date exacte manque : déduit du lot de virement. Vide si inconnu. */
+  month?: string;
+  /** Vrai quand le mois est une déduction (lot de virement) et non une date saisie. */
+  approx?: boolean;
   montant: number;
   /** Mode ou type de paiement (virement, chèque…). */
   mode: string;
@@ -74,6 +78,9 @@ export interface ProviderTrack {
 
 const r2 = (n: number): number => Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
 const yearOf = (iso: string): number => Number(iso.slice(0, 4)) || 0;
+
+/** Mois (AAAA-MM) d'un paiement : celui de sa date, sinon le mois déduit du lot, sinon vide. */
+export const monthOfPayment = (p: Pick<TrackPayment, "date" | "month">): string => (p.date ? p.date.slice(0, 7) : (p.month ?? ""));
 const norm = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Nombre de jours entre deux dates ISO (0 si l'une manque). */
@@ -90,11 +97,11 @@ export function paymentEvents(invoices: readonly TrackInvoice[], filter: Pick<Tr
   for (const inv of invoices) {
     if (filter.activity && inv.activity !== filter.activity) continue;
     for (const p of inv.payments) {
-      if (filter.year && yearOf(p.date) !== filter.year) continue;
+      if (filter.year && yearOf(monthOfPayment(p)) !== filter.year) continue;
       out.push({ ...p, invoiceId: inv.id, numero: inv.numero, libelle: inv.libelle, tiers: inv.tiers, activity: inv.activity, facture: inv.montant });
     }
   }
-  return out.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.montant - a.montant);
+  return out.sort((a, b) => (b.date || monthOfPayment(b)).localeCompare(a.date || monthOfPayment(a)) || b.montant - a.montant);
 }
 
 /** Synthèse par prestataire, les plus gros restes à payer en premier. */
@@ -155,7 +162,7 @@ export function monthlyPayments(events: readonly TrackEvent[], year: number, tod
   }
   const short = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   return keys.map((key) => {
-    const hit = events.filter((e) => e.date.startsWith(key));
+    const hit = events.filter((e) => monthOfPayment(e) === key);
     return { key, label: `${short[Number(key.slice(5)) - 1] ?? ""} ${key.slice(2, 4)}`, amount: r2(hit.reduce((s, e) => s + e.montant, 0)), count: hit.length };
   });
 }
@@ -175,4 +182,33 @@ export function providerSummaryText(t: ProviderTrack, yearLabel: string): string
     if (t.lastPending) lines.push(`Dernière facture en attente : ${t.lastPending.numero || "sans numéro"} du ${fmtDate(t.lastPending.date)}, ${fmtDA(t.lastPending.reste)}.`);
   } else lines.push("Rien en attente : toutes ses factures sont réglées.");
   return lines.join("\n");
+}
+
+/** Ligne du résumé mensuel d'un prestataire. */
+export interface MonthRow {
+  /** AAAA-MM, ou « inconnu ». */
+  key: string;
+  label: string;
+  count: number;
+  amount: number;
+  /** Nombre de paiements dont le mois est déduit du lot de virement. */
+  approx: number;
+}
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+/** Résumé par mois des paiements débloqués (ordre chronologique, mois inconnu à la fin) et total global. */
+export function monthlySummary(events: readonly TrackEvent[]): { rows: MonthRow[]; total: { count: number; amount: number; invoices: number } } {
+  const by = new Map<string, MonthRow>();
+  for (const e of events) {
+    const key = monthOfPayment(e) || "inconnu";
+    const label = key === "inconnu" ? "Mois non précisé" : `${MOIS[Number(key.slice(5)) - 1] ?? key} ${key.slice(0, 4)}`;
+    const row = by.get(key) ?? { key, label: label.charAt(0).toUpperCase() + label.slice(1), count: 0, amount: 0, approx: 0 };
+    row.count += 1;
+    row.amount = r2(row.amount + e.montant);
+    if (e.approx) row.approx += 1;
+    by.set(key, row);
+  }
+  const rows = [...by.values()].sort((a, b) => (a.key === "inconnu" ? 1 : b.key === "inconnu" ? -1 : a.key.localeCompare(b.key)));
+  return { rows, total: { count: events.length, amount: r2(events.reduce((s, e) => s + e.montant, 0)), invoices: new Set(events.map((e) => e.invoiceId)).size } };
 }

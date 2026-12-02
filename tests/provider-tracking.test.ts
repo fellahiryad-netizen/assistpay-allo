@@ -63,3 +63,25 @@ describe("suivi des paiements prestataires", () => {
     expect(text).toContain("En attente");
   });
 });
+
+describe("résumé par mois", () => {
+  it("regroupe par mois, place le mois inconnu à la fin et donne le total global", async () => {
+    const { monthlySummary } = await import("@/features/provider-tracking/lib/tracking");
+    const list: TrackInvoice[] = [
+      inv({ id: "1", payments: [pay("2026-03-05", 1000)] }),
+      inv({ id: "2", payments: [pay("2026-03-20", 500)] }),
+      inv({ id: "3", payments: [{ date: "", month: "2026-08", approx: true, montant: 700, mode: "", ref: "" }] }),
+      inv({ id: "4", payments: [{ date: "", montant: 300, mode: "", ref: "" }] }),
+    ];
+    const s = monthlySummary(paymentEvents(list));
+    expect(s.rows.map((r) => r.key)).toEqual(["2026-03", "2026-08", "inconnu"]);
+    expect(s.rows[0]).toMatchObject({ count: 2, amount: 1500 });
+    expect(s.rows[1]?.approx).toBe(1);
+    expect(s.total).toEqual({ count: 4, amount: 2500, invoices: 4 });
+  });
+  it("compte un paiement au mois déduit dans le filtre par année", () => {
+    const list = [inv({ id: "9", payments: [{ date: "", month: "2026-08", approx: true, montant: 700, mode: "", ref: "" }] })];
+    expect(paymentEvents(list, { activity: "", year: 2026 })).toHaveLength(1);
+    expect(paymentEvents(list, { activity: "", year: 2025 })).toHaveLength(0);
+  });
+});

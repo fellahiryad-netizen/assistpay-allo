@@ -20,10 +20,12 @@ const MODES: Readonly<Record<string, string>> = { VIREMENT: "Virement", CHEQUE: 
 const dateOnly = (v: string | null | undefined): string => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : "");
 
 /** Paiements d'une facture déjà enregistrés : paiements partiels, règlement séparé débours / frais, ou règlement total à la date d'opération. */
-function paymentsOf(invoice: PayableInvoice, rowMode: string | null, bank: { date: string; numero: string } | undefined): TrackPayment[] {
+function paymentsOf(invoice: PayableInvoice, rowMode: string | null, bank: { date: string; numero: string } | undefined, lotMonth: string): TrackPayment[] {
   const mode = rowMode ? (MODES[rowMode] ?? rowMode) : invoice.cheque ? "Chèque" : "";
   const ref = invoice.extra.refPaiement || invoice.cheque || bank?.numero || "";
   const settledOn = invoice.dateOperation ?? bank?.date ?? "";
+  const approx = !settledOn && Boolean(lotMonth);
+  const guess = approx ? { month: lotMonth, approx: true } : {};
   const partial = invoice.extra.paiements ?? [];
   if (partial.length) return partial.map((p) => ({ date: dateOnly(p.date), montant: p.montant, mode: p.type || "Paiement", ref: p.numero || ref }));
   const out: TrackPayment[] = [];
@@ -32,12 +34,58 @@ function paymentsOf(invoice: PayableInvoice, rowMode: string | null, bank: { dat
     const reg = (flag: string | boolean | undefined): { done: boolean; date: string } => ({ done: Boolean(flag), date: typeof flag === "string" ? dateOnly(flag) : "" });
     const d = reg(invoice.extra.regDebours);
     const f = reg(invoice.extra.regFrais);
-    if (d.done && invoice.debours > 0) out.push({ date: d.date || settledOn, montant: invoice.debours, mode: "Débours", ref });
-    if (f.done && invoice.frais > 0) out.push({ date: f.date || settledOn, montant: invoice.frais, mode: "Frais de gestion", ref });
+    if (d.done && invoice.debours > 0) out.push({ date: d.date || settledOn, ...(d.date ? {} : guess), montant: invoice.debours, mode: "Débours", ref });
+    if (f.done && invoice.frais > 0) out.push({ date: f.date || settledOn, ...(f.date ? {} : guess), montant: invoice.frais, mode: "Frais de gestion", ref });
     if (out.length) return out;
   }
-  if (invoice.status === "REGLE") return [{ date: settledOn, montant: invoice.montant, mode: mode || (bank ? "Virement (relevé)" : ""), ref }];
+  if (invoice.status === "REGLE") return [{ date: settledOn, ...guess, montant: invoice.montant, mode: mode || (bank ? "Virement (relevé)" : ""), ref }];
   return [];
+}
+
+const FR_MONTHS: Readonly<Record<string, string>> = { janvier: "01", fevrier: "02", mars: "03", avril: "04", mai: "05", juin: "06", juillet: "07", aout: "08", septembre: "09", octobre: "10", novembre: "11", decembre: "12" };
+const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/**
+ * Mois de paiement des factures réglées sans date, déduit de leur lot de virement (`extra.virement.lots`).
+ * Priorité : le mois des autres factures datées du même lot, puis le mois du lot dans les envois de virements. Lecture seule.
+ */
+async function lotMonthsOf(rows: ReadonlyArray<{ legacyId: string; status: string; dateOperation: Date | null; extra: unknown }>): Promise<Map<string, string>> {
+  const lotOf = (extra: unknown): string => {
+    const v = (extra as { virement?: { lots?: unknown } } | null)?.virement?.lots;
+    return typeof v === "string" ? v : "";
+  };
+  const datedByLot = new Map<string, Map<string, number>>();
+  const undated: Array<{ id: string; lot: string }> = [];
+  for (const row of rows) {
+    const lot = lotOf(row.extra);
+    if (!lot || row.status !== "REGLE") continue;
+    if (row.dateOperation) {
+      const m = row.dateOperation.toISOString().slice(0, 7);
+      const counts = datedByLot.get(plain(lot)) ?? new Map<string, number>();
+      counts.set(m, (counts.get(m) ?? 0) + 1);
+      datedByLot.set(plain(lot), counts);
+    } else undated.push({ id: row.legacyId, lot });
+  }
+  const out = new Map<string, string>();
+  if (!undated.length) return out;
+  const batches = await db.transferBatch.findMany({ select: { ref: true, annee: true, mois: true } });
+  const batchMonth = new Map<string, string>();
+  for (const b of batches) {
+    const mm = FR_MONTHS[plain(b.mois)];
+    if (b.annee && mm) batchMonth.set(plain(b.ref), `${b.annee}-${mm}`);
+  }
+  for (const { id, lot } of undated) {
+    const parts = lot.split("+").map(plain).filter(Boolean);
+    const months = new Set<string>();
+    for (const part of parts) {
+      const counts = datedByLot.get(part);
+      const top = counts ? [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
+      const m = top ?? batchMonth.get(part);
+      if (m) months.add(m);
+    }
+    if (months.size === 1) out.set(id, [...months][0] ?? "");
+  }
+  return out;
 }
 
 /** Factures fournisseurs de l'assistance routière et du BDG avec leurs paiements, pour le tableau de bord. Lecture seule. */
@@ -59,6 +107,7 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
         if (!known || date > known.date) bankBy.set(a.invoiceLegacyId, { date, numero: a.line.numero });
       }
     }
+    const lotMonths = await lotMonthsOf(rows);
     const hints = buildActivityHints(rows.filter((row) => !row.payroll));
     const invoices: TrackInvoice[] = [];
     for (const row of rows) {
@@ -78,7 +127,7 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
         montant: invoice.montant,
         reste: reglee ? 0 : remaining(invoice),
         reglee,
-        payments: paymentsOf(invoice, row.mode, bankBy.get(row.legacyId)),
+        payments: paymentsOf(invoice, row.mode, bankBy.get(row.legacyId), lotMonths.get(row.legacyId) ?? ""),
       });
     }
     const years = [...new Set(invoices.flatMap((i) => [i.date, ...i.payments.map((p) => p.date)].map((d) => Number(d.slice(0, 4))).filter((y) => y > 2000)))].sort((a, b) => b - a);
