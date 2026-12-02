@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { monthlyPayments, monthlySummary, monthOfPayment, paymentEvents, providerSummaryText, providerTracks, trackTotals, TRACK_LABELS, type ProviderTrack, type TrackActivity } from "@/features/provider-tracking/lib/tracking";
+import { TrackingAnalytics } from "@/features/provider-tracking/components/tracking-analytics";
+import { monthlySummary, monthOfPayment, paymentEvents, providerSummaryText, providerTracks, trackTotals, TRACK_LABELS, type ProviderTrack, type TrackActivity } from "@/features/provider-tracking/lib/tracking";
 import type { TrackingData } from "@/features/provider-tracking/services/tracking-service";
 import { cn } from "@/utils/cn";
 import { formatDA, formatDate } from "@/utils/format";
@@ -45,8 +46,6 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
   }, [all, onlyDue, sort]);
   const totals = useMemo(() => trackTotals(all), [all]);
   const events = useMemo(() => paymentEvents(data.invoices.filter((i) => all.some((t) => t.tiers === i.tiers)), { activity, year }), [data, all, activity, year]);
-  const months = useMemo(() => monthlyPayments(events, year, data.today), [events, year, data.today]);
-  const maxMonth = Math.max(1, ...months.map((m) => m.amount));
   const yearLabel = year ? String(year) : "toutes années";
 
   const sel = all.find((t) => t.tiers === selected) ?? null;
@@ -57,6 +56,9 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
   const selMonths = monthlySummary(selEvents, selPending, selBank);
   const exportHref = sel ? `/api/prestataires/suivi?${new URLSearchParams({ tiers: sel.tiers, ...(activity ? { activite: activity } : {}), ...(year ? { annee: String(year) } : {}) }).toString()}` : "";
   const lastAll = events[0] ?? null;
+  const names = new Set(all.map((t) => t.tiers));
+  const pendingAll = data.invoices.filter((i) => names.has(i.tiers) && !i.reglee && i.reste > 0 && (!year || !i.date || i.date.startsWith(String(year))));
+  const bankAll = Object.entries(data.bank).filter(([n]) => names.has(n)).flatMap(([, l]) => l).filter((t) => !year || t.date.startsWith(String(year)));
 
   async function copy(): Promise<void> {
     if (!sel) return;
@@ -114,19 +116,7 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
         <Kpi label="Dernier paiement" value={lastAll ? formatDA(lastAll.montant) : "—"} hint={lastAll ? `${lastAll.tiers} · ${lastAll.numero || "sans n°"} · ${formatDate(lastAll.date) || "date inconnue"}` : "aucun"} />
       </div>
 
-      <Card className="p-4">
-        <h3 className="mb-3 text-sm font-semibold">Paiements débloqués par mois {year ? `(${year})` : "(12 derniers mois)"}</h3>
-        <div className="flex h-36 items-end gap-1.5" role="img" aria-label="Paiements par mois">
-          {months.map((m) => (
-            <div key={m.key} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${m.label} : ${formatDA(m.amount)} (${m.count} paiement(s))`}>
-              <div className="flex w-full flex-1 items-end">
-                <div className="w-full rounded-t bg-primary" style={{ height: `${Math.max(m.amount ? 4 : 0, Math.round((m.amount / maxMonth) * 100))}%` }} />
-              </div>
-              <span className="text-[10px] text-muted-foreground">{m.label}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
+      <TrackingAnalytics events={events} pending={pendingAll} tracks={all} bank={bankAll} today={data.today} year={year} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_36rem]">
         <div className="overflow-x-auto rounded-lg border">

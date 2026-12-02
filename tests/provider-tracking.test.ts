@@ -126,3 +126,21 @@ describe("virements du relevé bancaire", () => {
     expect(s.total.bank).toBe(3308500);
   });
 });
+
+describe("analyse du tableau de bord", () => {
+  const inv = (id: string, date: string, reste: number): never => ({ id, tiers: "X", activity: "assistance", numero: id, libelle: "", date, montant: reste, reste, reglee: false, payments: [] }) as never;
+  it("range le reste à payer par ancienneté, les factures sans date à part", async () => {
+    const { ageingBuckets } = await import("@/features/provider-tracking/lib/analytics");
+    const b = ageingBuckets([inv("a", "2026-11-20", 100), inv("b", "2026-10-01", 200), inv("c", "2026-01-01", 300), inv("d", "", 50)], "2026-12-02");
+    expect(b.map((x) => x.amount)).toEqual([100, 0, 200, 0, 300, 50]);
+    expect(b.reduce((s, x) => s + x.count, 0)).toBe(4);
+  });
+  it("calcule la concentration cumulée des prestataires les plus payés", async () => {
+    const { paretoPaid } = await import("@/features/provider-tracking/lib/analytics");
+    const t = (tiers: string, paid: number): never => ({ tiers, paid }) as never;
+    const p = paretoPaid([t("A", 600), t("B", 300), t("C", 100), t("D", 0)], 2);
+    expect(p.rows.map((r) => r.share)).toEqual([60, 30]);
+    expect(p.topShare).toBe(90);
+    expect(p.total).toBe(1000);
+  });
+});
