@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState, useTransition } from "react";
 import { fpCreateAction, fpDeleteAction, fpMoveAction, fpNoteAction, fpSavePrestAction } from "@/app/actions/provider-invoice-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { StageBoard, Stepper } from "@/features/provider-invoices/components/fp-pipeline";
+import { groupByProvider, sortRequests, stageTotals, type FpSort } from "@/features/provider-invoices/lib/fp-view";
 import { ageDays, demandePar, enRetard, FP_PRODUITS, FP_RETARD_JOURS, FP_STATUTS, FP_SUIVANT, fullName, relanceText, traitePar, type FpProduit, type FpRequest, type FpStatut } from "@/features/provider-invoices/services/fp-engine";
 import type { FpOverview } from "@/features/provider-invoices/services/fp-store";
 import { cn } from "@/utils/cn";
@@ -31,6 +33,9 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
+  const [sort, setSort] = useState<FpSort>("recent");
+  const [grouped, setGrouped] = useState(false);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [pNom, setPNom] = useState("");
   const [pMail, setPMail] = useState("");
 
@@ -39,9 +44,12 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
   const toIssue = mine.filter((r) => r.st === "A_ETABLIR");
   const count = (st: FpStatut): number => mine.filter((r) => r.st === st).length;
   const late = mine.filter((r) => enRetard(r, data.today));
-  const rows = mine
+  const filtered = mine
     .filter((r) => (filter === "TOUS" ? r.st !== "ANNULEE" : filter === "RETARD" ? enRetard(r, data.today) : r.st === filter))
     .filter((r) => !search || upperPlain(`${r.nom} ${r.prenom} ${r.num} ${r.obs}`).includes(upperPlain(search)));
+  const rows = useMemo(() => sortRequests(filtered, sort), [filtered, sort]);
+  const groups = useMemo(() => (grouped ? groupByProvider(rows, data.today) : []), [grouped, rows, data.today]);
+  const totals = useMemo(() => stageTotals(mine), [mine]);
   const pickList = useMemo(() => {
     const needle = upperPlain(name);
     return data.prest.filter((x) => x.actif && (!needle || upperPlain(x.nom).includes(needle)));
@@ -71,6 +79,40 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
       }
       return r;
     }, "Demande enregistrée : le chargé de facturation la voit dans « À établir ».");
+  }
+
+  function renderRow(r: FpRequest): React.JSX.Element {
+    const mail = emailOf(r);
+  const late1 = enRetard(r, data.today);
+  const msg = relanceText(r);
+  const next = FP_SUIVANT[r.st];
+  return (
+    <tr key={r.id} className={cn("border-t align-top", late1 && "bg-destructive/5")}>
+      <td className="px-2 py-1.5 font-mono font-medium">{r.num}</td>
+      <td className="px-2 py-1.5">{fullName(r)}{mail ? <span className="block text-xs text-muted-foreground">{mail}</span> : null}</td>
+      <td className="px-2 py-1.5">{demandePar(r)?.par ?? "—"}<span className="block text-xs text-muted-foreground">{formatDate(r.date)}</span></td>
+      <td className="px-2 py-1.5 text-right tabular-nums">{r.mt ? formatDA(r.mt) : "—"}</td>
+      <td className="px-2 py-1.5">
+        <Badge variant={TONE[r.st]}>{FP_STATUTS[r.st]}</Badge>
+        <span className="mt-1.5 block"><Stepper statut={r.st} /></span>
+        <span className="block text-xs text-muted-foreground">{traitePar(r) ? `traitée par ${traitePar(r)?.par} le ${formatDate((traitePar(r)?.le ?? "").slice(0, 10))}` : "pas encore traitée"}</span>
+        {r.st === "ENVOYEE" ? <span className={cn("block text-xs", late1 ? "font-medium text-destructive" : "text-muted-foreground")}>envoyée il y a {ageDays(r.envoyeLe ?? r.date, data.today)} j</span> : null}
+      </td>
+      <td className="px-2 py-1.5"><Input className="h-8 w-44 text-xs" defaultValue={r.obs} disabled={!canEdit} onBlur={(e) => { if (e.target.value !== r.obs) void fpNoteAction({ id: r.id, obs: e.target.value }); }} aria-label={`Observation ${r.num}`} /></td>
+      <td className="px-2 py-1.5">
+        <div className="flex flex-wrap gap-1">
+          {canEdit && next && r.st !== "A_ETABLIR" ? <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => fpMoveAction({ id: r.id, to: next }))}>{NEXT_LABEL[next]}</Button> : null}
+          {r.st === "ENVOYEE" && mail ? (
+            <a className={cn("inline-flex h-8 items-center rounded-md border px-2 text-xs font-medium hover:bg-muted", late1 && "border-destructive text-destructive")} href={`mailto:${mail}?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.body)}`}>
+              Relancer
+            </a>
+          ) : null}
+          {canEdit ? <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => { if (window.confirm(`Supprimer définitivement la ligne ${r.num} (${fullName(r)}) du suivi ?${r.invoiceLegacyId ? " La facture fournisseur déjà créée reste dans Factures fournisseurs." : ""}`)) run(() => fpDeleteAction({ id: r.id }), "Ligne supprimée."); }}>Supprimer</Button> : null}
+          {canEdit && r.st !== "ANNULEE" && r.st !== "PAYEE" ? <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => { if (window.confirm(`Annuler la facture ${r.num} ?`)) run(() => fpMoveAction({ id: r.id, to: "ANNULEE" })); }}>Annuler</Button> : null}
+        </div>
+      </td>
+    </tr>
+  );
   }
 
   const tab = (active: boolean): string => cn("rounded-md px-3 py-1.5 text-sm font-medium", active ? "bg-primary text-primary-foreground" : "border bg-card hover:bg-muted");
@@ -197,18 +239,24 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
             </Card>
           ) : null}
 
+          <StageBoard totals={totals} active={filter} late={late.length} onPick={setFilter} />
+
           <Card className="flex flex-col gap-3 p-4">
             <div className="flex flex-wrap items-center gap-2">
-              {(["TOUS", "ENVOYEE", "A_PAYER", "PAYEE", "RETARD"] as const).map((key) => (
-                <button key={key} type="button" className={tab(filter === key)} onClick={() => setFilter(key)}>
-                  {key === "TOUS" ? "Toutes" : key === "RETARD" ? `En retard (${late.length})` : `${FP_STATUTS[key]} (${count(key)})`}
-                </button>
-              ))}
+              <button type="button" className={tab(filter === "TOUS")} onClick={() => setFilter("TOUS")}>Toutes ({mine.filter((r) => r.st !== "ANNULEE").length})</button>
+              <select className="h-9 rounded-md border bg-card px-2 text-sm" value={sort} onChange={(e) => setSort(e.target.value as FpSort)} aria-label="Trier">
+                <option value="recent">Plus récentes d&apos;abord</option>
+                <option value="ancien">Plus anciennes d&apos;abord</option>
+                <option value="montant">Montant décroissant</option>
+                <option value="prestataire">Prestataire (A → Z)</option>
+              </select>
+              <button type="button" className={tab(grouped)} onClick={() => setGrouped((v) => !v)} aria-pressed={grouped}>{grouped ? "Vue par prestataire" : "Regrouper par prestataire"}</button>
+              <span className="text-xs text-muted-foreground">{rows.length} facture(s) affichée(s)</span>
               <Input className="ml-auto w-60" placeholder="Prestataire, n° de facture…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Rechercher" />
             </div>
-            <div className="overflow-x-auto rounded-md border">
+            <div className="max-h-[38rem] overflow-auto rounded-md border">
               <table className="w-full min-w-max text-sm">
-                <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
+                <thead className="sticky top-0 z-10 bg-muted text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="px-2 py-2 text-left">N° facture</th>
                     <th className="px-2 py-2 text-left">Prestataire</th>
@@ -220,38 +268,20 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => {
-                    const mail = emailOf(r);
-                    const late1 = enRetard(r, data.today);
-                    const msg = relanceText(r);
-                    const next = FP_SUIVANT[r.st];
-                    return (
-                      <tr key={r.id} className={cn("border-t align-top", late1 && "bg-destructive/5")}>
-                        <td className="px-2 py-1.5 font-mono font-medium">{r.num}</td>
-                        <td className="px-2 py-1.5">{fullName(r)}{mail ? <span className="block text-xs text-muted-foreground">{mail}</span> : null}</td>
-                        <td className="px-2 py-1.5">{demandePar(r)?.par ?? "—"}<span className="block text-xs text-muted-foreground">{formatDate(r.date)}</span></td>
-                        <td className="px-2 py-1.5 text-right tabular-nums">{r.mt ? formatDA(r.mt) : "—"}</td>
-                        <td className="px-2 py-1.5">
-                          <Badge variant={TONE[r.st]}>{FP_STATUTS[r.st]}</Badge>
-                          <span className="block text-xs text-muted-foreground">{traitePar(r) ? `traitée par ${traitePar(r)?.par} le ${formatDate((traitePar(r)?.le ?? "").slice(0, 10))}` : "pas encore traitée"}</span>
-                          {r.st === "ENVOYEE" ? <span className={cn("block text-xs", late1 ? "font-medium text-destructive" : "text-muted-foreground")}>envoyée il y a {ageDays(r.envoyeLe ?? r.date, data.today)} j</span> : null}
-                        </td>
-                        <td className="px-2 py-1.5"><Input className="h-8 w-44 text-xs" defaultValue={r.obs} disabled={!canEdit} onBlur={(e) => { if (e.target.value !== r.obs) void fpNoteAction({ id: r.id, obs: e.target.value }); }} aria-label={`Observation ${r.num}`} /></td>
-                        <td className="px-2 py-1.5">
-                          <div className="flex flex-wrap gap-1">
-                            {canEdit && next && r.st !== "A_ETABLIR" ? <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => fpMoveAction({ id: r.id, to: next }))}>{NEXT_LABEL[next]}</Button> : null}
-                            {r.st === "ENVOYEE" && mail ? (
-                              <a className={cn("inline-flex h-8 items-center rounded-md border px-2 text-xs font-medium hover:bg-muted", late1 && "border-destructive text-destructive")} href={`mailto:${mail}?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.body)}`}>
-                                Relancer
-                              </a>
-                            ) : null}
-                            {canEdit ? <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => { if (window.confirm(`Supprimer définitivement la ligne ${r.num} (${fullName(r)}) du suivi ?${r.invoiceLegacyId ? " La facture fournisseur déjà créée reste dans Factures fournisseurs." : ""}`)) run(() => fpDeleteAction({ id: r.id }), "Ligne supprimée."); }}>Supprimer</Button> : null}
-                            {canEdit && r.st !== "ANNULEE" && r.st !== "PAYEE" ? <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => { if (window.confirm(`Annuler la facture ${r.num} ?`)) run(() => fpMoveAction({ id: r.id, to: "ANNULEE" })); }}>Annuler</Button> : null}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {grouped
+                    ? groups.map((g) => (
+                        <Fragment key={g.name}>
+                          <tr className="cursor-pointer border-t bg-muted/50 hover:bg-muted" onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(g.name)) n.delete(g.name); else n.add(g.name); return n; })}>
+                            <td colSpan={7} className="px-2 py-2">
+                              <span className="font-semibold">{closed.has(g.name) ? "▸" : "▾"} {g.name}</span>
+                              <span className="ml-3 text-xs text-muted-foreground">{g.requests.length} facture(s) · {g.open} en cours{g.amount ? ` · ${formatDA(g.amount)}` : ""}</span>
+                              {g.late ? <span className="ml-3 text-xs font-medium text-destructive">{g.late} à relancer</span> : null}
+                            </td>
+                          </tr>
+                          {closed.has(g.name) ? null : g.requests.map((r) => renderRow(r))}
+                        </Fragment>
+                      ))
+                    : rows.map((r) => renderRow(r))}
                   {rows.length === 0 ? <tr><td colSpan={7} className="px-2 py-6 text-center text-muted-foreground">Aucune facture.</td></tr> : null}
                 </tbody>
               </table>
