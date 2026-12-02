@@ -204,6 +204,58 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
           </div>
           {info.gaps.length ? <Notice tone="warning">Numéros absents du suivi parmi les 40 derniers : {info.gaps.join(", ")}. Vérifiez qu&apos;ils n&apos;ont pas été oubliés.</Notice> : null}
 
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+            <div className="flex min-w-0 flex-col gap-4">
+          <StageBoard totals={totals} active={filter} late={late.length} onPick={setFilter} />
+
+          <Card className="flex flex-col gap-3 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={tab(filter === "TOUS")} onClick={() => setFilter("TOUS")}>Toutes ({mine.filter((r) => r.st !== "ANNULEE").length})</button>
+              <select className="h-9 rounded-md border bg-card px-2 text-sm" value={sort} onChange={(e) => setSort(e.target.value as FpSort)} aria-label="Trier">
+                <option value="recent">Plus récentes d&apos;abord</option>
+                <option value="ancien">Plus anciennes d&apos;abord</option>
+                <option value="montant">Montant décroissant</option>
+                <option value="prestataire">Prestataire (A → Z)</option>
+              </select>
+              <button type="button" className={tab(grouped)} onClick={() => setGrouped((v) => !v)} aria-pressed={grouped}>{grouped ? "Vue par prestataire" : "Regrouper par prestataire"}</button>
+              <span className="text-xs text-muted-foreground">{rows.length} facture(s) affichée(s)</span>
+              <Input className="ml-auto w-60" placeholder="Prestataire, n° de facture…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Rechercher" />
+            </div>
+            <div className="max-h-[70vh] overflow-auto lg:max-h-[calc(100vh-18rem)] rounded-md border">
+              <table className="w-full min-w-max text-sm">
+                <thead className="sticky top-0 z-10 bg-muted text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-2 py-2 text-left">N° facture</th>
+                    <th className="px-2 py-2 text-left">Prestataire</th>
+                    <th className="px-2 py-2 text-left">Demandée par</th>
+                    <th className="px-2 py-2 text-right">Montant</th>
+                    <th className="px-2 py-2 text-left">Étape / traitée par</th>
+                    <th className="px-2 py-2 text-left">Observation</th>
+                    <th className="px-2 py-2 text-left">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {grouped
+                    ? groups.map((g) => (
+                        <Fragment key={g.name}>
+                          <tr className="cursor-pointer border-t bg-muted/50 hover:bg-muted" onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(g.name)) n.delete(g.name); else n.add(g.name); return n; })}>
+                            <td colSpan={7} className="px-2 py-2">
+                              <span className="font-semibold">{closed.has(g.name) ? "▸" : "▾"} {g.name}</span>
+                              <span className="ml-3 text-xs text-muted-foreground">{g.requests.length} facture(s) · {g.open} en cours{g.amount ? ` · ${formatDA(g.amount)}` : ""}</span>
+                              {g.late ? <span className="ml-3 text-xs font-medium text-destructive">{g.late} à relancer</span> : null}
+                            </td>
+                          </tr>
+                          {closed.has(g.name) ? null : g.requests.map((r) => renderRow(r))}
+                        </Fragment>
+                      ))
+                    : rows.map((r) => renderRow(r))}
+                  {rows.length === 0 ? <tr><td colSpan={7} className="px-2 py-6 text-center text-muted-foreground">Aucune facture.</td></tr> : null}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+            </div>
+            <div className="flex flex-col gap-4 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto lg:pr-1">
           {canEdit ? (
             <Card className="flex flex-col gap-2 p-4">
               <h3 className="font-semibold">Nouvelle demande ({FP_PRODUITS[p]})</h3>
@@ -255,55 +307,8 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
               ))}
             </Card>
           ) : null}
-
-          <StageBoard totals={totals} active={filter} late={late.length} onPick={setFilter} />
-
-          <Card className="flex flex-col gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={tab(filter === "TOUS")} onClick={() => setFilter("TOUS")}>Toutes ({mine.filter((r) => r.st !== "ANNULEE").length})</button>
-              <select className="h-9 rounded-md border bg-card px-2 text-sm" value={sort} onChange={(e) => setSort(e.target.value as FpSort)} aria-label="Trier">
-                <option value="recent">Plus récentes d&apos;abord</option>
-                <option value="ancien">Plus anciennes d&apos;abord</option>
-                <option value="montant">Montant décroissant</option>
-                <option value="prestataire">Prestataire (A → Z)</option>
-              </select>
-              <button type="button" className={tab(grouped)} onClick={() => setGrouped((v) => !v)} aria-pressed={grouped}>{grouped ? "Vue par prestataire" : "Regrouper par prestataire"}</button>
-              <span className="text-xs text-muted-foreground">{rows.length} facture(s) affichée(s)</span>
-              <Input className="ml-auto w-60" placeholder="Prestataire, n° de facture…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Rechercher" />
             </div>
-            <div className="max-h-[38rem] overflow-auto rounded-md border">
-              <table className="w-full min-w-max text-sm">
-                <thead className="sticky top-0 z-10 bg-muted text-xs uppercase text-muted-foreground">
-                  <tr>
-                    <th className="px-2 py-2 text-left">N° facture</th>
-                    <th className="px-2 py-2 text-left">Prestataire</th>
-                    <th className="px-2 py-2 text-left">Demandée par</th>
-                    <th className="px-2 py-2 text-right">Montant</th>
-                    <th className="px-2 py-2 text-left">Étape / traitée par</th>
-                    <th className="px-2 py-2 text-left">Observation</th>
-                    <th className="px-2 py-2 text-left">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {grouped
-                    ? groups.map((g) => (
-                        <Fragment key={g.name}>
-                          <tr className="cursor-pointer border-t bg-muted/50 hover:bg-muted" onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(g.name)) n.delete(g.name); else n.add(g.name); return n; })}>
-                            <td colSpan={7} className="px-2 py-2">
-                              <span className="font-semibold">{closed.has(g.name) ? "▸" : "▾"} {g.name}</span>
-                              <span className="ml-3 text-xs text-muted-foreground">{g.requests.length} facture(s) · {g.open} en cours{g.amount ? ` · ${formatDA(g.amount)}` : ""}</span>
-                              {g.late ? <span className="ml-3 text-xs font-medium text-destructive">{g.late} à relancer</span> : null}
-                            </td>
-                          </tr>
-                          {closed.has(g.name) ? null : g.requests.map((r) => renderRow(r))}
-                        </Fragment>
-                      ))
-                    : rows.map((r) => renderRow(r))}
-                  {rows.length === 0 ? <tr><td colSpan={7} className="px-2 py-6 text-center text-muted-foreground">Aucune facture.</td></tr> : null}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          </div>
         </>
       )}
     </div>
