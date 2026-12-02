@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState, useTransition } from "react";
-import { fpCreateAction, fpDeleteAction, fpMoveAction, fpNoteAction, fpSavePrestAction } from "@/app/actions/provider-invoice-actions";
+import { fpAmountAction, fpCreateAction, fpDeleteAction, fpMoveAction, fpNoteAction, fpSavePrestAction } from "@/app/actions/provider-invoice-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -91,7 +91,24 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
       <td className="px-2 py-1.5 font-mono font-medium">{r.num}</td>
       <td className="px-2 py-1.5">{fullName(r)}{mail ? <span className="block text-xs text-muted-foreground">{mail}</span> : null}</td>
       <td className="px-2 py-1.5">{demandePar(r)?.par ?? "—"}<span className="block text-xs text-muted-foreground">{formatDate(r.date)}</span></td>
-      <td className="px-2 py-1.5 text-right tabular-nums">{r.mt ? formatDA(r.mt) : "—"}</td>
+      <td className="px-2 py-1.5 text-right tabular-nums">
+                          {canEdit && r.st !== "ANNULEE" && r.st !== "PAYEE" && r.st !== "A_ETABLIR" ? (
+                            <Input
+                              key={`${r.id}-${r.mt ?? 0}`}
+                              className="h-8 w-32 text-right"
+                              inputMode="decimal"
+                              defaultValue={r.mt ? String(r.mt).replace(".", ",") : ""}
+                              title="Corriger le montant : Entrée ou clic ailleurs pour enregistrer"
+                              aria-label={`Montant de ${r.num}`}
+                              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                              onBlur={(e) => {
+                                const value = Number(e.target.value.replace(/\s/g, "").replace(",", "."));
+                                if (!Number.isFinite(value) || value <= 0 || value === r.mt) return;
+                                run(() => fpAmountAction({ id: r.id, mt: value }), `Montant de ${r.num} corrigé : ${formatDA(value)}.`);
+                              }}
+                            />
+                          ) : r.mt ? formatDA(r.mt) : "—"}
+                        </td>
       <td className="px-2 py-1.5">
         <Badge variant={TONE[r.st]}>{FP_STATUTS[r.st]}</Badge>
         <span className="mt-1.5 block"><Stepper statut={r.st} /></span>

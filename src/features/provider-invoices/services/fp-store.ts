@@ -223,6 +223,17 @@ export async function fpSavePrest(actor: AuthUser, input: FpPrestInput): Promise
   return ok(true);
 }
 
+/** Lit une facture du suivi (pour les services qui la modifient). */
+export async function fpRead(id: string): Promise<FpRequest | null> {
+  const row = await db.setting.findUnique({ where: { key: `${REQ}${id}` } });
+  return row ? (row.value as unknown as FpRequest) : null;
+}
+
+/** Réécrit une facture du suivi. */
+export async function fpWrite(request: FpRequest): Promise<void> {
+  await writeJson(`${REQ}${request.id}`, request);
+}
+
 /** Reporte un nouveau montant de facture fournisseur sur la demande de facture prestataire correspondante. */
 export async function fpSyncAmount(actor: AuthUser, invoiceLegacyId: string, montant: number): Promise<void> {
   try {
