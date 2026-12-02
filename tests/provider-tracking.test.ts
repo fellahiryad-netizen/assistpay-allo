@@ -102,3 +102,27 @@ describe("tableau par mois avec les factures en attente", () => {
     expect(s.total).toMatchObject({ amount: 1500, due: 800, dueCount: 1 });
   });
 });
+
+describe("virements du relevé bancaire", () => {
+  it("retrouve un prestataire malgré l'ordre des mots et « PARE BRISE »", async () => {
+    const { matchBankToProviders } = await import("@/features/provider-tracking/lib/tracking");
+    const lines = [
+      { id: "1", date: "2026-08-06", montant: 1679620, libelle: "Virement faveur :CHEBOUT PARE BRISE" },
+      { id: "2", date: "2026-09-08", montant: 6856800, libelle: "Execution virement RTGS AGBONLINE en Faveur:  PARE BRISE CHEBOUT" },
+      { id: "3", date: "2026-09-09", montant: 100, libelle: "Execution virement électronique en Faveur:  AUTRE PERSONNE" },
+    ];
+    const m = matchBankToProviders(["CHEBOUT PAREBRISE", "OUNES SEGHIR"], lines);
+    expect(m.get("CHEBOUT PAREBRISE")?.map((l) => l.id)).toEqual(["1", "2"]);
+    expect(m.has("OUNES SEGHIR")).toBe(false);
+  });
+  it("ne rattache le virement qu'au prestataire dont le nom y figure en entier, et ajoute la banque au tableau par mois", async () => {
+    const { matchBankToProviders, monthlySummary } = await import("@/features/provider-tracking/lib/tracking");
+    const line = { id: "9", date: "2026-10-01", montant: 3308500, libelle: "Execution virement RTGS en Faveur: OUNES SEGHIR" };
+    const m = matchBankToProviders(["OUNES SEGHIR AUTO", "OUNES SEGHIR"], [line]);
+    expect(m.get("OUNES SEGHIR")).toHaveLength(1);
+    const s = monthlySummary([], [], [line]);
+    expect(m.has("OUNES SEGHIR AUTO")).toBe(false);
+    expect(s.rows[0]).toMatchObject({ key: "2026-10", bank: 3308500, bankCount: 1 });
+    expect(s.total.bank).toBe(3308500);
+  });
+});

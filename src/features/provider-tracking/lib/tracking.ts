@@ -38,6 +38,15 @@ export interface TrackInvoice {
   payments: TrackPayment[];
 }
 
+/** Virement retrouvé sur le relevé bancaire, rattaché à un prestataire par son nom. */
+export interface TrackBank {
+  id: string;
+  /** Date du virement (AAAA-MM-JJ). */
+  date: string;
+  montant: number;
+  libelle: string;
+}
+
 /** Filtres du tableau de bord. */
 export interface TrackFilter {
   activity: TrackActivity | "";
@@ -199,6 +208,9 @@ export interface MonthRow {
   /** Reste à payer sur les factures datées de ce mois, et leur nombre. */
   due: number;
   dueCount: number;
+  /** Virements du relevé bancaire dans le mois, et leur nombre. */
+  bank: number;
+  bankCount: number;
 }
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -209,10 +221,10 @@ const monthLabel = (key: string): string => {
 };
 
 /** Tableau par mois (ordre chronologique, mois inconnu à la fin) : payé, dernier paiement, en attente ; avec les totaux globaux. */
-export function monthlySummary(events: readonly TrackEvent[], pending: readonly TrackInvoice[] = []): { rows: MonthRow[]; total: { count: number; amount: number; invoices: number; due: number; dueCount: number } } {
+export function monthlySummary(events: readonly TrackEvent[], pending: readonly TrackInvoice[] = [], bank: readonly TrackBank[] = []): { rows: MonthRow[]; total: { count: number; amount: number; invoices: number; due: number; dueCount: number; bank: number; bankCount: number } } {
   const by = new Map<string, MonthRow>();
   const at = (key: string): MonthRow => {
-    const row = by.get(key) ?? { key, label: monthLabel(key), count: 0, amount: 0, approx: 0, last: null, due: 0, dueCount: 0 };
+    const row = by.get(key) ?? { key, label: monthLabel(key), count: 0, amount: 0, approx: 0, last: null, due: 0, dueCount: 0, bank: 0, bankCount: 0 };
     by.set(key, row);
     return row;
   };
@@ -228,9 +240,50 @@ export function monthlySummary(events: readonly TrackEvent[], pending: readonly 
     row.due = r2(row.due + inv.reste);
     row.dueCount += 1;
   }
+  for (const t of bank) {
+    const row = at(t.date ? t.date.slice(0, 7) : "inconnu");
+    row.bank = r2(row.bank + t.montant);
+    row.bankCount += 1;
+  }
   const rows = [...by.values()].sort((a, b) => (a.key === "inconnu" ? 1 : b.key === "inconnu" ? -1 : a.key.localeCompare(b.key)));
   return {
     rows,
-    total: { count: events.length, amount: r2(events.reduce((s, e) => s + e.montant, 0)), invoices: new Set(events.map((e) => e.invoiceId)).size, due: r2(pending.reduce((s, i) => s + i.reste, 0)), dueCount: pending.length },
+    total: { count: events.length, amount: r2(events.reduce((s, e) => s + e.montant, 0)), invoices: new Set(events.map((e) => e.invoiceId)).size, due: r2(pending.reduce((s, i) => s + i.reste, 0)), dueCount: pending.length, bank: r2(bank.reduce((s, t) => s + t.montant, 0)), bankCount: bank.length },
   };
+}
+
+const NOISE = new Set(["sarl", "eurl", "spa", "ets", "societe", "ste", "sas", "snc", "mr", "mme"]);
+const letters = (s: string): string => norm(s).replace(/[^a-z]/g, "");
+const tokensOf = (s: string): string[] =>
+  norm(s.replace(/\([^)]*\)/g, " "))
+    .split(/[^a-z]+/)
+    .filter((t) => t.length >= 3 && !NOISE.has(t));
+
+/** Bénéficiaire lu dans le libellé d'un virement du relevé (« … en Faveur: NOM »), vide si le libellé n'en contient pas. */
+export function beneficiaryOf(libelle: string): string {
+  const m = /faveur\s*:?\s*(.+)$/i.exec(libelle);
+  return m?.[1]?.trim() ?? "";
+}
+
+/**
+ * Rattache chaque virement du relevé au prestataire dont le nom y figure en entier (mots dans n'importe quel ordre, « PARE BRISE » = « PAREBRISE »).
+ * Un virement n'est rattaché qu'à un seul prestataire : celui dont le nom couvre le mieux le bénéficiaire ; en cas d'égalité, il reste non rattaché.
+ */
+export function matchBankToProviders(providers: readonly string[], lines: ReadonlyArray<TrackBank>): Map<string, TrackBank[]> {
+  const prov = providers.map((name) => ({ name, tokens: tokensOf(name), len: letters(name.replace(/\([^)]*\)/g, " ")).length })).filter((p) => p.tokens.length > 0 && (p.tokens.length >= 2 || p.tokens[0]!.length >= 6));
+  const out = new Map<string, TrackBank[]>();
+  for (const line of lines) {
+    const benef = letters(beneficiaryOf(line.libelle));
+    if (benef.length < 5) continue;
+    const hits = prov.filter((p) => p.tokens.every((t) => benef.includes(t)));
+    if (!hits.length) continue;
+    const score = (p: { len: number }): number => Math.abs(benef.length - p.len);
+    const best = Math.min(...hits.map(score));
+    const top = hits.filter((p) => score(p) === best);
+    if (top.length !== 1 || !top[0]) continue;
+    const list = out.get(top[0].name) ?? [];
+    list.push(line);
+    out.set(top[0].name, list);
+  }
+  return out;
 }

@@ -2,7 +2,7 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { activityOf, buildActivityHints } from "@/features/invoices/lib/activity";
 import { remaining, toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
-import type { TrackInvoice, TrackPayment } from "@/features/provider-tracking/lib/tracking";
+import { matchBankToProviders, type TrackBank, type TrackInvoice, type TrackPayment } from "@/features/provider-tracking/lib/tracking";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
 import { todayIso } from "@/utils/dates";
@@ -12,6 +12,11 @@ export interface TrackingData {
   invoices: TrackInvoice[];
   today: string;
   years: number[];
+  /** Virements du relevé bancaire rattachés à chaque prestataire par son nom (clé : nom du prestataire). */
+  bank: Record<string, TrackBank[]>;
+  /** Première et dernière date du relevé bancaire chargé. */
+  bankFrom: string;
+  bankTo: string;
   /** Nom de la personne connectée (signature des exports). */
   user: string;
 }
@@ -131,7 +136,13 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
       });
     }
     const years = [...new Set(invoices.flatMap((i) => [i.date, ...i.payments.map((p) => p.date)].map((d) => Number(d.slice(0, 4))).filter((y) => y > 2000)))].sort((a, b) => b - a);
-    return ok({ invoices, today: todayIso(), years, user: actor.name });
+    const lines = await db.bankStatementLine.findMany({ where: { sens: "DEBIT" }, select: { id: true, date: true, montant: true, libelle: true }, orderBy: { date: "asc" } });
+    const bankLines: TrackBank[] = lines.map((l) => ({ id: l.id, date: l.date.toISOString().slice(0, 10), montant: Math.abs(Number(l.montant)), libelle: l.libelle }));
+    const matched = matchBankToProviders([...new Set(invoices.map((i) => i.tiers))], bankLines);
+    const bank: Record<string, TrackBank[]> = {};
+    for (const [name, list] of matched) bank[name] = list;
+    const allDates = (await db.bankStatementLine.aggregate({ _min: { date: true }, _max: { date: true } }));
+    return ok({ invoices, today: todayIso(), years, bank, bankFrom: allDates._min.date?.toISOString().slice(0, 10) ?? "", bankTo: allDates._max.date?.toISOString().slice(0, 10) ?? "", user: actor.name });
   } catch (error) {
     console.error("[prestataires] suivi des paiements :", error);
     return fail("Le suivi des paiements n'a pas pu être lu.", "DATABASE");
