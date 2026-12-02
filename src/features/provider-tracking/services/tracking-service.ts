@@ -2,7 +2,7 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { activityOf, buildActivityHints } from "@/features/invoices/lib/activity";
 import { remaining, toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
-import { canonicalNames, matchBankToProviders, type TrackBank, type TrackInvoice, type TrackPayment } from "@/features/provider-tracking/lib/tracking";
+import { canonicalNames, matchBankByAmount, matchBankToProviders, paymentAmounts, type TrackBank, type TrackInvoice, type TrackPayment } from "@/features/provider-tracking/lib/tracking";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
 import { todayIso } from "@/utils/dates";
@@ -147,7 +147,15 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
     if (bankEnabled) {
       const lines = await db.bankStatementLine.findMany({ where: { sens: "DEBIT", status: { not: "IGNORE" } }, select: { id: true, date: true, montant: true, libelle: true }, orderBy: { date: "asc" } });
       const bankLines: TrackBank[] = lines.map((l) => ({ id: l.id, date: l.date.toISOString().slice(0, 10), montant: Math.abs(Number(l.montant)), libelle: l.libelle }));
-      for (const [name, list] of matchBankToProviders([...new Set(invoices.map((i) => i.tiers))], bankLines)) bank[name] = list.map((l) => ({ ...l, libelle: "" }));
+      const names = [...new Set(invoices.map((i) => i.tiers))];
+      const byName = matchBankToProviders(names, bankLines);
+      const taken = new Set([...byName.values()].flatMap((l) => l.map((x) => x.id)));
+      const providers = names.map((name) => ({ name, amounts: paymentAmounts(invoices.filter((i) => i.tiers === name).flatMap((i) => i.payments)) }));
+      const byAmount = matchBankByAmount(providers, bankLines.filter((l) => !taken.has(l.id)));
+      for (const name of names) {
+        const list = [...(byName.get(name) ?? []), ...(byAmount.get(name) ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+        if (list.length) bank[name] = list.map((l) => ({ ...l, libelle: "" }));
+      }
       bankFrom = bankLines[0]?.date ?? "";
       bankTo = bankLines.at(-1)?.date ?? "";
     }

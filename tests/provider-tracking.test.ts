@@ -164,3 +164,22 @@ describe("rapprochement strict et noms", () => {
     expect(c.get("AUTRE")).toBe("AUTRE");
   });
 });
+
+describe("rapprochement par montant", () => {
+  const l = (id: string, montant: number): never => ({ id, date: "2026-03-01", montant, libelle: "" }) as never;
+  it("rattache un virement au seul prestataire qui a un paiement de ce montant", async () => {
+    const { matchBankByAmount, paymentAmounts } = await import("@/features/provider-tracking/lib/tracking");
+    const pay = (montant: number, ref = "", date = ""): never => ({ montant, ref, date, mode: "", }) as never;
+    const a = { name: "A", amounts: paymentAmounts([pay(100000, "L1", "2026-03-01"), pay(50000, "L1", "2026-03-01")]) };
+    const b = { name: "B", amounts: paymentAmounts([pay(77000), pay(30000)]) };
+    const m = matchBankByAmount([a, b], [l("1", 150000), l("2", 77000), l("3", 6000), l("4", 100000)]);
+    expect(m.get("A")?.map((x) => x.id)).toEqual(["1", "4"]);
+    expect(m.get("B")?.map((x) => x.id)).toEqual(["2"]);
+    expect(m.get("A")?.[0]?.byAmount).toBe(true);
+  });
+  it("laisse de côté un montant partagé par deux prestataires", async () => {
+    const { matchBankByAmount } = await import("@/features/provider-tracking/lib/tracking");
+    const m = matchBankByAmount([{ name: "A", amounts: [40000] }, { name: "B", amounts: [40000] }], [l("1", 40000)]);
+    expect(m.size).toBe(0);
+  });
+});

@@ -45,6 +45,8 @@ export interface TrackBank {
   date: string;
   montant: number;
   libelle: string;
+  /** Vrai quand le virement a été rattaché au prestataire par son montant (nom absent ou mal écrit). */
+  byAmount?: boolean;
 }
 
 /** Filtres du tableau de bord. */
@@ -323,6 +325,38 @@ export function matchBankToProviders(providers: readonly string[], lines: Readon
     if (hits.length !== 1 || !hits[0]) continue;
     const list = out.get(hits[0].name) ?? [];
     list.push(line);
+    out.set(hits[0].name, list);
+  }
+  return out;
+}
+
+/** Montant minimal pour un rapprochement par le seul montant : en dessous, les coïncidences sont trop fréquentes (6 000 DA, 3 000 DA…). */
+export const MIN_AMOUNT_MATCH = 20_000;
+
+/** Montants de paiement d'un prestataire qui peuvent correspondre à un virement : chaque paiement, et les totaux par référence de virement et par date. */
+export function paymentAmounts(events: readonly TrackPayment[]): number[] {
+  const out = new Set<number>();
+  const groups = new Map<string, number>();
+  for (const e of events) {
+    out.add(r2(e.montant));
+    for (const key of [e.ref ? `ref:${e.ref}` : "", e.date ? `date:${e.date}` : ""]) if (key) groups.set(key, r2((groups.get(key) ?? 0) + e.montant));
+  }
+  for (const v of groups.values()) out.add(v);
+  return [...out].filter((v) => v > 0);
+}
+
+/**
+ * Rattache par le montant les virements que le nom n'a pas permis de retrouver (faute de frappe sur le nom).
+ * Un virement n'est rattaché que si son montant (au moins `MIN_AMOUNT_MATCH`) correspond à un paiement d'un seul prestataire.
+ */
+export function matchBankByAmount(providers: ReadonlyArray<{ name: string; amounts: readonly number[] }>, lines: ReadonlyArray<TrackBank>): Map<string, TrackBank[]> {
+  const out = new Map<string, TrackBank[]>();
+  for (const line of lines) {
+    if (line.montant < MIN_AMOUNT_MATCH) continue;
+    const hits = providers.filter((p) => p.amounts.some((a) => Math.abs(a - line.montant) < 0.005));
+    if (hits.length !== 1 || !hits[0]) continue;
+    const list = out.get(hits[0].name) ?? [];
+    list.push({ ...line, byAmount: true });
     out.set(hits[0].name, list);
   }
   return out;
