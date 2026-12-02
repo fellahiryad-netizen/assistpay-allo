@@ -25,6 +25,7 @@ describe("décaissement sans lien avec les fournisseurs", () => {
   });
   it("le propose si un envoi de virements le confirme", () => {
     const result = analyseLines({ lines: [missionLine], pending, recorded: [], linkedInvoiceIds: new Set(), transferFor: () => "VRMNT_1" });
-    expect(result.proposals).toHaveLength(2);
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0]?.items).toHaveLength(2);
   });
 });
