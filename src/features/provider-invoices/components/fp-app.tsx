@@ -292,16 +292,19 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
               <h3 className="font-semibold">À établir : {toIssue.length} facture(s)</h3>
               <p className="text-xs text-muted-foreground">Établissez la facture dans le système interne, saisissez son montant, puis validez : elle quitte cette liste et arrive dans les factures fournisseurs (en attente).</p>
               {toIssue.map((r) => (
-                <div key={r.id} className="flex flex-wrap items-center gap-2 border-t pt-2 text-sm">
-                  <b className="w-40 font-mono">{r.num}</b>
-                  <span className="min-w-0 flex-1 truncate">{fullName(r)} <span className="text-xs text-muted-foreground">· demandée le {formatDate(r.date)}{demandePar(r) ? ` par ${demandePar(r)?.par}` : ""}</span></span>
+                <div key={r.id} className="flex flex-col gap-1.5 border-t pt-2 text-sm">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <b className="font-mono">{r.num}</b>
+                    <span className="min-w-0 break-words font-semibold">{fullName(r)}</span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">demandée le {formatDate(r.date)}{demandePar(r) ? ` par ${demandePar(r)?.par}` : ""}</span>
                   {canEdit ? (
-                    <>
-                      <Input className="w-36 text-right" inputMode="decimal" placeholder="Montant (DA)" value={amounts[r.id] ?? ""} onChange={(e) => setAmounts((c) => ({ ...c, [r.id]: e.target.value }))} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input className="w-36 text-right" inputMode="decimal" placeholder="Montant (DA)" aria-label={`Montant de ${r.num}`} value={amounts[r.id] ?? ""} onChange={(e) => setAmounts((c) => ({ ...c, [r.id]: e.target.value }))} />
                       <Button type="button" size="sm" disabled={pending} onClick={() => run(() => fpMoveAction({ id: r.id, to: "ENVOYEE", mt: Number((amounts[r.id] ?? "").replace(/\s/g, "").replace(",", ".")) || undefined }))}>
                         Facture établie et envoyée
                       </Button>
-                    </>
+                    </div>
                   ) : null}
                 </div>
               ))}

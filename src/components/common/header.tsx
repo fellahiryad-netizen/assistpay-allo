@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 export interface HeaderProps {
   userName: string;
   profileLabel: string;
+  /** Menu réduit au dernier passage. */
+  initialCollapsed?: boolean;
 }
 
 /** En-tête : bouton de menu (mobile), utilisateur connecté et déconnexion. */
-export function Header({ userName, profileLabel }: Readonly<HeaderProps>): React.JSX.Element {
+export function Header({ userName, profileLabel, initialCollapsed = false }: Readonly<HeaderProps>): React.JSX.Element {
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur sm:px-6">
-      <MenuButton />
+      <MenuButton initialCollapsed={initialCollapsed} />
       <div className="ml-auto flex items-center gap-3">
         <div className="hidden text-right leading-tight sm:block">
           <p className="text-sm font-medium">{userName}</p>
