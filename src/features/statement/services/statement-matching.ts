@@ -117,6 +117,14 @@ export function matchScore(libelle: string, invoice: PayableInvoice, part: Propo
   return score;
 }
 
+/** Le libellé du relevé cite-t-il le tiers de la facture (un mot d'au moins 3 lettres) ? */
+export function namesTiers(libelle: string, invoice: PayableInvoice): boolean {
+  const text = upperPlain(libelle);
+  return upperPlain(invoice.tiers)
+    .split(/[^A-Z0-9]+/)
+    .some((word) => word.length >= 3 && text.includes(word));
+}
+
 function itemOf(option: PaymentOption): ProposalItem {
   const partLabel = option.part === "debours" ? " (débours)" : option.part === "frais" ? " (frais de gestion)" : "";
   const label = `${option.invoice.tiers || option.invoice.categorie}${option.invoice.numero ? ` · ${option.invoice.numero}` : ""}${partLabel}`;
@@ -331,7 +339,10 @@ export function analyseLines(input: MatchingInput): MatchingOutput {
       for (const group of groups.values()) {
         if (group.length < 2) continue;
         const combination = findCombination(group, line.montant, 4);
-        if (combination) {
+        // Un décaissement n'est regroupé que si le relevé cite l'un des fournisseurs (ou si un envoi de virements le confirme) :
+        // sinon la somme tombe juste par hasard (frais de mission, virement à un tiers…) et la suggestion serait fausse.
+        const coherent = line.sens !== "DEBIT" || input.transferFor(line) !== null || (combination?.some((option) => namesTiers(line.libelle, option.invoice)) ?? false);
+        if (combination && coherent) {
           picked = { items: combination, alternatives: [], sure: false };
           break;
         }

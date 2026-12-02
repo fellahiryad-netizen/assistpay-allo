@@ -6,6 +6,7 @@ import { applySettlementCorrections } from "@/features/statement/services/settle
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
 import {
   applyProposalsSchema,
+  rejectProposalsSchema,
   assignCaatSchema,
   assignCaatMonthsSchema,
   assignLineSchema,
@@ -19,6 +20,7 @@ import {
   notDoubleSchema,
   transferLinkSchema,
   type ApplyProposalsInput,
+  type RejectProposalsInput,
   type AssignCaatInput,
   type AssignCaatMonthsInput,
   type AssignLineInput,
@@ -40,6 +42,7 @@ import {
 import {
   analyseStatement,
   applyProposals,
+  rejectProposals,
   assignCandidates,
   assignLine,
   assignToCaatAdvance,
@@ -86,6 +89,13 @@ export async function analyseStatementAction(formData: FormData): Promise<Action
 /** Validation des rapprochements cochés. */
 export async function applyProposalsAction(input: ApplyProposalsInput): Promise<ActionResult<{ invoices: number; lines: number }>> {
   const result = await runAction(applyProposalsSchema, input, applyProposals);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Suggestions écartées : les lignes passent « à traiter » pour être corrigées à la main. */
+export async function rejectProposalsAction(input: RejectProposalsInput): Promise<ActionResult<{ lines: number }>> {
+  const result = await runAction(rejectProposalsSchema, input, rejectProposals);
   if (result.success) refresh();
   return result;
 }

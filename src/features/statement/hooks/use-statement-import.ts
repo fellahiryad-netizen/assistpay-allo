@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { analyseStatementAction, applyProposalsAction, previewStatementAction, recheckTodoAction } from "@/app/actions/statement-actions";
+import { analyseStatementAction, applyProposalsAction, previewStatementAction, recheckTodoAction, rejectProposalsAction } from "@/app/actions/statement-actions";
 import type { ColumnMapping, Proposal, ProposalItem, StatementAnalysis, StatementPreview } from "@/features/statement/types";
 
 /** Proposition affichée, avec son état coché et l'option choisie. */
@@ -30,6 +30,8 @@ export interface UseStatementImport {
   toggleAll: (sens: "CREDIT" | "DEBIT", checked: boolean) => void;
   choose: (index: number, choice: number) => void;
   apply: (sens: "CREDIT" | "DEBIT") => void;
+  /** Écarte une suggestion fausse (ou toutes celles qui sont décochées) : la ligne passe « à traiter » pour être corrigée. */
+  reject: (index: number | "unchecked", sens: "CREDIT" | "DEBIT") => void;
   reset: () => void;
 }
 
@@ -124,6 +126,22 @@ export function useStatementImport(): UseStatementImport {
     });
   }
 
+  function reject(index: number | "unchecked", sens: "CREDIT" | "DEBIT"): void {
+    const selected = index === "unchecked" ? proposals.filter((state) => !state.checked && state.proposal.line.sens === sens) : proposals.filter((_, i) => i === index);
+    if (!selected.length) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await rejectProposalsAction({ lines: selected.map((state) => state.proposal.line) });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      const done = new Set(selected.map((state) => state.proposal.line.key));
+      setProposals((current) => current.filter((state) => !done.has(state.proposal.line.key)));
+      setMessage(`${selected.length} ligne(s) mise(s) dans « À traiter » : vous pouvez les affecter vous-même aux bonnes factures.`);
+    });
+  }
+
   return {
     step,
     pending,
@@ -141,6 +159,7 @@ export function useStatementImport(): UseStatementImport {
     toggleAll: (sens, checked) => setProposals((current) => current.map((state) => (state.proposal.line.sens === sens ? { ...state, checked } : state))),
     choose: (index, choice) => setProposals((current) => current.map((state, i) => (i === index ? { ...state, choice } : state))),
     apply,
+    reject,
     reset: () => {
       setStep("file");
       setFile(null);

@@ -42,6 +42,10 @@ export const applyProposalsSchema = z.object({
 });
 export type ApplyProposalsInput = z.infer<typeof applyProposalsSchema>;
 
+/** Suggestions écartées : leurs lignes passent « à traiter » pour être corrigées à la main. */
+export const rejectProposalsSchema = z.object({ lines: z.array(parsedLineSchema).min(1, "Aucune ligne à mettre de côté.").max(500) });
+export type RejectProposalsInput = z.infer<typeof rejectProposalsSchema>;
+
 /** Filtres de la liste des lignes du relevé. */
 export const statementQuerySchema = z.object({
   status: z.enum(STATEMENT_STATUS_KEYS).optional().catch(undefined),

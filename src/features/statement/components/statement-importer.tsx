@@ -151,7 +151,7 @@ export function StatementImporter(): React.JSX.Element {
             <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle>Rapprochements proposés</CardTitle>
-                <CardDescription>Cochez ceux qui sont justes : les factures passent « réglées » à la date du relevé.</CardDescription>
+                <CardDescription>Cochez ceux qui sont justes : les factures passent « réglées » à la date du relevé. Une suggestion fausse se met dans « À traiter » pour être affectée à la main.</CardDescription>
               </div>
               <div className="flex gap-1">
                 {(["CREDIT", "DEBIT"] as const).map((value) => (
@@ -176,6 +176,9 @@ export function StatementImporter(): React.JSX.Element {
                       </Button>
                       <Button type="button" size="sm" variant="ghost" onClick={() => state.toggleAll(sens, false)}>
                         Tout décocher
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" disabled={state.pending || checked === visible.length} onClick={() => state.reject("unchecked", sens)}>
+                        Mettre les décochés à traiter ({visible.length - checked})
                       </Button>
                     </span>
                   </div>
@@ -216,6 +219,9 @@ export function StatementImporter(): React.JSX.Element {
                             ) : (
                               <p className="mt-1 text-sm">→ {entry.proposal.items.map((item) => `${item.label} (${formatDA(item.amount)})`).join(" + ")}</p>
                             )}
+                            <Button type="button" size="sm" variant="ghost" className="mt-1 h-7 px-2 text-xs text-destructive" disabled={state.pending} onClick={() => state.reject(index, sens)}>
+                              Suggestion fausse : mettre à traiter pour corriger
+                            </Button>
                           </div>
                         </li>
                       );

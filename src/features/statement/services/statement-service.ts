@@ -12,7 +12,7 @@ import { ensureCaatAdvance } from "@/features/invoices/services/caat-advances";
 import { cumulForLines, cumulLineIds } from "@/features/statement/services/cumul";
 import { logAction } from "@/features/journal/services/journal-service";
 import { recordStatementBalance } from "@/features/treasury/services/treasury-import";
-import { IGNORE_MOTIFS, type ApplyProposalsInput, type AssignCaatInput, type AssignCaatMonthsInput, type IgnoreLineInput, AssignLineInput, AssignSearchInput, CreateFromLineInput, StatementQuery } from "@/features/statement/schemas";
+import { IGNORE_MOTIFS, type ApplyProposalsInput, type RejectProposalsInput, type AssignCaatInput, type AssignCaatMonthsInput, type IgnoreLineInput, AssignLineInput, AssignSearchInput, CreateFromLineInput, StatementQuery } from "@/features/statement/schemas";
 import { strongHrMatches, type HrBankEntry } from "@/features/hr/lib/hr-bank-match";
 import { loadActiveRemises } from "@/features/cheques/services/cheque-remise-service";
 import { analyseLines, bankBranch, branchCompat, inFamily, paidEntries } from "@/features/statement/services/statement-matching";
@@ -286,6 +286,31 @@ async function analyseParsed(actor: AuthUser, all: ParsedLine[]): Promise<Action
   } catch (error) {
     console.error("[releve] analyse :", error);
     return fail("L'analyse du relevé a échoué.", "DATABASE");
+  }
+}
+
+/**
+ * Écarte des suggestions de rapprochement : chaque ligne est enregistrée « à traiter » (si elle n'est pas déjà rapprochée),
+ * pour être affectée à la main aux bonnes factures, ajoutée au suivi ou ignorée.
+ */
+export async function rejectProposals(actor: AuthUser, input: RejectProposalsInput): Promise<ActionResult<{ lines: number }>> {
+  const guard = guardEdit(actor);
+  if (!guard.success) return guard;
+  try {
+    for (const line of input.lines) if (statementLineKey(line) !== line.key) return fail("Une ligne du relevé a été modifiée : relancez l'analyse.", "VALIDATION");
+    const known = await db.bankStatementLine.findMany({ where: { legacyId: { in: input.lines.map((line) => line.key) } }, select: { legacyId: true, status: true } });
+    const locked = new Set(known.filter((row) => row.status !== "A_TRAITER").map((row) => row.legacyId));
+    let done = 0;
+    for (const line of input.lines) {
+      if (locked.has(line.key)) continue;
+      await upsertLine(line, "A_TRAITER", [], actor);
+      done += 1;
+    }
+    await logAction(actor, "Suggestions de rapprochement écartées", `${done} ligne(s) mise(s) à traiter : ${input.lines.slice(0, 5).map((line) => `${formatDA(line.montant)} ${line.libelle.slice(0, 40)}`).join(" ; ")}${input.lines.length > 5 ? " …" : ""}`);
+    return ok({ lines: done });
+  } catch (error) {
+    console.error("[releve] suggestions écartées :", error);
+    return fail("Les lignes n'ont pas pu être mises à traiter.", "DATABASE");
   }
 }
 
