@@ -593,6 +593,8 @@ export async function detachLine(actor: AuthUser, lineId: string): Promise<Actio
           result.kept.push(`${name} (règlement d'une autre date : à vérifier)`);
           continue;
         }
+        // La référence de paiement posée par ce virement part avec lui (sinon elle reste accrochée à une facture redevenue en attente).
+        if (row.numero && extra.refPaiement === row.numero) delete extra.refPaiement;
         const data: Prisma.InvoiceUpdateInput = { extra: writeExtra(extra), status: "EN_ATTENTE", dateOperation: null, mode: null };
         if (invoice.extra.avance) data.montant = 0;
         await tx.invoice.update({ where: { id: invoiceRow.id }, data });
