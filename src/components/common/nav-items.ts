@@ -63,6 +63,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/mla", label: "Facture MLA", icon: "invoice", module: "FACT" },
       { href: "/factures-prestataires", label: "Demande facture prestataire", icon: "debit", module: "FFOUR" },
       { href: "/prestataires", label: "Prestataires (soldes)", icon: "partners", module: "PREST" },
+      { href: "/prestataires/suivi", label: "Suivi paiements prestataires", icon: "partners", module: "PREST" },
       { href: "/historique", label: "Historique 2023-2025", icon: "journal", module: "HIST" },
     ],
   },

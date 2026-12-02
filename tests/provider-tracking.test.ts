@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { monthlyPayments, paymentEvents, providerSummaryText, providerTracks, trackTotals, type TrackInvoice } from "@/features/provider-tracking/lib/tracking";
+
+const inv = (o: Partial<TrackInvoice>): TrackInvoice => ({ id: "x", tiers: "ALI DEPANNAGE", activity: "assistance", numero: "F1", libelle: "", date: "2026-03-01", montant: 100000, reste: 0, reglee: true, payments: [], ...o });
+const pay = (date: string, montant: number, ref = ""): TrackInvoice["payments"][number] => ({ date, montant, mode: "Virement", ref });
+const TODAY = "2026-12-02";
+
+const data: TrackInvoice[] = [
+  inv({ id: "a", numero: "F1", payments: [pay("2026-04-10", 100000, "VIR12")] }),
+  inv({ id: "b", numero: "F2", date: "2026-06-01", montant: 50000, payments: [pay("2026-09-15", 50000)] }),
+  inv({ id: "c", numero: "F3", date: "2026-10-01", montant: 80000, reste: 80000, reglee: false }),
+  inv({ id: "d", numero: "F4", date: "2026-11-20", montant: 30000, reste: 10000, reglee: false, payments: [pay("2026-11-25", 20000)] }),
+  inv({ id: "e", tiers: "VITRO BDG", activity: "bdg", numero: "B1", montant: 40000, reste: 40000, reglee: false }),
+  inv({ id: "f", tiers: "VITRO BDG", activity: "bdg", numero: "B0", date: "2025-12-01", montant: 20000, payments: [pay("2025-12-20", 20000)] }),
+];
+
+describe("suivi des paiements prestataires", () => {
+  it("totalise ce qui est débloqué et ce qui est en attente par prestataire", () => {
+    const tracks = providerTracks(data, { activity: "", year: 0, q: "" }, TODAY);
+    const ali = tracks.find((t) => t.tiers === "ALI DEPANNAGE");
+    expect(ali?.paid).toBe(170000);
+    expect(ali?.paidCount).toBe(3);
+    expect(ali?.due).toBe(90000);
+    expect(ali?.dueCount).toBe(2);
+  });
+
+  it("donne le dernier paiement et la dernière facture en attente", () => {
+    const ali = providerTracks(data, { activity: "", year: 0, q: "" }, TODAY).find((t) => t.tiers === "ALI DEPANNAGE");
+    expect(ali?.lastPayment?.numero).toBe("F4");
+    expect(ali?.lastPayment?.montant).toBe(20000);
+    expect(ali?.lastPending?.numero).toBe("F4");
+    expect(ali?.oldestDays).toBe(62);
+  });
+
+  it("filtre par activité, par année et par nom", () => {
+    expect(providerTracks(data, { activity: "bdg", year: 0, q: "" }, TODAY).map((t) => t.tiers)).toEqual(["VITRO BDG"]);
+    const y25 = providerTracks(data, { activity: "", year: 2025, q: "" }, TODAY).find((t) => t.tiers === "VITRO BDG");
+    expect(y25?.paid).toBe(20000);
+    expect(y25?.due).toBe(0);
+    expect(providerTracks(data, { activity: "", year: 0, q: "vitro" }, TODAY)).toHaveLength(1);
+  });
+
+  it("trie les paiements du plus récent au plus ancien et totalise", () => {
+    expect(paymentEvents(data).map((e) => e.numero).slice(0, 3)).toEqual(["F4", "F2", "F1"]);
+    const totals = trackTotals(providerTracks(data, { activity: "", year: 2026, q: "" }, TODAY));
+    expect(totals.paid).toBe(170000);
+    expect(totals.due).toBe(130000);
+    expect(totals.withDue).toBe(2);
+  });
+
+  it("répartit les paiements par mois", () => {
+    const m = monthlyPayments(paymentEvents(data), 2026, TODAY);
+    expect(m).toHaveLength(12);
+    expect(m.find((x) => x.key === "2026-09")?.amount).toBe(50000);
+    expect(m.find((x) => x.key === "2026-11")?.count).toBe(1);
+  });
+
+  it("rédige le résumé à dire au prestataire", () => {
+    const ali = providerTracks(data, { activity: "", year: 0, q: "" }, TODAY)[0];
+    const text = ali ? providerSummaryText(ali, "toutes années") : "";
+    expect(text).toContain("Débloqué");
+    expect(text).toContain("Dernier paiement");
+    expect(text).toContain("En attente");
+  });
+});

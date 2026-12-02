@@ -1,0 +1,248 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Card } from "@/components/ui/card";
+import { monthlyPayments, paymentEvents, providerSummaryText, providerTracks, trackTotals, TRACK_LABELS, type ProviderTrack, type TrackActivity } from "@/features/provider-tracking/lib/tracking";
+import type { TrackingData } from "@/features/provider-tracking/services/tracking-service";
+import { cn } from "@/utils/cn";
+import { formatDA, formatDate } from "@/utils/format";
+
+type SortKey = "due" | "paid" | "nom" | "ancien" | "dernier";
+const SORTS: ReadonlyArray<[SortKey, string]> = [["due", "Reste à payer"], ["paid", "Débloqué"], ["ancien", "Plus ancienne en attente"], ["dernier", "Dernier paiement"], ["nom", "Nom"]];
+const chip = "rounded-full border px-3 py-1 text-sm transition-colors";
+
+function Kpi({ label, value, hint, tone }: Readonly<{ label: string; value: string; hint?: string; tone?: "warn" | "ok" }>): React.JSX.Element {
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <span className="block text-xs text-muted-foreground">{label}</span>
+      <span className={cn("block text-xl font-bold tabular-nums", tone === "warn" && "text-destructive")}>{value}</span>
+      {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+    </div>
+  );
+}
+
+/** Tableau de bord du suivi des paiements : indicateurs, courbe mensuelle, liste des prestataires et fiche détaillée. */
+export function TrackingDashboard({ data, canExport }: Readonly<{ data: TrackingData; canExport: boolean }>): React.JSX.Element {
+  const [activity, setActivity] = useState<TrackActivity | "">("");
+  const [year, setYear] = useState(0);
+  const [q, setQ] = useState("");
+  const [onlyDue, setOnlyDue] = useState(false);
+  const [sort, setSort] = useState<SortKey>("due");
+  const [selected, setSelected] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const filter = useMemo(() => ({ activity, year, q }), [activity, year, q]);
+  const all = useMemo(() => providerTracks(data.invoices, filter, data.today), [data, filter]);
+  const tracks = useMemo(() => {
+    const list = onlyDue ? all.filter((t) => t.due > 0) : [...all];
+    const last = (t: ProviderTrack): string => t.lastPayment?.date ?? "";
+    if (sort === "paid") list.sort((a, b) => b.paid - a.paid);
+    else if (sort === "nom") list.sort((a, b) => a.tiers.localeCompare(b.tiers, "fr"));
+    else if (sort === "ancien") list.sort((a, b) => b.oldestDays - a.oldestDays || b.due - a.due);
+    else if (sort === "dernier") list.sort((a, b) => last(b).localeCompare(last(a)));
+    return list;
+  }, [all, onlyDue, sort]);
+  const totals = useMemo(() => trackTotals(all), [all]);
+  const events = useMemo(() => paymentEvents(data.invoices.filter((i) => all.some((t) => t.tiers === i.tiers)), { activity, year }), [data, all, activity, year]);
+  const months = useMemo(() => monthlyPayments(events, year, data.today), [events, year, data.today]);
+  const maxMonth = Math.max(1, ...months.map((m) => m.amount));
+  const yearLabel = year ? String(year) : "toutes années";
+
+  const sel = all.find((t) => t.tiers === selected) ?? null;
+  const selInvoices = sel ? data.invoices.filter((i) => i.tiers === sel.tiers && (!activity || i.activity === activity)) : [];
+  const selEvents = sel ? paymentEvents(selInvoices, { activity, year }) : [];
+  const selPending = selInvoices.filter((i) => !i.reglee && i.reste > 0 && (!year || i.date.startsWith(String(year)) || !i.date)).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const exportHref = sel ? `/api/prestataires/suivi?${new URLSearchParams({ tiers: sel.tiers, ...(activity ? { activite: activity } : {}), ...(year ? { annee: String(year) } : {}) }).toString()}` : "";
+  const lastAll = events[0] ?? null;
+
+  async function copy(): Promise<void> {
+    if (!sel) return;
+    try {
+      await navigator.clipboard.writeText(providerSummaryText(sel, yearLabel));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex gap-1" role="group" aria-label="Activité">
+            {([["", "Toutes"], ["assistance", "Assistance routière"], ["bdg", "BDG"]] as const).map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={activity === key} onClick={() => setActivity(key)} className={cn(chip, activity === key && "bg-primary text-primary-foreground")}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="flex flex-col gap-1 text-xs">
+            Année
+            <select value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-9 rounded-md border bg-background px-2 text-sm">
+              <option value={0}>Toutes</option>
+              {data.years.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Prestataire
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un nom…" className="h-9 w-56 rounded-md border bg-background px-3 text-sm" />
+          </label>
+          <label className="flex flex-col gap-1 text-xs">
+            Trier par
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-9 rounded-md border bg-background px-2 text-sm">
+              {SORTS.map(([k, l]) => (
+                <option key={k} value={k}>{l}</option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-flex h-9 items-center gap-2 text-sm">
+            <input type="checkbox" checked={onlyDue} onChange={(e) => setOnlyDue(e.target.checked)} /> Seulement ceux avec un reste à payer
+          </label>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label={`Débloqué (${yearLabel})`} value={formatDA(totals.paid)} hint={`${totals.paidCount} facture(s) payée(s)`} tone="ok" />
+        <Kpi label="En attente de paiement" value={formatDA(totals.due)} hint={`${totals.dueCount} facture(s)`} tone={totals.due > 0 ? "warn" : undefined} />
+        <Kpi label="Prestataires" value={String(totals.providers)} hint={`${totals.withDue} avec un reste à payer`} />
+        <Kpi label="Dernier paiement" value={lastAll ? formatDA(lastAll.montant) : "—"} hint={lastAll ? `${lastAll.tiers} · ${lastAll.numero || "sans n°"} · ${formatDate(lastAll.date) || "date inconnue"}` : "aucun"} />
+      </div>
+
+      <Card className="p-4">
+        <h3 className="mb-3 text-sm font-semibold">Paiements débloqués par mois {year ? `(${year})` : "(12 derniers mois)"}</h3>
+        <div className="flex h-36 items-end gap-1.5" role="img" aria-label="Paiements par mois">
+          {months.map((m) => (
+            <div key={m.key} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${m.label} : ${formatDA(m.amount)} (${m.count} paiement(s))`}>
+              <div className="flex w-full flex-1 items-end">
+                <div className="w-full rounded-t bg-primary" style={{ height: `${Math.max(m.amount ? 4 : 0, Math.round((m.amount / maxMonth) * 100))}%` }} />
+              </div>
+              <span className="text-[10px] text-muted-foreground">{m.label}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead>
+              <tr className="bg-muted/50 text-left text-xs">
+                <th className="px-3 py-2">Prestataire</th>
+                <th className="px-3 py-2 text-right">Débloqué</th>
+                <th className="px-3 py-2">Dernier paiement</th>
+                <th className="px-3 py-2 text-right">En attente</th>
+                <th className="px-3 py-2">Dernière facture en attente</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tracks.length ? (
+                tracks.map((t) => (
+                  <tr key={t.tiers} onClick={() => setSelected(t.tiers)} className={cn("cursor-pointer border-t align-top hover:bg-muted/40", selected === t.tiers && "bg-muted/60")}>
+                    <td className="px-3 py-2">
+                      <span className="font-medium">{t.tiers}</span>
+                      <span className="block text-xs text-muted-foreground">{t.activities.map((a) => TRACK_LABELS[a]).join(" · ")}</span>
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {formatDA(t.paid)}
+                      <span className="block text-xs text-muted-foreground">{t.paidCount} facture(s)</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      {t.lastPayment ? (
+                        <>
+                          <span className="tabular-nums">{formatDA(t.lastPayment.montant)}</span>
+                          <span className="block text-xs text-muted-foreground">{t.lastPayment.numero || "sans n°"} · {formatDate(t.lastPayment.date) || "date inconnue"}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className={cn("px-3 py-2 text-right tabular-nums", t.due > 0 && "font-semibold")}>
+                      {t.due > 0 ? formatDA(t.due) : "—"}
+                      {t.dueCount ? <span className={cn("block text-xs font-normal", t.oldestDays > 60 ? "text-destructive" : "text-muted-foreground")}>{t.dueCount} facture(s), la plus ancienne {t.oldestDays} j</span> : null}
+                    </td>
+                    <td className="px-3 py-2">
+                      {t.lastPending ? (
+                        <>
+                          <span className="tabular-nums">{formatDA(t.lastPending.reste)}</span>
+                          <span className="block text-xs text-muted-foreground">{t.lastPending.numero || "sans n°"} · {formatDate(t.lastPending.date) || "date inconnue"}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">Rien en attente</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">Aucun prestataire ne correspond à ces filtres.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <aside className="sticky top-4 flex flex-col gap-3 rounded-lg border bg-card p-4">
+          {sel ? (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">{sel.tiers}</h3>
+                  <p className="text-xs text-muted-foreground">Fiche prestataire · {yearLabel}</p>
+                </div>
+                <button type="button" onClick={() => setSelected("")} className="text-xs text-muted-foreground hover:underline">Fermer</button>
+              </div>
+              <p className="whitespace-pre-line rounded-md bg-muted/50 p-3 text-sm">{providerSummaryText(sel, yearLabel)}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void copy()} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">{copied ? "Copié ✓" : "Copier le résumé"}</button>
+                {canExport ? <a href={exportHref} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Exporter en Excel</a> : null}
+                <Link href={`/factures?sens=DEBIT&q=${encodeURIComponent(sel.tiers)}`} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Ses factures</Link>
+              </div>
+              <details open>
+                <summary className="cursor-pointer text-sm font-semibold">Historique des paiements ({selEvents.length})</summary>
+                <ul className="mt-2 max-h-72 divide-y overflow-y-auto text-sm">
+                  {selEvents.length ? (
+                    selEvents.map((e, i) => (
+                      <li key={`${e.invoiceId}-${i}`} className="flex items-start justify-between gap-2 py-1.5">
+                        <span>
+                          <span className="block">{e.numero || "sans n°"}</span>
+                          <span className="block text-xs text-muted-foreground">{formatDate(e.date) || "date inconnue"}{e.mode ? ` · ${e.mode}` : ""}{e.ref ? ` · ${e.ref}` : ""}</span>
+                        </span>
+                        <span className="tabular-nums">{formatDA(e.montant)}</span>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="py-2 text-muted-foreground">Aucun paiement sur cette période.</li>
+                  )}
+                </ul>
+              </details>
+              <details open>
+                <summary className="cursor-pointer text-sm font-semibold">Factures en attente ({selPending.length})</summary>
+                <ul className="mt-2 max-h-60 divide-y overflow-y-auto text-sm">
+                  {selPending.length ? (
+                    selPending.map((i) => (
+                      <li key={i.id} className="flex items-start justify-between gap-2 py-1.5">
+                        <span>
+                          <span className="block">{i.numero || "sans n°"}</span>
+                          <span className="block text-xs text-muted-foreground">{formatDate(i.date) || "date inconnue"}{i.libelle ? ` · ${i.libelle}` : ""}</span>
+                        </span>
+                        <span className="tabular-nums font-medium">{formatDA(i.reste)}</span>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="py-2 text-muted-foreground">Rien en attente.</li>
+                  )}
+                </ul>
+              </details>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Cliquez sur un prestataire pour voir sa fiche : ce qui a été débloqué pour lui, la dernière facture payée et ce qui reste en attente. Le bouton « Copier le résumé » donne le texte à lui dire ou à lui envoyer.</p>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

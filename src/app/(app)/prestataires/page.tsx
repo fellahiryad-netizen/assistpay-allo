@@ -60,6 +60,9 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
         actions={
           data.canEdit ? (
             <>
+              <Link href="/prestataires/suivi" className={buttonVariants({ variant: "outline" })}>
+                Suivi des paiements
+              </Link>
               {can(user, "A_IMPORT", "EDIT") ? <InvoiceImportDialog /> : null}
               <Link href="/factures/nouvelle?sens=DEBIT" className={buttonVariants()}>
                 <Plus />

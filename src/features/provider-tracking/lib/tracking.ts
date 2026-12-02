@@ -1,0 +1,178 @@
+/* Suivi des paiements des prestataires (assistance routière et BDG) : fonctions pures de lecture.
+   Aucun calcul de facture n'est refait ici : les restes à payer et les paiements viennent des factures telles qu'elles sont déjà enregistrées. */
+
+/** Activités suivies. */
+export type TrackActivity = "assistance" | "bdg";
+
+/** Libellés des activités. */
+export const TRACK_LABELS: Readonly<Record<TrackActivity, string>> = { assistance: "Assistance routière", bdg: "Bris de glace" };
+
+/** Paiement reçu par le prestataire (un règlement total, partiel ou une partie débours / frais). */
+export interface TrackPayment {
+  /** Date du paiement (AAAA-MM-JJ), vide si inconnue. */
+  date: string;
+  montant: number;
+  /** Mode ou type de paiement (virement, chèque…). */
+  mode: string;
+  /** Référence : numéro du virement, du chèque ou du paiement. */
+  ref: string;
+}
+
+/** Facture fournisseur telle que le suivi la lit. */
+export interface TrackInvoice {
+  id: string;
+  tiers: string;
+  activity: TrackActivity;
+  numero: string;
+  libelle: string;
+  /** Date de la facture (AAAA-MM-JJ). */
+  date: string;
+  montant: number;
+  /** Reste à payer (0 si réglée). */
+  reste: number;
+  reglee: boolean;
+  payments: TrackPayment[];
+}
+
+/** Filtres du tableau de bord. */
+export interface TrackFilter {
+  activity: TrackActivity | "";
+  /** Année des paiements (et des factures en attente) ; 0 = toutes. */
+  year: number;
+  q: string;
+}
+
+/** Une ligne d'historique : un paiement rattaché à sa facture. */
+export interface TrackEvent extends TrackPayment {
+  invoiceId: string;
+  numero: string;
+  libelle: string;
+  tiers: string;
+  activity: TrackActivity;
+  /** Montant de la facture. */
+  facture: number;
+}
+
+/** Synthèse d'un prestataire. */
+export interface ProviderTrack {
+  tiers: string;
+  activities: TrackActivity[];
+  /** Total débloqué (payé) sur la période choisie. */
+  paid: number;
+  paidCount: number;
+  /** Reste à payer sur les factures en attente. */
+  due: number;
+  dueCount: number;
+  /** Facture la plus ancienne en attente (jours depuis sa date). */
+  oldestDays: number;
+  lastPayment: TrackEvent | null;
+  /** Dernière facture en attente (la plus récente). */
+  lastPending: TrackInvoice | null;
+  /** Total facturé (factures de la période). */
+  invoiced: number;
+}
+
+const r2 = (n: number): number => Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
+const yearOf = (iso: string): number => Number(iso.slice(0, 4)) || 0;
+const norm = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Nombre de jours entre deux dates ISO (0 si l'une manque). */
+export function daysSince(iso: string, today: string): number {
+  if (!iso || !today) return 0;
+  const a = Date.parse(`${iso}T00:00:00Z`);
+  const b = Date.parse(`${today}T00:00:00Z`);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.max(0, Math.round((b - a) / 86_400_000)) : 0;
+}
+
+/** Tous les paiements des factures, du plus récent au plus ancien (date inconnue en dernier). */
+export function paymentEvents(invoices: readonly TrackInvoice[], filter: Pick<TrackFilter, "activity" | "year"> = { activity: "", year: 0 }): TrackEvent[] {
+  const out: TrackEvent[] = [];
+  for (const inv of invoices) {
+    if (filter.activity && inv.activity !== filter.activity) continue;
+    for (const p of inv.payments) {
+      if (filter.year && yearOf(p.date) !== filter.year) continue;
+      out.push({ ...p, invoiceId: inv.id, numero: inv.numero, libelle: inv.libelle, tiers: inv.tiers, activity: inv.activity, facture: inv.montant });
+    }
+  }
+  return out.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.montant - a.montant);
+}
+
+/** Synthèse par prestataire, les plus gros restes à payer en premier. */
+export function providerTracks(invoices: readonly TrackInvoice[], filter: TrackFilter, today: string): ProviderTrack[] {
+  const needle = norm(filter.q.trim());
+  const by = new Map<string, TrackInvoice[]>();
+  for (const inv of invoices) {
+    if (filter.activity && inv.activity !== filter.activity) continue;
+    if (needle && !norm(inv.tiers).includes(needle)) continue;
+    by.set(inv.tiers, [...(by.get(inv.tiers) ?? []), inv]);
+  }
+  const out: ProviderTrack[] = [];
+  for (const [tiers, list] of by) {
+    const events = paymentEvents(list, filter);
+    const pending = list.filter((i) => !i.reglee && i.reste > 0 && (!filter.year || yearOf(i.date) === filter.year || yearOf(i.date) === 0));
+    const byRecent = [...pending].sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.numero.localeCompare(a.numero));
+    const oldest = pending.reduce((n, i) => Math.max(n, daysSince(i.date, today)), 0);
+    const inYear = filter.year ? list.filter((i) => yearOf(i.date) === filter.year) : list;
+    if (!events.length && !pending.length && !inYear.length) continue;
+    out.push({
+      tiers,
+      activities: [...new Set(list.map((i) => i.activity))],
+      paid: r2(events.reduce((s, e) => s + e.montant, 0)),
+      paidCount: new Set(events.map((e) => e.invoiceId)).size,
+      due: r2(pending.reduce((s, i) => s + i.reste, 0)),
+      dueCount: pending.length,
+      oldestDays: oldest,
+      lastPayment: events[0] ?? null,
+      lastPending: byRecent[0] ?? null,
+      invoiced: r2(inYear.reduce((s, i) => s + i.montant, 0)),
+    });
+  }
+  return out.sort((a, b) => b.due - a.due || b.paid - a.paid || a.tiers.localeCompare(b.tiers, "fr"));
+}
+
+/** Totaux généraux du tableau de bord. */
+export function trackTotals(tracks: readonly ProviderTrack[]): { paid: number; due: number; dueCount: number; paidCount: number; providers: number; withDue: number } {
+  return {
+    paid: r2(tracks.reduce((s, t) => s + t.paid, 0)),
+    due: r2(tracks.reduce((s, t) => s + t.due, 0)),
+    dueCount: tracks.reduce((s, t) => s + t.dueCount, 0),
+    paidCount: tracks.reduce((s, t) => s + t.paidCount, 0),
+    providers: tracks.length,
+    withDue: tracks.filter((t) => t.due > 0).length,
+  };
+}
+
+/** Paiements par mois (AAAA-MM) sur les 12 derniers mois comptés jusqu'au mois de `today`, ou sur l'année choisie. */
+export function monthlyPayments(events: readonly TrackEvent[], year: number, today: string): Array<{ key: string; label: string; amount: number; count: number }> {
+  const keys: string[] = [];
+  if (year) for (let m = 1; m <= 12; m++) keys.push(`${year}-${String(m).padStart(2, "0")}`);
+  else {
+    const [y = 0, m = 1] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(Date.UTC(y, m - 1 - i, 1));
+      keys.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+    }
+  }
+  const short = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  return keys.map((key) => {
+    const hit = events.filter((e) => e.date.startsWith(key));
+    return { key, label: `${short[Number(key.slice(5)) - 1] ?? ""} ${key.slice(2, 4)}`, amount: r2(hit.reduce((s, e) => s + e.montant, 0)), count: hit.length };
+  });
+}
+
+const fmtDA = (n: number): string => `${r2(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DA`;
+const fmtDate = (iso: string): string => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "date inconnue");
+
+/** Texte à dire ou à envoyer au prestataire : ce qui est débloqué, la dernière facture payée et ce qui reste en attente. */
+export function providerSummaryText(t: ProviderTrack, yearLabel: string): string {
+  const lines = [`${t.tiers} – situation ${yearLabel}`];
+  if (t.paidCount) {
+    lines.push(`Débloqué : ${fmtDA(t.paid)} sur ${t.paidCount} facture(s).`);
+    if (t.lastPayment) lines.push(`Dernier paiement : ${fmtDA(t.lastPayment.montant)}, facture ${t.lastPayment.numero || "sans numéro"}, le ${fmtDate(t.lastPayment.date)}${t.lastPayment.ref ? ` (réf. ${t.lastPayment.ref})` : ""}.`);
+  } else lines.push("Aucun paiement débloqué sur cette période.");
+  if (t.dueCount) {
+    lines.push(`En attente : ${fmtDA(t.due)} sur ${t.dueCount} facture(s), la plus ancienne depuis ${t.oldestDays} jour(s).`);
+    if (t.lastPending) lines.push(`Dernière facture en attente : ${t.lastPending.numero || "sans numéro"} du ${fmtDate(t.lastPending.date)}, ${fmtDA(t.lastPending.reste)}.`);
+  } else lines.push("Rien en attente : toutes ses factures sont réglées.");
+  return lines.join("\n");
+}
