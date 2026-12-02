@@ -17,11 +17,11 @@ function Bar({ value, max, className }: Readonly<{ value: number; max: number; c
 }
 
 /** Partie « analyse » du tableau de bord : évolution mensuelle, ancienneté des impayés, concentration, répartition par activité et qualité des données. */
-export function TrackingAnalytics({ events, pending, tracks, bank, today, year }: Readonly<{ events: readonly TrackEvent[]; pending: readonly TrackInvoice[]; tracks: readonly ProviderTrack[]; bank: readonly TrackBank[]; today: string; year: number }>): React.JSX.Element {
+export function TrackingAnalytics({ events, pending, tracks, bank, showBank, today, year }: Readonly<{ events: readonly TrackEvent[]; pending: readonly TrackInvoice[]; tracks: readonly ProviderTrack[]; bank: readonly TrackBank[]; showBank: boolean; today: string; year: number }>): React.JSX.Element {
   const summary = monthlySummary(events, pending, bank);
   const dated = summary.rows.filter((r) => r.key !== "inconnu");
   const rows = year ? dated : dated.slice(-12);
-  const maxMonth = Math.max(1, ...rows.flatMap((r) => [r.amount, r.bank, r.due]));
+  const maxMonth = Math.max(1, ...rows.flatMap((r) => [r.amount, showBank ? r.bank : 0, r.due]));
   const ageing = ageingBuckets(pending, today);
   const maxAge = Math.max(1, ...ageing.map((a) => a.amount));
   const pareto = paretoPaid(tracks, 10);
@@ -33,10 +33,10 @@ export function TrackingAnalytics({ events, pending, tracks, bank, today, year }
     <div className="flex flex-col gap-4">
       <Card className="p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Payé, virements banque et en attente, mois par mois</h3>
+          <h3 className="text-sm font-semibold">{showBank ? "Payé, virements banque et en attente, mois par mois" : "Payé et en attente, mois par mois"}</h3>
           <div className="flex gap-3 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1"><i className="inline-block size-2.5 rounded-sm bg-primary" />Payé (factures)</span>
-            <span className="inline-flex items-center gap-1"><i className="inline-block size-2.5 rounded-sm bg-muted-foreground/50" />Virements banque</span>
+            {showBank ? <span className="inline-flex items-center gap-1"><i className="inline-block size-2.5 rounded-sm bg-muted-foreground/50" />Virements banque</span> : null}
             <span className="inline-flex items-center gap-1"><i className="inline-block size-2.5 rounded-sm bg-destructive/70" />En attente</span>
           </div>
         </div>
@@ -46,8 +46,8 @@ export function TrackingAnalytics({ events, pending, tracks, bank, today, year }
               {rows.map((r) => (
                 <div key={r.key} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${r.label}\nPayé : ${formatDA(r.amount)}\nBanque : ${formatDA(r.bank)}\nEn attente : ${formatDA(r.due)}`}>
                   <div className="flex w-full flex-1 items-end justify-center gap-0.5">
-                    {([[r.amount, "bg-primary"], [r.bank, "bg-muted-foreground/50"], [r.due, "bg-destructive/70"]] as const).map(([v, c], i) => (
-                      <div key={i} className={cn("w-1/3 rounded-t", c)} style={{ height: `${Math.max(v ? 3 : 0, Math.round((v / maxMonth) * 100))}%` }} />
+                    {(showBank ? ([[r.amount, "bg-primary"], [r.bank, "bg-muted-foreground/50"], [r.due, "bg-destructive/70"]] as const) : ([[r.amount, "bg-primary"], [r.due, "bg-destructive/70"]] as const)).map(([v, c], i) => (
+                      <div key={i} className={cn(showBank ? "w-1/3" : "w-1/2", "rounded-t", c)} style={{ height: `${Math.max(v ? 3 : 0, Math.round((v / maxMonth) * 100))}%` }} />
                     ))}
                   </div>
                   <span className="text-[10px] text-muted-foreground">{SHORT[Number(r.key.slice(5)) - 1]} {r.key.slice(2, 4)}</span>
@@ -121,10 +121,10 @@ export function TrackingAnalytics({ events, pending, tracks, bank, today, year }
             <li className="flex justify-between gap-2"><span>Mois déduit du lot de virement</span><span className="tabular-nums">{quality.monthDeduced}</span></li>
             <li className="flex justify-between gap-2"><span>Paiements sans date ni mois</span><span className={cn("tabular-nums", quality.noMonth > 0 && "font-semibold")}>{quality.noMonth}</span></li>
             <li className="flex justify-between gap-2"><span>Factures en attente sans date</span><span className="tabular-nums">{quality.pendingNoDate}{quality.pendingNoDate ? ` · ${formatDA(quality.pendingNoDateAmount)}` : ""}</span></li>
-            <li className="flex justify-between gap-2"><span>Virements retrouvés au relevé</span><span className="tabular-nums">{quality.bankCount} · {formatDA(quality.bankAmount)}</span></li>
-            <li className="flex justify-between gap-2 border-t pt-2"><span>Écart relevé − payé (factures)</span><span className={cn("tabular-nums", gap !== 0 && "font-semibold")}>{formatDA(gap)}</span></li>
+            {showBank ? <li className="flex justify-between gap-2"><span>Virements retrouvés au relevé</span><span className="tabular-nums">{quality.bankCount} · {formatDA(quality.bankAmount)}</span></li> : null}
+            {showBank ? <li className="flex justify-between gap-2 border-t pt-2"><span>Écart relevé − payé (factures)</span><span className={cn("tabular-nums", gap !== 0 && "font-semibold")}>{formatDA(gap)}</span></li> : null}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">Un écart positif veut dire que des virements du relevé ne sont pas encore enregistrés comme paiement de facture.</p>
+          {showBank ? <p className="mt-2 text-xs text-muted-foreground">Un écart positif veut dire que des virements du relevé ne sont pas encore enregistrés comme paiement de facture.</p> : null}
         </Card>
       </div>
     </div>

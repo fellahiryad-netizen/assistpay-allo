@@ -253,11 +253,55 @@ export function monthlySummary(events: readonly TrackEvent[], pending: readonly 
 }
 
 const NOISE = new Set(["sarl", "eurl", "spa", "ets", "societe", "ste", "sas", "snc", "mr", "mme"]);
-const letters = (s: string): string => norm(s).replace(/[^a-z]/g, "");
-const tokensOf = (s: string): string[] =>
+const wordsOf = (s: string): string[] =>
   norm(s.replace(/\([^)]*\)/g, " "))
-    .split(/[^a-z]+/)
-    .filter((t) => t.length >= 3 && !NOISE.has(t));
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2 && !NOISE.has(t));
+
+/** Vrai quand les mots du prestataire couvrent exactement ceux du bénéficiaire (même mots, ordre libre, « PARE BRISE » = « PAREBRISE »), sans mot en trop. */
+function sameName(provider: readonly string[], benef: readonly string[]): boolean {
+  const left = [...benef];
+  for (const t of provider) {
+    const i = left.indexOf(t);
+    if (i >= 0) {
+      left.splice(i, 1);
+      continue;
+    }
+    let found = false;
+    for (let from = 0; from < left.length && !found; from++) {
+      let acc = "";
+      for (let to = from; to < left.length; to++) {
+        acc += left[to];
+        if (acc === t && to > from) {
+          left.splice(from, to - from + 1);
+          found = true;
+          break;
+        }
+        if (acc.length >= t.length) break;
+      }
+    }
+    if (!found) return false;
+  }
+  return left.length === 0;
+}
+
+/** Regroupe les graphies d'un même nom (casse, accents, espaces en trop) sous la graphie la plus fréquente. Clé : nom tel qu'écrit, valeur : nom retenu. */
+export function canonicalNames(names: readonly string[]): Map<string, string> {
+  const clean = (n: string): string => n.replace(/\s+/g, " ").trim();
+  const groups = new Map<string, Map<string, number>>();
+  for (const n of names) {
+    const key = norm(clean(n));
+    const g = groups.get(key) ?? new Map<string, number>();
+    g.set(clean(n), (g.get(clean(n)) ?? 0) + 1);
+    groups.set(key, g);
+  }
+  const out = new Map<string, string>();
+  for (const [key, g] of groups) {
+    const best = [...g.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? key;
+    for (const n of names) if (norm(clean(n)) === key) out.set(n, best);
+  }
+  return out;
+}
 
 /** Bénéficiaire lu dans le libellé d'un virement du relevé (« … en Faveur: NOM »), vide si le libellé n'en contient pas. */
 export function beneficiaryOf(libelle: string): string {
@@ -266,24 +310,20 @@ export function beneficiaryOf(libelle: string): string {
 }
 
 /**
- * Rattache chaque virement du relevé au prestataire dont le nom y figure en entier (mots dans n'importe quel ordre, « PARE BRISE » = « PAREBRISE »).
- * Un virement n'est rattaché qu'à un seul prestataire : celui dont le nom couvre le mieux le bénéficiaire ; en cas d'égalité, il reste non rattaché.
+ * Rattache chaque virement du relevé au prestataire dont le nom correspond mot pour mot au bénéficiaire (ordre libre, « PARE BRISE » = « PAREBRISE »).
+ * Aucun mot en trop n'est toléré, et un virement ambigu (deux prestataires possibles) reste non rattaché.
  */
 export function matchBankToProviders(providers: readonly string[], lines: ReadonlyArray<TrackBank>): Map<string, TrackBank[]> {
-  const prov = providers.map((name) => ({ name, tokens: tokensOf(name), len: letters(name.replace(/\([^)]*\)/g, " ")).length })).filter((p) => p.tokens.length > 0 && (p.tokens.length >= 2 || p.tokens[0]!.length >= 6));
+  const prov = providers.map((name) => ({ name, words: wordsOf(name) })).filter((p) => p.words.length >= 2 || (p.words[0]?.length ?? 0) >= 6);
   const out = new Map<string, TrackBank[]>();
   for (const line of lines) {
-    const benef = letters(beneficiaryOf(line.libelle));
-    if (benef.length < 5) continue;
-    const hits = prov.filter((p) => p.tokens.every((t) => benef.includes(t)));
-    if (!hits.length) continue;
-    const score = (p: { len: number }): number => Math.abs(benef.length - p.len);
-    const best = Math.min(...hits.map(score));
-    const top = hits.filter((p) => score(p) === best);
-    if (top.length !== 1 || !top[0]) continue;
-    const list = out.get(top[0].name) ?? [];
+    const benef = wordsOf(beneficiaryOf(line.libelle));
+    if (!benef.length) continue;
+    const hits = prov.filter((p) => sameName(p.words, benef));
+    if (hits.length !== 1 || !hits[0]) continue;
+    const list = out.get(hits[0].name) ?? [];
     list.push(line);
-    out.set(top[0].name, list);
+    out.set(hits[0].name, list);
   }
   return out;
 }

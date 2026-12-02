@@ -144,3 +144,23 @@ describe("analyse du tableau de bord", () => {
     expect(p.total).toBe(1000);
   });
 });
+
+describe("rapprochement strict et noms", () => {
+  const line = (libelle: string): never => ({ id: "x", date: "2026-01-01", montant: 1, libelle }) as never;
+  it("ne confond pas des noms qui se ressemblent", async () => {
+    const { matchBankToProviders } = await import("@/features/provider-tracking/lib/tracking");
+    const m = (prov: string[], benef: string): boolean => matchBankToProviders(prov, [line(`virement en Faveur: ${benef}`)]).size > 0;
+    expect(m(["ALI MOHAMED"], "BENALI MOHAMED")).toBe(false);
+    expect(m(["SARL AUTO SERVICE"], "AUTOSERVICE EXPRESS TRANSPORT")).toBe(false);
+    expect(m(["MEBARKI"], "HAMOUDI MEBARKI")).toBe(false);
+    expect(m(["TRANS 2000 ALGER"], "TRANS ALGER")).toBe(false);
+    expect(m(["CHEBOUT PAREBRISE"], "PARE BRISE CHEBOUT")).toBe(true);
+    expect(m(["SARL OUNES SEGHIR"], "OUNES SEGHIR")).toBe(true);
+  });
+  it("regroupe les graphies d'un même prestataire", async () => {
+    const { canonicalNames } = await import("@/features/provider-tracking/lib/tracking");
+    const c = canonicalNames(["BOUAFIA  MOHAMED", "BOUAFIA Mohamed", "BOUAFIA MOHAMED", "BOUAFIA MOHAMED", "AUTRE"]);
+    expect(new Set([c.get("BOUAFIA  MOHAMED"), c.get("BOUAFIA Mohamed"), c.get("BOUAFIA MOHAMED")])).toEqual(new Set(["BOUAFIA MOHAMED"]));
+    expect(c.get("AUTRE")).toBe("AUTRE");
+  });
+});

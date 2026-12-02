@@ -2,7 +2,7 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { activityOf, buildActivityHints } from "@/features/invoices/lib/activity";
 import { remaining, toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
-import { matchBankToProviders, type TrackBank, type TrackInvoice, type TrackPayment } from "@/features/provider-tracking/lib/tracking";
+import { canonicalNames, matchBankToProviders, type TrackBank, type TrackInvoice, type TrackPayment } from "@/features/provider-tracking/lib/tracking";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
 import { todayIso } from "@/utils/dates";
@@ -14,6 +14,8 @@ export interface TrackingData {
   years: number[];
   /** Virements du relevé bancaire rattachés à chaque prestataire par son nom (clé : nom du prestataire). */
   bank: Record<string, TrackBank[]>;
+  /** Vrai quand le profil a accès au relevé bancaire : sinon aucun virement n'est chargé ni affiché. */
+  bankEnabled: boolean;
   /** Première et dernière date du relevé bancaire chargé. */
   bankFrom: string;
   bankTo: string;
@@ -112,6 +114,7 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
         if (!known || date > known.date) bankBy.set(a.invoiceLegacyId, { date, numero: a.line.numero });
       }
     }
+    const canon = canonicalNames(rows.map((row) => row.tiers));
     const lotMonths = await lotMonthsOf(rows);
     const hints = buildActivityHints(rows.filter((row) => !row.payroll));
     const invoices: TrackInvoice[] = [];
@@ -120,7 +123,7 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
       const activity = activityOf({ categorie: row.categorie, extra: row.extra, nature: row.nature, tiers: row.tiers, libelle: row.libelle }, hints);
       if (activity === "autre") continue;
       const invoice = toPayable(row);
-      const tiers = invoice.tiers.trim() || "Sans nom";
+      const tiers = canon.get(row.tiers) ?? (invoice.tiers.trim() || "Sans nom");
       const reglee = invoice.status === "REGLE";
       invoices.push({
         id: invoice.legacyId || invoice.id,
@@ -136,13 +139,19 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
       });
     }
     const years = [...new Set(invoices.flatMap((i) => [i.date, ...i.payments.map((p) => p.date)].map((d) => Number(d.slice(0, 4))).filter((y) => y > 2000)))].sort((a, b) => b - a);
-    const lines = await db.bankStatementLine.findMany({ where: { sens: "DEBIT" }, select: { id: true, date: true, montant: true, libelle: true }, orderBy: { date: "asc" } });
-    const bankLines: TrackBank[] = lines.map((l) => ({ id: l.id, date: l.date.toISOString().slice(0, 10), montant: Math.abs(Number(l.montant)), libelle: l.libelle }));
-    const matched = matchBankToProviders([...new Set(invoices.map((i) => i.tiers))], bankLines);
+    // Le relevé bancaire n'est lu que pour les profils qui y ont accès ; le libellé brut ne part jamais au navigateur.
+    const bankEnabled = can(actor, "RELEVE");
     const bank: Record<string, TrackBank[]> = {};
-    for (const [name, list] of matched) bank[name] = list;
-    const allDates = (await db.bankStatementLine.aggregate({ _min: { date: true }, _max: { date: true } }));
-    return ok({ invoices, today: todayIso(), years, bank, bankFrom: allDates._min.date?.toISOString().slice(0, 10) ?? "", bankTo: allDates._max.date?.toISOString().slice(0, 10) ?? "", user: actor.name });
+    let bankFrom = "";
+    let bankTo = "";
+    if (bankEnabled) {
+      const lines = await db.bankStatementLine.findMany({ where: { sens: "DEBIT", status: { not: "IGNORE" } }, select: { id: true, date: true, montant: true, libelle: true }, orderBy: { date: "asc" } });
+      const bankLines: TrackBank[] = lines.map((l) => ({ id: l.id, date: l.date.toISOString().slice(0, 10), montant: Math.abs(Number(l.montant)), libelle: l.libelle }));
+      for (const [name, list] of matchBankToProviders([...new Set(invoices.map((i) => i.tiers))], bankLines)) bank[name] = list.map((l) => ({ ...l, libelle: "" }));
+      bankFrom = bankLines[0]?.date ?? "";
+      bankTo = bankLines.at(-1)?.date ?? "";
+    }
+    return ok({ invoices, today: todayIso(), years, bank, bankEnabled, bankFrom, bankTo, user: actor.name });
   } catch (error) {
     console.error("[prestataires] suivi des paiements :", error);
     return fail("Le suivi des paiements n'a pas pu être lu.", "DATABASE");

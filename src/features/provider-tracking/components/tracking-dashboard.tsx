@@ -37,7 +37,7 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
   const all = useMemo(() => providerTracks(data.invoices, filter, data.today), [data, filter]);
   const tracks = useMemo(() => {
     const list = onlyDue ? all.filter((t) => t.due > 0) : [...all];
-    const last = (t: ProviderTrack): string => t.lastPayment?.date ?? "";
+    const last = (t: ProviderTrack): string => (t.lastPayment ? t.lastPayment.date || t.lastPayment.month || "" : "");
     if (sort === "paid") list.sort((a, b) => b.paid - a.paid);
     else if (sort === "nom") list.sort((a, b) => a.tiers.localeCompare(b.tiers, "fr"));
     else if (sort === "ancien") list.sort((a, b) => b.oldestDays - a.oldestDays || b.due - a.due);
@@ -52,13 +52,14 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
   const selInvoices = sel ? data.invoices.filter((i) => i.tiers === sel.tiers && (!activity || i.activity === activity)) : [];
   const selEvents = sel ? paymentEvents(selInvoices, { activity, year }) : [];
   const selPending = selInvoices.filter((i) => !i.reglee && i.reste > 0 && (!year || i.date.startsWith(String(year)) || !i.date)).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  const selBank = sel ? (data.bank[sel.tiers] ?? []).filter((t) => !year || t.date.startsWith(String(year))) : [];
+  const showBank = data.bankEnabled && !activity;
+  const selBank = sel && showBank ? (data.bank[sel.tiers] ?? []).filter((t) => !year || t.date.startsWith(String(year))) : [];
   const selMonths = monthlySummary(selEvents, selPending, selBank);
   const exportHref = sel ? `/api/prestataires/suivi?${new URLSearchParams({ tiers: sel.tiers, ...(activity ? { activite: activity } : {}), ...(year ? { annee: String(year) } : {}) }).toString()}` : "";
   const lastAll = events[0] ?? null;
   const names = new Set(all.map((t) => t.tiers));
-  const pendingAll = data.invoices.filter((i) => names.has(i.tiers) && !i.reglee && i.reste > 0 && (!year || !i.date || i.date.startsWith(String(year))));
-  const bankAll = Object.entries(data.bank).filter(([n]) => names.has(n)).flatMap(([, l]) => l).filter((t) => !year || t.date.startsWith(String(year)));
+  const pendingAll = data.invoices.filter((i) => names.has(i.tiers) && (!activity || i.activity === activity) && !i.reglee && i.reste > 0 && (!year || !i.date || i.date.startsWith(String(year))));
+  const bankAll = !showBank ? [] : Object.entries(data.bank).filter(([n]) => names.has(n)).flatMap(([, l]) => l).filter((t) => !year || t.date.startsWith(String(year)));
 
   async function copy(): Promise<void> {
     if (!sel) return;
@@ -116,7 +117,7 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
         <Kpi label="Dernier paiement" value={lastAll ? formatDA(lastAll.montant) : "—"} hint={lastAll ? `${lastAll.tiers} · ${lastAll.numero || "sans n°"} · ${formatDate(lastAll.date) || "date inconnue"}` : "aucun"} />
       </div>
 
-      <TrackingAnalytics events={events} pending={pendingAll} tracks={all} bank={bankAll} today={data.today} year={year} />
+      <TrackingAnalytics events={events} pending={pendingAll} tracks={all} bank={bankAll} showBank={showBank} today={data.today} year={year} />
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_36rem]">
         <div className="overflow-x-auto rounded-lg border">
@@ -203,7 +204,7 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
                         <th className="py-1 text-right font-medium">Payé</th>
                         <th className="py-1 pl-3 font-medium">Dernière facture payée</th>
                         <th className="py-1 text-right font-medium">En attente</th>
-                        <th className="py-1 pl-3 text-right font-medium">Virements banque</th>
+                        {showBank ? <th className="py-1 pl-3 text-right font-medium">Virements banque</th> : null}
                       </tr>
                     </thead>
                     <tbody>
@@ -229,15 +230,17 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
                               {m.due > 0 ? formatDA(m.due) : "—"}
                               {m.dueCount ? <span className="block text-xs font-normal text-muted-foreground">{m.dueCount} facture(s)</span> : null}
                             </td>
+                            {showBank ? (
                             <td className="py-1.5 pl-3 text-right tabular-nums">
                               {m.bank ? formatDA(m.bank) : "—"}
                               {m.bankCount ? <span className="block text-xs text-muted-foreground">{m.bankCount} virement(s)</span> : null}
                             </td>
+                            ) : null}
                           </tr>
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={5} className="py-2 text-muted-foreground">Aucun paiement ni facture en attente sur cette période.</td>
+                          <td colSpan={showBank ? 5 : 4} className="py-2 text-muted-foreground">Aucun paiement ni facture en attente sur cette période.</td>
                         </tr>
                       )}
                     </tbody>
@@ -253,16 +256,18 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
                           {formatDA(selMonths.total.due)}
                           <span className="block text-xs font-normal text-muted-foreground">{selMonths.total.dueCount} facture(s)</span>
                         </td>
+                        {showBank ? (
                         <td className="py-1.5 pl-3 text-right tabular-nums">
                           {formatDA(selMonths.total.bank)}
                           <span className="block text-xs font-normal text-muted-foreground">{selMonths.total.bankCount} virement(s)</span>
                         </td>
+                        ) : null}
                       </tr>
                     </tfoot>
                   </table>
                 </div>
                 {selMonths.rows.some((m) => m.approx > 0) ? <p className="mt-1 text-xs text-muted-foreground">≈ : mois déduit du lot de virement (date exacte non saisie sur la facture). Les « en attente » sont rangés par mois de facture.</p> : null}
-                <p className="mt-1 text-xs text-muted-foreground">« Virements banque » : virements retrouvés sur le relevé bancaire à partir du nom du prestataire{data.bankFrom ? ` (relevé chargé du ${formatDate(data.bankFrom)} au ${formatDate(data.bankTo)})` : ""}. Ils peuvent dépasser le « Payé » si une facture n'est pas encore enregistrée dans le CRM.</p>
+                {showBank ? <p className="mt-1 text-xs text-muted-foreground">« Virements banque » : virements retrouvés sur le relevé bancaire à partir du nom du prestataire{data.bankFrom ? ` (relevé chargé du ${formatDate(data.bankFrom)} au ${formatDate(data.bankTo)})` : ""}. Ils peuvent dépasser le « Payé » si une facture n'est pas encore enregistrée dans le CRM.</p> : <p className="mt-1 text-xs text-muted-foreground">{data.bankEnabled ? "Les virements du relevé ne se découpent pas par activité : ils sont masqués quand un filtre d'activité est choisi." : ""}</p>}
               </div>
               <details open>
                 <summary className="cursor-pointer text-sm font-semibold">Historique des paiements ({selEvents.length})</summary>
