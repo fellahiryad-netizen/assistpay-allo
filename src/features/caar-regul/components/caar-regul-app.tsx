@@ -7,12 +7,14 @@ import { CaarRegulCalc } from "@/features/caar-regul/components/caar-regul-calc"
 import { CaarRegulSuivi } from "@/features/caar-regul/components/caar-regul-suivi";
 import type { CaarSucc } from "@/features/caar-regul/services/caar-regul-engine";
 import type { CaarRegulOverview } from "@/features/caar-regul/services/caar-regul-store";
+import { CaarCtrl } from "@/features/caar-controles/components/caar-ctrl";
+import { CaarPolices } from "@/features/caar-controles/components/caar-polices";
 import { RegulFilesPanel } from "@/features/regul-files/components/regul-files-panel";
 import { dateFr, f0 } from "@/features/regul/components/regul-format";
 import { cn } from "@/utils/cn";
 
-type Tab = "calc" | "suivi" | "fichiers" | "bases";
-const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"]];
+type Tab = "calc" | "suivi" | "ctrl" | "polices" | "fichiers" | "bases";
+const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"]];
 
 interface Props {
   overview: CaarRegulOverview;
@@ -22,7 +24,7 @@ interface Props {
   signataire: string;
 }
 
-/** CAAR Régul 10 % : quatre onglets (Régulariser, Suivi, Fichiers conservés, Bases de données). */
+/** CAAR Régul 10 % : six onglets (Régulariser, Suivi, Contrôle qualité, Polices non retrouvées, Fichiers conservés, Bases de données). */
 export function CaarRegulApp({ overview, isAdmin, canEdit, canExport, signataire }: Readonly<Props>): React.JSX.Element {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("calc");
@@ -66,6 +68,8 @@ export function CaarRegulApp({ overview, isAdmin, canEdit, canExport, signataire
           }}
         />
       ) : null}
+      {tab === "ctrl" ? <CaarCtrl index={index} saved={saved} /> : null}
+      {tab === "polices" ? <CaarPolices canExport={canExport} refreshKey={filesKey} /> : null}
       {tab === "fichiers" ? <RegulFilesPanel produit="CAAR" refreshKey={filesKey} /> : null}
       {tab === "bases" ? <CaarRegulBases index={index} sin={sin} isAdmin={isAdmin} onSaved={() => router.refresh()} /> : null}
     </div>

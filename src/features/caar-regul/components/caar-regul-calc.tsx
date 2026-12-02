@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { caarRegulWorkDataAction, saveCaarAvanceAction, saveCaarResultsAction } from "@/app/actions/caar-regul-actions";
+import { saveCaarFichierAction } from "@/app/actions/caar-polices-actions";
+import { buildCaarFichiers, decouperCaarFichier } from "@/features/caar-controles/services/caar-polices";
 import { keepRegulFiles } from "@/features/regul-files/lib/keep-files";
 import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
@@ -224,8 +226,25 @@ export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc,
         const used = new Set(A.lots.filter((l) => !l.ignore && A.months.includes(l.ym)).map((l) => l.name));
         const toKeep = [...used].flatMap((name) => originals.current.get(name) ?? []);
         const keepNote = toKeep.length ? await keepRegulFiles({ produit: "CAAR", succursale: CAAR_LABELS[A.s], periode: periodeText(A.months), files: toKeep }) : "";
-        if (keepNote) onFilesKept?.();
-        setMsg({ tone: "success", text: `Résultat enregistré dans le suivi. ${keepNote}`.trim() });
+        // Conservation des polices du fichier (un mois à la fois) pour le contrôle « polices non retrouvées ».
+        const hasMonth = new Set(results.map((r) => r.ym));
+        let policesNote = "";
+        try {
+          for (const fichier of buildCaarFichiers(A, "").filter((f) => hasMonth.has(f.ym))) {
+            for (const [i, lot] of decouperCaarFichier(fichier).entries()) {
+              const kres = await saveCaarFichierAction({ fichier: lot, suite: i > 0 });
+              if (!kres.success) {
+                policesNote = `Les polices n'ont pas pu être conservées pour le contrôle : ${kres.error}`;
+                break;
+              }
+            }
+            if (policesNote) break;
+          }
+        } catch {
+          policesNote = "Les polices n'ont pas pu être conservées pour le contrôle.";
+        }
+        if (keepNote || !policesNote) onFilesKept?.();
+        setMsg({ tone: policesNote ? "warning" : "success", text: `Résultat enregistré dans le suivi. ${policesNote} ${keepNote}`.replace(/\s+/g, " ").trim() });
         onSaved();
       }
     });
