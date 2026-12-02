@@ -52,8 +52,8 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
   const sel = all.find((t) => t.tiers === selected) ?? null;
   const selInvoices = sel ? data.invoices.filter((i) => i.tiers === sel.tiers && (!activity || i.activity === activity)) : [];
   const selEvents = sel ? paymentEvents(selInvoices, { activity, year }) : [];
-  const selMonths = monthlySummary(selEvents);
   const selPending = selInvoices.filter((i) => !i.reglee && i.reste > 0 && (!year || i.date.startsWith(String(year)) || !i.date)).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const selMonths = monthlySummary(selEvents, selPending);
   const exportHref = sel ? `/api/prestataires/suivi?${new URLSearchParams({ tiers: sel.tiers, ...(activity ? { activite: activity } : {}), ...(year ? { annee: String(year) } : {}) }).toString()}` : "";
   const lastAll = events[0] ?? null;
 
@@ -127,7 +127,7 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
         </div>
       </Card>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_36rem]">
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full min-w-[860px] text-sm">
             <thead>
@@ -202,45 +202,67 @@ export function TrackingDashboard({ data, canExport }: Readonly<{ data: Tracking
                 {canExport ? <a href={exportHref} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Exporter en Excel</a> : null}
                 <Link href={`/factures?sens=DEBIT&q=${encodeURIComponent(sel.tiers)}`} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Ses factures</Link>
               </div>
-              <details open>
-                <summary className="cursor-pointer text-sm font-semibold">Résumé par mois</summary>
-                <table className="mt-2 w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-muted-foreground">
-                      <th className="py-1 font-medium">Mois</th>
-                      <th className="py-1 text-right font-medium">Paiements</th>
-                      <th className="py-1 text-right font-medium">Débloqué</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selMonths.rows.length ? (
-                      selMonths.rows.map((m) => (
-                        <tr key={m.key} className="border-t">
-                          <td className="py-1">{m.approx ? "≈ " : ""}{m.label}</td>
-                          <td className="py-1 text-right tabular-nums">{m.count}</td>
-                          <td className="py-1 text-right tabular-nums">{formatDA(m.amount)}</td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={3} className="py-2 text-muted-foreground">Aucun paiement sur cette période.</td>
+              <div>
+                <h4 className="text-sm font-semibold">Tableau par mois</h4>
+                <div className="mt-2 overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-muted-foreground">
+                        <th className="py-1 font-medium">Mois</th>
+                        <th className="py-1 text-right font-medium">Payé</th>
+                        <th className="py-1 pl-3 font-medium">Dernière facture payée</th>
+                        <th className="py-1 text-right font-medium">En attente</th>
                       </tr>
-                    )}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t-2 font-semibold">
-                      <td className="py-1.5">Total global</td>
-                      <td className="py-1.5 text-right tabular-nums">{selMonths.total.count}</td>
-                      <td className="py-1.5 text-right tabular-nums">{formatDA(selMonths.total.amount)}</td>
-                    </tr>
-                    <tr>
-                      <td colSpan={2} className="pb-1 text-xs font-normal text-muted-foreground">En attente</td>
-                      <td className="pb-1 text-right text-xs font-normal tabular-nums text-muted-foreground">{formatDA(sel.due)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-                {selMonths.rows.some((m) => m.approx > 0) ? <p className="mt-1 text-xs text-muted-foreground">≈ : mois déduit du lot de virement (date exacte non saisie sur la facture).</p> : null}
-              </details>
+                    </thead>
+                    <tbody>
+                      {selMonths.rows.length ? (
+                        selMonths.rows.map((m) => (
+                          <tr key={m.key} className="border-t align-top">
+                            <td className="py-1.5">{m.approx ? "≈ " : ""}{m.label}</td>
+                            <td className="py-1.5 text-right tabular-nums">
+                              {m.amount ? formatDA(m.amount) : "—"}
+                              {m.count ? <span className="block text-xs text-muted-foreground">{m.count} paiement(s)</span> : null}
+                            </td>
+                            <td className="py-1.5 pl-3">
+                              {m.last ? (
+                                <>
+                                  <span className="tabular-nums">{formatDA(m.last.montant)}</span>
+                                  <span className="block text-xs text-muted-foreground">{m.last.numero || "sans n°"} · {formatDate(m.last.date) || "mois déduit"}</span>
+                                </>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td className={cn("py-1.5 text-right tabular-nums", m.due > 0 && "font-medium")}>
+                              {m.due > 0 ? formatDA(m.due) : "—"}
+                              {m.dueCount ? <span className="block text-xs font-normal text-muted-foreground">{m.dueCount} facture(s)</span> : null}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={4} className="py-2 text-muted-foreground">Aucun paiement ni facture en attente sur cette période.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 font-semibold">
+                        <td className="py-1.5">Total global</td>
+                        <td className="py-1.5 text-right tabular-nums">
+                          {formatDA(selMonths.total.amount)}
+                          <span className="block text-xs font-normal text-muted-foreground">{selMonths.total.invoices} facture(s) payée(s)</span>
+                        </td>
+                        <td className="py-1.5 pl-3 text-xs font-normal text-muted-foreground">{sel.lastPayment ? `${sel.lastPayment.numero || "sans n°"} · ${formatDate(sel.lastPayment.date) || "mois déduit"}` : ""}</td>
+                        <td className="py-1.5 text-right tabular-nums">
+                          {formatDA(selMonths.total.due)}
+                          <span className="block text-xs font-normal text-muted-foreground">{selMonths.total.dueCount} facture(s)</span>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+                {selMonths.rows.some((m) => m.approx > 0) ? <p className="mt-1 text-xs text-muted-foreground">≈ : mois déduit du lot de virement (date exacte non saisie sur la facture). Les « en attente » sont rangés par mois de facture.</p> : null}
+              </div>
               <details open>
                 <summary className="cursor-pointer text-sm font-semibold">Historique des paiements ({selEvents.length})</summary>
                 <ul className="mt-2 max-h-72 divide-y overflow-y-auto text-sm">

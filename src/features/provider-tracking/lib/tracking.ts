@@ -184,31 +184,53 @@ export function providerSummaryText(t: ProviderTrack, yearLabel: string): string
   return lines.join("\n");
 }
 
-/** Ligne du résumé mensuel d'un prestataire. */
+/** Ligne du résumé mensuel d'un prestataire : ce qui est payé ce mois-là et ce qui reste en attente pour les factures de ce mois. */
 export interface MonthRow {
   /** AAAA-MM, ou « inconnu ». */
   key: string;
   label: string;
+  /** Paiements débloqués dans le mois. */
   count: number;
   amount: number;
   /** Nombre de paiements dont le mois est déduit du lot de virement. */
   approx: number;
+  /** Dernier paiement du mois. */
+  last: TrackEvent | null;
+  /** Reste à payer sur les factures datées de ce mois, et leur nombre. */
+  due: number;
+  dueCount: number;
 }
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const monthLabel = (key: string): string => {
+  if (key === "inconnu") return "Mois non précisé";
+  const l = `${MOIS[Number(key.slice(5)) - 1] ?? key} ${key.slice(0, 4)}`;
+  return l.charAt(0).toUpperCase() + l.slice(1);
+};
 
-/** Résumé par mois des paiements débloqués (ordre chronologique, mois inconnu à la fin) et total global. */
-export function monthlySummary(events: readonly TrackEvent[]): { rows: MonthRow[]; total: { count: number; amount: number; invoices: number } } {
+/** Tableau par mois (ordre chronologique, mois inconnu à la fin) : payé, dernier paiement, en attente ; avec les totaux globaux. */
+export function monthlySummary(events: readonly TrackEvent[], pending: readonly TrackInvoice[] = []): { rows: MonthRow[]; total: { count: number; amount: number; invoices: number; due: number; dueCount: number } } {
   const by = new Map<string, MonthRow>();
+  const at = (key: string): MonthRow => {
+    const row = by.get(key) ?? { key, label: monthLabel(key), count: 0, amount: 0, approx: 0, last: null, due: 0, dueCount: 0 };
+    by.set(key, row);
+    return row;
+  };
   for (const e of events) {
-    const key = monthOfPayment(e) || "inconnu";
-    const label = key === "inconnu" ? "Mois non précisé" : `${MOIS[Number(key.slice(5)) - 1] ?? key} ${key.slice(0, 4)}`;
-    const row = by.get(key) ?? { key, label: label.charAt(0).toUpperCase() + label.slice(1), count: 0, amount: 0, approx: 0 };
+    const row = at(monthOfPayment(e) || "inconnu");
     row.count += 1;
     row.amount = r2(row.amount + e.montant);
     if (e.approx) row.approx += 1;
-    by.set(key, row);
+    if (!row.last || (e.date || "") > (row.last.date || "")) row.last = e;
+  }
+  for (const inv of pending) {
+    const row = at(inv.date ? inv.date.slice(0, 7) : "inconnu");
+    row.due = r2(row.due + inv.reste);
+    row.dueCount += 1;
   }
   const rows = [...by.values()].sort((a, b) => (a.key === "inconnu" ? 1 : b.key === "inconnu" ? -1 : a.key.localeCompare(b.key)));
-  return { rows, total: { count: events.length, amount: r2(events.reduce((s, e) => s + e.montant, 0)), invoices: new Set(events.map((e) => e.invoiceId)).size } };
+  return {
+    rows,
+    total: { count: events.length, amount: r2(events.reduce((s, e) => s + e.montant, 0)), invoices: new Set(events.map((e) => e.invoiceId)).size, due: r2(pending.reduce((s, i) => s + i.reste, 0)), dueCount: pending.length },
+  };
 }

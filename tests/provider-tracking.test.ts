@@ -77,11 +77,28 @@ describe("résumé par mois", () => {
     expect(s.rows.map((r) => r.key)).toEqual(["2026-03", "2026-08", "inconnu"]);
     expect(s.rows[0]).toMatchObject({ count: 2, amount: 1500 });
     expect(s.rows[1]?.approx).toBe(1);
-    expect(s.total).toEqual({ count: 4, amount: 2500, invoices: 4 });
+    expect(s.total).toMatchObject({ count: 4, amount: 2500, invoices: 4, due: 0 });
   });
   it("compte un paiement au mois déduit dans le filtre par année", () => {
     const list = [inv({ id: "9", payments: [{ date: "", month: "2026-08", approx: true, montant: 700, mode: "", ref: "" }] })];
     expect(paymentEvents(list, { activity: "", year: 2026 })).toHaveLength(1);
     expect(paymentEvents(list, { activity: "", year: 2025 })).toHaveLength(0);
+  });
+});
+
+describe("tableau par mois avec les factures en attente", () => {
+  it("ajoute le dernier paiement du mois et le reste en attente par mois de facture", async () => {
+    const { monthlySummary } = await import("@/features/provider-tracking/lib/tracking");
+    const list: TrackInvoice[] = [
+      inv({ id: "1", numero: "F1", payments: [pay("2026-09-05", 1000)] }),
+      inv({ id: "2", numero: "F2", payments: [pay("2026-09-25", 500)] }),
+      inv({ id: "3", numero: "F3", date: "2026-11-15", montant: 800, reste: 800, reglee: false }),
+    ];
+    const pending = list.filter((i) => !i.reglee);
+    const s = monthlySummary(paymentEvents(list), pending);
+    expect(s.rows.map((r) => r.key)).toEqual(["2026-09", "2026-11"]);
+    expect(s.rows[0]?.last?.numero).toBe("F2");
+    expect(s.rows[1]).toMatchObject({ due: 800, dueCount: 1, count: 0 });
+    expect(s.total).toMatchObject({ amount: 1500, due: 800, dueCount: 1 });
   });
 });
