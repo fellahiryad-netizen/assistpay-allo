@@ -30,6 +30,7 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [okMsg, setOkMsg] = useState<string | null>(null);
+  const [pickOpen, setPickOpen] = useState(false);
   const [pNom, setPNom] = useState("");
   const [pMail, setPMail] = useState("");
 
@@ -41,6 +42,10 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
   const rows = mine
     .filter((r) => (filter === "TOUS" ? r.st !== "ANNULEE" : filter === "RETARD" ? enRetard(r, data.today) : r.st === filter))
     .filter((r) => !search || upperPlain(`${r.nom} ${r.prenom} ${r.num} ${r.obs}`).includes(upperPlain(search)));
+  const pickList = useMemo(() => {
+    const needle = upperPlain(name);
+    return data.prest.filter((x) => x.actif && (!needle || upperPlain(x.nom).includes(needle)));
+  }, [data.prest, name]);
   const emailOf = (r: FpRequest): string => data.prest.find((x) => x.actif && upperPlain(x.nom) === upperPlain(fullName(r)))?.email ?? data.prest.find((x) => x.actif && upperPlain(fullName(r)).split(" ").every((w) => upperPlain(x.nom).includes(w)))?.email ?? "";
 
   function run(task: () => Promise<{ success: boolean; error?: string }>, done?: string): void {
@@ -146,8 +151,21 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-muted-foreground" htmlFor="fp-nom">Prestataire (nom puis prénom)</label>
-                  <Input id="fp-nom" list="fp-prest" className="w-72" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. BOUAFIA MOHAMED" />
-                  <datalist id="fp-prest">{data.prest.filter((x) => x.actif).map((x) => <option key={x.id} value={x.nom} />)}</datalist>
+                  <div className="relative">
+                    <Input id="fp-nom" autoComplete="off" className="w-72" value={name} onFocus={() => setPickOpen(true)} onBlur={() => setTimeout(() => setPickOpen(false), 150)} onChange={(e) => { setName(e.target.value); setPickOpen(true); }} placeholder="Ex. BOUAFIA MOHAMED" />
+                    {pickOpen && pickList.length ? (
+                      <ul className="absolute left-0 top-full z-20 mt-1 max-h-72 w-72 overflow-y-auto rounded-md border bg-background shadow-md" role="listbox" aria-label="Prestataires">
+                        {pickList.map((x) => (
+                          <li key={x.id} role="option" aria-selected={x.nom === name}>
+                            <button type="button" className="block w-full px-3 py-1.5 text-left text-sm hover:bg-muted" onMouseDown={(e) => e.preventDefault()} onClick={() => { setName(x.nom); setPickOpen(false); }}>
+                              {x.nom}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                  <span className="text-xs text-muted-foreground">{data.prest.filter((x) => x.actif).length} prestataires dans la liste : tapez pour filtrer, ou saisissez un nouveau nom.</span>
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-muted-foreground" htmlFor="fp-num">N° de facture (portail)</label>
