@@ -66,7 +66,8 @@ export async function listRefunds(actor: AuthUser, filters: RefundFilters): Prom
   const guard = requireAccess(actor, "DP");
   if (!guard.success) return guard;
   try {
-    const requests = await db.paymentRequest.findMany({ where: { archived: false }, orderBy: [{ date: "desc" }, { num: "desc" }] });
+    // Les anciennes demandes (importées, « archivées ») comptent aussi : ce sont de vrais remboursements en cours de classement.
+    const requests = await db.paymentRequest.findMany({ orderBy: [{ date: "desc" }, { num: "desc" }] });
     const all: RefundRow[] = [];
     let incomplete = 0;
     for (const request of requests) {

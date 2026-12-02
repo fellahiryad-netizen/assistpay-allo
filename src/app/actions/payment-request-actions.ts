@@ -21,6 +21,7 @@ import { ok, type ActionResult } from "@/types";
 
 function refresh(id?: string): void {
   revalidatePath("/demandes");
+  revalidatePath("/demandes/remboursements");
   if (id) revalidatePath(`/demandes/${id}`);
   revalidatePath("/factures");
 }

@@ -161,7 +161,7 @@ export async function listRequests(
       db.paymentRequest.findMany({ where, orderBy: [{ createdAt: "desc" }, { num: "desc" }] }),
       db.paymentRequest.count({ where: { status: "a_valider" } }),
       nextNumber(),
-      db.paymentRequest.findMany({ where: { archived: false }, select: { extra: true, nature: true } }),
+      db.paymentRequest.findMany({ select: { extra: true, nature: true } }),
     ]);
     const incomplete = light.filter((request) => refundStatus(request.extra, request.nature) === "incomplet").length;
     const all = query.filtre === "incomplete" ? found.filter((request) => refundStatus(request.extra, request.nature) === "incomplet") : found;
