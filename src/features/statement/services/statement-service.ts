@@ -40,6 +40,7 @@ import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { dayGap, fromIsoDate, shiftIsoDate, toIsoDate } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
+import { missionPeople, namesMissionPerson } from "@/features/statement/lib/mission-people";
 import { upperPlain } from "@/utils/text";
 
 const PAGE_SIZE = 50;
@@ -203,7 +204,12 @@ async function analyseParsed(actor: AuthUser, all: ParsedLine[]): Promise<Action
       : [];
     const isSalaryEntry = (line: ParsedLine): boolean =>
       salaryHr.some((entry) => Math.abs(decimalToNumber(entry.montant) - line.montant) <= 0.5 && entry.date !== null && dayGap(toIsoDate(entry.date) ?? line.date, line.date) <= 10);
-    const payrollLines = withoutBatch.filter((line) => !chequeMatches.has(line.key) && (PAYROLL_PATTERN.test(upperPlain(line.libelle)) || (salaryWords.includes(line) && isSalaryEntry(line))));
+    // Virements à une personne déjà payée en frais de mission (RH) : c'est de la paie, pas une facture fournisseur.
+    const missionRows = withoutBatch.some((line) => line.sens === "DEBIT") ? await db.hrEntry.findMany({ where: { sens: "PAIEMENT", nature: { contains: "mission", mode: "insensitive" } }, select: { beneficiaire: true } }) : [];
+    const people = missionPeople(missionRows.map((row) => row.beneficiaire));
+    const payrollLines = withoutBatch.filter(
+      (line) => !chequeMatches.has(line.key) && (PAYROLL_PATTERN.test(upperPlain(line.libelle)) || (salaryWords.includes(line) && isSalaryEntry(line)) || (line.sens === "DEBIT" && namesMissionPerson(line.libelle, people))),
+    );
     const business = fresh.filter((line) => !payrollLines.includes(line) && !chequeMatches.has(line.key));
 
     const dates = business.map((line) => line.date).sort();
