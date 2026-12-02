@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { regulWorkDataAction, saveFichierAction, saveResultsAction, saveSaisieAction } from "@/app/actions/regul-actions";
+import { keepRegulFiles } from "@/features/regul-files/lib/keep-files";
 import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -39,17 +40,21 @@ interface Props {
   canExport: boolean;
   initialSucc: string;
   onSaved: () => void;
+  /** Appelé quand des fichiers viennent d'être conservés (rafraîchit l'onglet « Fichiers conservés »). */
+  onFilesKept?: () => void;
 }
 
 const YEAR = 2026;
 const ZIP_OK = /\.(csv|txt|xlsx|xls|xlsm|xltx|xltm)$/i;
 
 /** Onglet « Régulariser » : succursale, période, dépôt des fichiers, calcul 10 % + TVA, contrôles et export. */
-export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onSaved }: Readonly<Props>): React.JSX.Element {
+export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onSaved, onFilesKept }: Readonly<Props>): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
   const [succ, setSucc] = useState(initialSucc);
   const [per, setPer] = useState("T3");
   const [files, setFiles] = useState<RegulFile[]>([]);
+  /** Fichiers d'origine déposés (zip déjà ouverts), gardés pour les conserver dans le CRM à l'enregistrement. */
+  const originals = useRef(new Map<string, File>());
   const [base, setBase] = useState<BaseRow[]>([]);
   const [sinKeys, setSinKeys] = useState<string[] | null>(null);
   const [saisies, setSaisies] = useState<Record<string, Saisie>>({});
@@ -108,6 +113,7 @@ export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onS
         const sheets = /\.(csv|txt)$/i.test(f.name) ? [{ name: f.name, rows: readCsvRows(bytes) }] : readWorkbook(bytes);
         const parsed = parseRegulFile(f.name, f.size, sheets, YEAR);
         if (!parsed.length) throw new Error("colonnes IMMATRICULATION / POLICE / PRIME / PART_ASSISTEUR introuvables");
+        originals.current.set(f.name, f);
         for (const part of parsed) {
           const at = next.findIndex((x) => x.id === part.id);
           if (at >= 0) next.splice(at, 1);
@@ -224,6 +230,11 @@ export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onS
         setMsg({ tone: "error", text: res.error });
         return;
       }
+      // Conservation des fichiers Excel de la régularisation, pour les retrouver et les télécharger plus tard.
+      const used = new Set(A.files.filter((f) => months.includes(f.mois)).map((f) => f.name));
+      const toKeep = [...used].flatMap((name) => originals.current.get(name) ?? []);
+      const keepNote = toKeep.length ? await keepRegulFiles({ produit: "CAAT", succursale: REGUL_LABELS[A.s] ?? A.s, periode: `${per} ${YEAR}`, files: toKeep }) : "";
+      if (keepNote) onFilesKept?.();
       // Conservation des polices du fichier (un mois à la fois) pour le contrôle « polices non retrouvées ».
       const hasMonth = new Set(results.map((r) => r.mois));
       const fichiers = buildFichiers(A.s, YEAR, { valid: A.valid, annul: A.annul, garan: A.garan }, "").filter((f) => hasMonth.has(f.mois));
@@ -236,7 +247,7 @@ export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onS
           for (const [i, lot] of lots.entries()) {
             const kres = await saveFichierAction({ succursale: A.s, fichier: lot, suite: i > 0 });
             if (!kres.success) {
-              setMsg({ tone: "warning", text: `Résultats enregistrés, mais les polices n'ont pas pu être conservées : ${kres.error}` });
+              setMsg({ tone: "warning", text: `Résultats enregistrés, mais les polices n'ont pas pu être conservées : ${kres.error} ${keepNote}` });
               onSaved();
               return;
             }
@@ -245,12 +256,12 @@ export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onS
           }
         }
       } catch {
-        setMsg({ tone: "warning", text: "Résultats enregistrés, mais les polices n'ont pas pu être conservées." });
+        setMsg({ tone: "warning", text: `Résultats enregistrés, mais les polices n'ont pas pu être conservées. ${keepNote}` });
         onSaved();
         return;
       }
       const reste = conserves.size ? ` Fichiers déjà conservés pour ces mois et non rechargés : ${[...conserves].join(", ")}.` : "";
-      setMsg({ tone: "success", text: `Résultat enregistré dans le suivi. ${f0(kept)} lignes de polices conservées pour le contrôle des polices non retrouvées.${reste}` });
+      setMsg({ tone: "success", text: `Résultat enregistré dans le suivi. ${f0(kept)} lignes de polices conservées pour le contrôle des polices non retrouvées.${reste} ${keepNote}` });
       onSaved();
     });
   }

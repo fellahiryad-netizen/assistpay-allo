@@ -6,19 +6,21 @@ import { RegulBases } from "@/features/regul/components/regul-bases";
 import { RegulCalc } from "@/features/regul/components/regul-calc";
 import { RegulCtrl } from "@/features/regul/components/regul-ctrl";
 import { dateFr, f0 } from "@/features/regul/components/regul-format";
+import { RegulFilesPanel } from "@/features/regul-files/components/regul-files-panel";
 import { RegulSuivi } from "@/features/regul/components/regul-suivi";
 import type { RegulOverview } from "@/features/regul/services/regul-store";
 import { cn } from "@/utils/cn";
 
-type Tab = "calc" | "suivi" | "ctrl" | "polices" | "bases";
-const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["bases", "Bases de données"]];
+type Tab = "calc" | "suivi" | "ctrl" | "polices" | "fichiers" | "bases";
+const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"]];
 
-/** CAAT Régul 10 % : cinq onglets (Régulariser, Suivi, Contrôle qualité, Polices non retrouvées, Bases de données). */
+/** CAAT Régul 10 % : six onglets (Régulariser, Suivi, Contrôle qualité, Polices non retrouvées, Fichiers conservés, Bases de données). */
 export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, initialTab }: Readonly<{ overview: RegulOverview; isAdmin: boolean; canEdit: boolean; canExport: boolean; policesSlot: React.ReactNode; initialTab?: "polices" }>): React.JSX.Element {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(initialTab ?? "calc");
   const [succ, setSucc] = useState("");
   const [nonce, setNonce] = useState(0);
+  const [filesKey, setFilesKey] = useState(0);
   const policesLoaded = initialTab === "polices";
   const { index, sin, saved } = overview;
   const total = Object.values(index?.lignes ?? {}).reduce((a, b) => a + b, 0);
@@ -47,7 +49,7 @@ export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, i
         ))}
       </div>
       <div hidden={tab !== "calc"}>
-        <RegulCalc key={nonce} index={index} sinMeta={sin} canEdit={canEdit} canExport={canExport} initialSucc={succ} onSaved={() => router.refresh()} />
+        <RegulCalc key={nonce} index={index} sinMeta={sin} canEdit={canEdit} canExport={canExport} initialSucc={succ} onSaved={() => router.refresh()} onFilesKept={() => setFilesKey((n) => n + 1)} />
       </div>
       {tab === "suivi" ? (
         <RegulSuivi
@@ -62,6 +64,7 @@ export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, i
       ) : null}
       {tab === "ctrl" ? <RegulCtrl index={index} saved={saved} /> : null}
       <div hidden={tab !== "polices"}>{policesSlot}</div>
+      {tab === "fichiers" ? <RegulFilesPanel produit="CAAT" refreshKey={filesKey} /> : null}
       {tab === "bases" ? <RegulBases index={index} sin={sin} isAdmin={isAdmin} onSaved={() => router.refresh()} /> : null}
     </div>
   );

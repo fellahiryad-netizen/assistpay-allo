@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { caarRegulWorkDataAction, saveCaarAvanceAction, saveCaarResultsAction } from "@/app/actions/caar-regul-actions";
+import { keepRegulFiles } from "@/features/regul-files/lib/keep-files";
 import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -51,6 +52,8 @@ interface Props {
   initialYear: number;
   signataire: string;
   onSaved: () => void;
+  /** Appelé quand des fichiers viennent d'être conservés (rafraîchit l'onglet « Fichiers conservés »). */
+  onFilesKept?: () => void;
 }
 
 type Msg = { tone: "info" | "error" | "success" | "warning"; text: string } | null;
@@ -62,8 +65,10 @@ const YEARS = [2026, 2027, 2028, 2029];
 const BRANCHE_FACTURE: Readonly<Record<CaarSucc, string>> = { CHERAGA: "Chéraga (Alger)", BOUZAREAH: "Bouzaréah (Alger)", CONSTANTINE: "Constantine", ANNABA: "Annaba", ORAN: "Oran" };
 
 /** Onglet « Régulariser » : succursale, période (mois de 2026 depuis mai, trimestres à partir de 2027), fichiers, calcul, écarts, export et mail. */
-export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, initialYear, signataire, onSaved }: Readonly<Props>): React.JSX.Element {
+export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, initialYear, signataire, onSaved, onFilesKept }: Readonly<Props>): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
+  /** Fichiers d'origine déposés (zip déjà ouverts), gardés pour les conserver dans le CRM à l'enregistrement. */
+  const originals = useRef(new Map<string, File>());
   const [succ, setSucc] = useState<CaarSucc | "">(initialSucc);
   const [year, setYear] = useState(initialYear);
   const [tri, setTri] = useState<Trimestre>("T1");
@@ -126,6 +131,7 @@ export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc,
         const sheets = /\.(csv|txt)$/i.test(f.name) ? [{ name: f.name, rows: readCsvRows(bytes) }] : readWorkbook(bytes);
         const parsed = parseProdFile(f.name, f.size, sheets);
         if (!parsed.length) throw new Error("aucune feuille avec les colonnes POLICE et PRIME");
+        originals.current.set(f.name, f);
         for (const part of parsed) {
           const at = next.findIndex((x) => x.id === part.id);
           if (at >= 0) next.splice(at, 1);
@@ -215,7 +221,11 @@ export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc,
       const res = await saveCaarResultsAction({ resume: `${CAAR_LABELS[A.s]} ${ymLabel(A.months[0] ?? 0)}… : écart HT ${fm(C.tot.ecart)} DA, TTC ${fm(C.tot.pa)} DA`, results });
       if (!res.success) setMsg({ tone: "error", text: res.error });
       else {
-        setMsg({ tone: "success", text: "Résultat enregistré dans le suivi." });
+        const used = new Set(A.lots.filter((l) => !l.ignore && A.months.includes(l.ym)).map((l) => l.name));
+        const toKeep = [...used].flatMap((name) => originals.current.get(name) ?? []);
+        const keepNote = toKeep.length ? await keepRegulFiles({ produit: "CAAR", succursale: CAAR_LABELS[A.s], periode: periodeText(A.months), files: toKeep }) : "";
+        if (keepNote) onFilesKept?.();
+        setMsg({ tone: "success", text: `Résultat enregistré dans le suivi. ${keepNote}`.trim() });
         onSaved();
       }
     });

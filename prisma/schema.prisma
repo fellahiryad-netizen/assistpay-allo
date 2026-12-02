@@ -373,3 +373,21 @@ model Allocation {
   @@unique([lineId, invoiceLegacyId, part])
   @@index([invoiceLegacyId])
 }
+
+/// Fichiers Excel/CSV de production utilisés pour une régularisation 10 % (CAAT ou CAAR), conservés pour les retrouver et les télécharger plus tard.
+model RegulFile {
+  id         String   @id @default(cuid())
+  /// "CAAT" ou "CAAR".
+  produit    String
+  /// Succursale traitée (libellé lisible).
+  succursale String
+  /// Période traitée (texte lisible, ex. « T3 2026 » ou « janvier 2026… »).
+  periode    String
+  name       String
+  size       Int
+  data       Bytes
+  uploadedBy String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([produit, createdAt])
+}
