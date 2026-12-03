@@ -2,7 +2,8 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { activityOf, buildActivityHints } from "@/features/invoices/lib/activity";
 import { remaining, toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
-import { canonicalNames, matchBankByAmount, matchBankToProviders, paymentAmounts, type TrackBank, type TrackInvoice, type TrackPayment } from "@/features/provider-tracking/lib/tracking";
+import { canonicalNames, matchBankByAmount, matchBankToProviders, matchTransfersToProviders, paymentAmounts, type TrackBank, type TrackInvoice, type TrackActivity, type TrackPayment, type TrackTransfer } from "@/features/provider-tracking/lib/tracking";
+import { readTransferLines } from "@/features/transfers/services/transfer-lines";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
 import { todayIso } from "@/utils/dates";
@@ -19,6 +20,12 @@ export interface TrackingData {
   /** Première et dernière date du relevé bancaire chargé. */
   bankFrom: string;
   bankTo: string;
+  /** Virements des fichiers de virements rattachés à chaque prestataire (clé : nom du prestataire). */
+  transfers: Record<string, TrackTransfer[]>;
+  /** Vrai quand le profil a accès aux fichiers de virements. */
+  transfersEnabled: boolean;
+  /** Bénéficiaires des fichiers de virements sans facture rattachée : nom affiché, activité et totaux. */
+  transferOnly: Array<{ name: string; activity: TrackActivity; montant: number; count: number; last: string }>;
   /** Nom de la personne connectée (signature des exports). */
   user: string;
 }
@@ -138,7 +145,7 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
         payments: paymentsOf(invoice, row.mode, bankBy.get(row.legacyId), lotMonths.get(row.legacyId) ?? ""),
       });
     }
-    const years = [...new Set(invoices.flatMap((i) => [i.date, ...i.payments.map((p) => p.date)].map((d) => Number(d.slice(0, 4))).filter((y) => y > 2000)))].sort((a, b) => b - a);
+    const years = [...new Set([...invoices.flatMap((i) => [i.date, ...i.payments.map((p) => p.date)].map((d) => Number(d.slice(0, 4))).filter((y) => y > 2000)), ...(can(actor, "VIR") ? (await db.transferBatch.findMany({ select: { annee: true } })).map((b) => b.annee) : [])].filter((y) => y > 2000))].sort((a, b) => b - a);
     // Le relevé bancaire n'est lu que pour les profils qui y ont accès ; le libellé brut ne part jamais au navigateur.
     const bankEnabled = can(actor, "RELEVE");
     const bank: Record<string, TrackBank[]> = {};
@@ -159,7 +166,42 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
       bankFrom = bankLines[0]?.date ?? "";
       bankTo = bankLines.at(-1)?.date ?? "";
     }
-    return ok({ invoices, today: todayIso(), years, bank, bankEnabled, bankFrom, bankTo, user: actor.name });
+    // Fichiers de virements : lots A (assistance) et B (BDG) validés, lignes crédit seulement. Ils peuvent contenir des paiements dont la facture n'est pas saisie.
+    const transfersEnabled = can(actor, "VIR");
+    const transfers: Record<string, TrackTransfer[]> = {};
+    const transferOnly: TrackingData["transferOnly"] = [];
+    if (transfersEnabled) {
+      const batches = await db.transferBatch.findMany({ where: { status: "valide" }, select: { id: true, ref: true, type: true, annee: true, mois: true, lines: true } });
+      const items: TrackTransfer[] = [];
+      for (const batch of batches) {
+        const mm = FR_MONTHS[plain(batch.mois)];
+        if (!batch.annee || !mm) continue;
+        const activity = batch.type === "A" ? "assistance" : batch.type === "B" ? "bdg" : "autre";
+        for (const line of readTransferLines(batch.lines)) {
+          if (line.sens !== "C" || line.montant <= 0) continue;
+          items.push({ id: `${batch.id}:${line.row}`, month: `${batch.annee}-${mm}`, montant: line.montant, ref: batch.ref, activity, compte: line.compte, ville: line.adresse, nom: `${line.nom} ${line.prenom}`.trim() });
+        }
+      }
+      const matched = matchTransfersToProviders([...new Set(invoices.map((i) => i.tiers))], items);
+      for (const [name, list] of matched) transfers[name] = list;
+      const used = new Set([...matched.values()].flat().map((t) => t.id));
+      const groups = new Map<string, TrackTransfer[]>();
+      for (const t of items) {
+        if (used.has(t.id) || t.activity === "autre") continue;
+        const k = `${t.activity}|${t.compte.trim() || t.nom.toLowerCase()}`;
+        groups.set(k, [...(groups.get(k) ?? []), t]);
+      }
+      for (const list of groups.values()) {
+        const first = list[0];
+        if (!first) continue;
+        const name = (first.ville.trim() ? `${first.nom} (${first.ville.trim()})` : first.nom).toUpperCase();
+        const activity = first.activity === "bdg" ? "bdg" : "assistance";
+        transfers[name] = [...(transfers[name] ?? []), ...list].sort((a, b) => a.month.localeCompare(b.month));
+        transferOnly.push({ name, activity, montant: Math.round(list.reduce((s, t) => s + t.montant, 0) * 100) / 100, count: list.length, last: list.map((t) => t.month).sort().at(-1) ?? "" });
+      }
+      transferOnly.sort((a, b) => b.montant - a.montant);
+    }
+    return ok({ invoices, today: todayIso(), years, bank, bankEnabled, bankFrom, bankTo, transfers, transfersEnabled, transferOnly, user: actor.name });
   } catch (error) {
     console.error("[prestataires] suivi des paiements :", error);
     return fail("Le suivi des paiements n'a pas pu être lu.", "DATABASE");

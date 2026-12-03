@@ -49,6 +49,22 @@ export interface TrackBank {
   byAmount?: boolean;
 }
 
+/** Virement d'un fichier de virements (lot assistance A ou BDG B) vers un bénéficiaire. */
+export interface TrackTransfer {
+  id: string;
+  /** Mois du lot (AAAA-MM). */
+  month: string;
+  montant: number;
+  /** Référence du lot (« Aout03 », « juillet bdg »…). */
+  ref: string;
+  activity: TrackActivity | "autre";
+  /** Compte du bénéficiaire (identifie la personne même si le nom est écrit autrement). */
+  compte: string;
+  /** Ville du bénéficiaire telle qu'écrite dans le fichier. */
+  ville: string;
+  nom: string;
+}
+
 /** Filtres du tableau de bord. */
 export interface TrackFilter {
   activity: TrackActivity | "";
@@ -213,6 +229,9 @@ export interface MonthRow {
   /** Virements du relevé bancaire dans le mois, et leur nombre. */
   bank: number;
   bankCount: number;
+  /** Virements des fichiers de virements dans le mois, et leur nombre. */
+  transfer: number;
+  transferCount: number;
 }
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -223,10 +242,10 @@ const monthLabel = (key: string): string => {
 };
 
 /** Tableau par mois (ordre chronologique, mois inconnu à la fin) : payé, dernier paiement, en attente ; avec les totaux globaux. */
-export function monthlySummary(events: readonly TrackEvent[], pending: readonly TrackInvoice[] = [], bank: readonly TrackBank[] = []): { rows: MonthRow[]; total: { count: number; amount: number; invoices: number; due: number; dueCount: number; bank: number; bankCount: number } } {
+export function monthlySummary(events: readonly TrackEvent[], pending: readonly TrackInvoice[] = [], bank: readonly TrackBank[] = [], transfers: readonly TrackTransfer[] = []): { rows: MonthRow[]; total: { count: number; amount: number; invoices: number; due: number; dueCount: number; bank: number; bankCount: number; transfer: number; transferCount: number } } {
   const by = new Map<string, MonthRow>();
   const at = (key: string): MonthRow => {
-    const row = by.get(key) ?? { key, label: monthLabel(key), count: 0, amount: 0, approx: 0, last: null, due: 0, dueCount: 0, bank: 0, bankCount: 0 };
+    const row = by.get(key) ?? { key, label: monthLabel(key), count: 0, amount: 0, approx: 0, last: null, due: 0, dueCount: 0, bank: 0, bankCount: 0, transfer: 0, transferCount: 0 };
     by.set(key, row);
     return row;
   };
@@ -247,10 +266,15 @@ export function monthlySummary(events: readonly TrackEvent[], pending: readonly 
     row.bank = r2(row.bank + t.montant);
     row.bankCount += 1;
   }
+  for (const t of transfers) {
+    const row = at(t.month || "inconnu");
+    row.transfer = r2(row.transfer + t.montant);
+    row.transferCount += 1;
+  }
   const rows = [...by.values()].sort((a, b) => (a.key === "inconnu" ? 1 : b.key === "inconnu" ? -1 : a.key.localeCompare(b.key)));
   return {
     rows,
-    total: { count: events.length, amount: r2(events.reduce((s, e) => s + e.montant, 0)), invoices: new Set(events.map((e) => e.invoiceId)).size, due: r2(pending.reduce((s, i) => s + i.reste, 0)), dueCount: pending.length, bank: r2(bank.reduce((s, t) => s + t.montant, 0)), bankCount: bank.length },
+    total: { count: events.length, amount: r2(events.reduce((s, e) => s + e.montant, 0)), invoices: new Set(events.map((e) => e.invoiceId)).size, due: r2(pending.reduce((s, i) => s + i.reste, 0)), dueCount: pending.length, bank: r2(bank.reduce((s, t) => s + t.montant, 0)), bankCount: bank.length, transfer: r2(transfers.reduce((s, t) => s + t.montant, 0)), transferCount: transfers.length },
   };
 }
 
@@ -358,6 +382,47 @@ export function matchBankByAmount(providers: ReadonlyArray<{ name: string; amoun
     const list = out.get(hits[0].name) ?? [];
     list.push({ ...line, byAmount: true });
     out.set(hits[0].name, list);
+  }
+  return out;
+}
+
+const cityOf = (provider: string): string => norm(provider.match(/\(([^)]*)\)/)?.[1] ?? "").replace(/[^a-z0-9]+/g, " ").trim();
+const plainCity = (ville: string): string => norm(ville).replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Rattache les virements des fichiers de virements aux prestataires. Un bénéficiaire = un compte : ses mots de nom doivent couvrir ceux du prestataire
+ * (graphies proches, « HOUSSEMEDDINE » = « HOUSSEM EDDINE »), et la ville entre parenthèses du prestataire (« (ALGER) ») doit être celle du fichier.
+ * Un compte qui correspond à plusieurs prestataires, ou un prestataire sans ville qui correspond à plusieurs comptes, n'est pas rattaché (ambigu).
+ */
+export function matchTransfersToProviders(providers: readonly string[], transfers: readonly TrackTransfer[]): Map<string, TrackTransfer[]> {
+  const groups = new Map<string, TrackTransfer[]>();
+  for (const t of transfers) {
+    const key = t.compte.trim() || `nom:${norm(t.nom)}`;
+    groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
+  const wordsOfProvider = new Map(providers.map((p) => [p, wordsOf(p)] as const));
+  const candidates = new Map<string, string[]>();
+  for (const [key, list] of groups) {
+    const benef = wordsOf(list[0]?.nom ?? "");
+    const ville = plainCity(list[0]?.ville ?? "");
+    const hits = providers.filter((p) => {
+      const words = wordsOfProvider.get(p) ?? [];
+      if (!words.length || !sameName(words, benef)) return false;
+      const city = cityOf(p);
+      return !city || (ville !== "" && (ville.includes(city) || city.includes(ville)));
+    });
+    if (hits.length) candidates.set(key, hits);
+  }
+  const perProvider = new Map<string, string[]>();
+  for (const [key, hits] of candidates) {
+    if (hits.length !== 1) continue;
+    const provider = hits[0] ?? "";
+    perProvider.set(provider, [...(perProvider.get(provider) ?? []), key]);
+  }
+  const out = new Map<string, TrackTransfer[]>();
+  for (const [provider, keys] of perProvider) {
+    if (keys.length > 1 && !cityOf(provider)) continue;
+    out.set(provider, keys.flatMap((key) => groups.get(key) ?? []).sort((a, b) => a.month.localeCompare(b.month)));
   }
   return out;
 }

@@ -56,7 +56,8 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
   /** Lien vers la fiche d'un prestataire : même onglet, tableau de janvier à décembre (pas de fiche pour « Autre »). */
   const ficheHref = (tiers: string): string => `/prestataires?${new URLSearchParams({ activite: activity, prestataire: tiers }).toString()}`;
   const trackable = activity !== "autre";
-  const tracking = fiche && trackable ? await loadTracking(user) : null;
+  const tracking = trackable ? await loadTracking(user) : null;
+  const transferOnly = tracking && tracking.success ? tracking.data.transferOnly.filter((item) => item.activity === activity && (!q || item.name.toLowerCase().includes(q.toLowerCase())) && (!year || (tracking.data.transfers[item.name] ?? []).some((t) => t.month.startsWith(String(year))))) : [];
 
   return (
     <>
@@ -112,7 +113,41 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
           <StateMessage kind="error" title="Fiche indisponible" message={tracking && !tracking.success ? tracking.error : "Fiche indisponible."} />
         )
       ) : (
-        <ProviderActivitySection group={data.activities[activity]} showSettled={showSettled} canEdit={data.canEdit} year={year} description={DESCRIPTIONS[activity]} ficheHref={trackable ? ficheHref : undefined} />
+        <>
+          <ProviderActivitySection group={data.activities[activity]} showSettled={showSettled} canEdit={data.canEdit} year={year} description={DESCRIPTIONS[activity]} ficheHref={trackable ? ficheHref : undefined} />
+          {transferOnly.length ? (
+            <section aria-label="Virements sans facture" className="mt-6 flex flex-col gap-2">
+              <h2 className="text-base font-semibold">Payés par fichier de virements, sans facture saisie ({transferOnly.length})</h2>
+              <p className="text-sm text-muted-foreground">Bénéficiaires trouvés dans les fichiers de virements {activity === "bdg" ? "BDG" : "assistance"} importés, sans facture rattachée dans le CRM. Cliquez sur un nom pour voir ses virements mois par mois.</p>
+              <div className="overflow-x-auto rounded-lg border bg-card">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th className="p-2 font-medium">Bénéficiaire</th>
+                      <th className="p-2 text-right font-medium">Virements</th>
+                      <th className="p-2 text-right font-medium">Total viré</th>
+                      <th className="p-2 font-medium">Dernier mois</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transferOnly.map((item) => (
+                      <tr key={item.name} className="border-t">
+                        <td className="p-2">
+                          <Link href={ficheHref(item.name)} className="font-medium hover:underline">
+                            {item.name}
+                          </Link>
+                        </td>
+                        <td className="p-2 text-right tabular-nums">{item.count}</td>
+                        <td className="p-2 text-right tabular-nums">{formatDA(item.montant)}</td>
+                        <td className="p-2">{item.last}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
+        </>
       )}
     </>
   );

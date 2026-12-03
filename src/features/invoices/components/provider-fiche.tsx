@@ -26,7 +26,7 @@ export interface ProviderFicheProps {
 
 function emptyRow(year: number, month: number): MonthRow {
   const key = `${year}-${String(month).padStart(2, "0")}`;
-  return { key, label: `${MOIS[month - 1]} ${year}`, count: 0, amount: 0, approx: 0, last: null, due: 0, dueCount: 0, bank: 0, bankCount: 0 };
+  return { key, label: `${MOIS[month - 1]} ${year}`, count: 0, amount: 0, approx: 0, last: null, due: 0, dueCount: 0, bank: 0, bankCount: 0, transfer: 0, transferCount: 0 };
 }
 
 /** Fiche d'un prestataire : tableau de janvier à décembre (payé, dernière facture payée, en attente), historique des paiements et factures en attente. */
@@ -38,14 +38,17 @@ export function ProviderFiche({ tiers, activity, year, data, canExport, yearHref
   const bankName = Object.keys(data.bank).find((name) => name.trim().toLowerCase() === key);
   const showBank = data.bankEnabled;
   const bank = showBank && bankName ? (data.bank[bankName] ?? []).filter((line) => !year || line.date.startsWith(String(year))) : [];
-  const summary = monthlySummary(events, pending, bank);
+  const showTransfers = data.transfersEnabled;
+  const transferName = Object.keys(data.transfers).find((name) => name.trim().toLowerCase() === key);
+  const transfers = showTransfers && transferName ? (data.transfers[transferName] ?? []).filter((t) => t.activity === activity && (!year || t.month.startsWith(String(year)))) : [];
+  const summary = monthlySummary(events, pending, bank, transfers);
   const rows: MonthRow[] = year
     ? [...Array.from({ length: 12 }, (_, index) => summary.rows.find((row) => row.key === `${year}-${String(index + 1).padStart(2, "0")}`) ?? emptyRow(year, index + 1)), ...summary.rows.filter((row) => row.key === "inconnu")]
     : summary.rows;
   const allYears = [...new Set([...data.years, Number(data.today.slice(0, 4))])].sort((a, b) => b - a);
   const lastEvent = paymentEvents(invoices, { activity, year: 0 })[0] ?? null;
   const exportHref = `/api/prestataires/suivi?${new URLSearchParams({ tiers, activite: activity, ...(year ? { annee: String(year) } : {}) }).toString()}`;
-  const cols = showBank ? 5 : 4;
+  const cols = 4 + (showBank ? 1 : 0) + (showTransfers ? 1 : 0);
   return (
     <section className="flex min-w-0 flex-col gap-4" aria-label={`Fiche de ${tiers}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -85,12 +88,13 @@ export function ProviderFiche({ tiers, activity, year, data, canExport, yearHref
               <TableHead className="text-right">Payé</TableHead>
               <TableHead>Dernière facture payée</TableHead>
               <TableHead className="text-right">En attente</TableHead>
+              {showTransfers ? <TableHead className="text-right">Virements (fichiers)</TableHead> : null}
               {showBank ? <TableHead className="text-right">Virements banque</TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((row) => (
-              <TableRow key={row.key} className={cn(!row.count && !row.dueCount && !row.bankCount && "text-muted-foreground")}>
+              <TableRow key={row.key} className={cn(!row.count && !row.dueCount && !row.bankCount && !row.transferCount && "text-muted-foreground")}>
                 <TableCell>
                   {row.approx ? "≈ " : ""}
                   {row.label}
@@ -115,6 +119,12 @@ export function ProviderFiche({ tiers, activity, year, data, canExport, yearHref
                   {row.due > 0 ? formatDA(row.due) : "—"}
                   {row.dueCount ? <span className="block text-xs font-normal text-muted-foreground">{row.dueCount} facture(s)</span> : null}
                 </TableCell>
+                {showTransfers ? (
+                  <TableCell className="text-right tabular-nums">
+                    {row.transfer ? formatDA(row.transfer) : "—"}
+                    {row.transferCount ? <span className="block text-xs text-muted-foreground">{row.transferCount} virement(s)</span> : null}
+                  </TableCell>
+                ) : null}
                 {showBank ? (
                   <TableCell className="text-right tabular-nums">
                     {row.bank ? formatDA(row.bank) : "—"}
@@ -143,6 +153,12 @@ export function ProviderFiche({ tiers, activity, year, data, canExport, yearHref
                 {formatDA(summary.total.due)}
                 <span className="block text-xs font-normal text-muted-foreground">{summary.total.dueCount} facture(s)</span>
               </TableCell>
+              {showTransfers ? (
+                <TableCell className="text-right tabular-nums">
+                  {formatDA(summary.total.transfer)}
+                  <span className="block text-xs font-normal text-muted-foreground">{summary.total.transferCount} virement(s)</span>
+                </TableCell>
+              ) : null}
               {showBank ? (
                 <TableCell className="text-right tabular-nums">
                   {formatDA(summary.total.bank)}
@@ -154,6 +170,7 @@ export function ProviderFiche({ tiers, activity, year, data, canExport, yearHref
         </Table>
       </div>
       {rows.some((row) => row.approx > 0) ? <p className="text-xs text-muted-foreground">≈ : mois déduit du lot de virement (date exacte non saisie sur la facture). Les « en attente » sont rangés par mois de facture.</p> : null}
+      {showTransfers ? <p className="text-xs text-muted-foreground">« Virements (fichiers) » : paiements présents dans les fichiers de virements importés ({TRACK_LABELS[activity].toLowerCase()}), classés par mois du lot. Rattachés au prestataire par son nom (et sa ville quand elle est indiquée) ; ils peuvent dépasser le « Payé » si la facture n&apos;est pas saisie.</p> : null}
       {showBank ? <p className="text-xs text-muted-foreground">« Virements banque » : virements retrouvés sur le relevé à partir du nom du prestataire, toutes activités confondues{data.bankFrom ? ` (relevé du ${formatDate(data.bankFrom)} au ${formatDate(data.bankTo)})` : ""}. Ils peuvent dépasser le « Payé » si une facture n&apos;est pas encore enregistrée.</p> : null}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-4">

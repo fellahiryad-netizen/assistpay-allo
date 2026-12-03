@@ -183,3 +183,28 @@ describe("rapprochement par montant", () => {
     expect(m.size).toBe(0);
   });
 });
+
+describe("virements des fichiers de virements", () => {
+  it("rattache les virements par nom et ville, mois par mois", async () => {
+    const { matchTransfersToProviders, monthlySummary } = await import("@/features/provider-tracking/lib/tracking");
+    const mk = (id: string, month: string, montant: number, compte: string, nom: string, ville: string) => ({ id, month, montant, ref: "r", activity: "assistance" as const, compte, ville, nom });
+    const items = [
+      mk("1", "2026-02", 100000, "0043261249", "MESSAOUDI HOUSSEM EDDINE", "ALGER"),
+      mk("2", "2026-02", 100000, "0043261249", "MESSAOUDI HOUSSEM EDDINE", "ALGER"),
+      mk("3", "2026-03", 50000, "0099999999", "MESSAOUDI HOUSSEM EDDINE", "ORAN"),
+      mk("4", "2026-03", 70000, "0011111111", "AUTRE PERSONNE", "ALGER"),
+    ];
+    const m = matchTransfersToProviders(["MESSAOUDI HOUSSEM EDDINE (ALGER)", "MESSAOUDI HOUSSEM EDDINE (ORAN)"], items);
+    expect(m.get("MESSAOUDI HOUSSEM EDDINE (ALGER)")?.map((x) => x.id)).toEqual(["1", "2"]);
+    expect(m.get("MESSAOUDI HOUSSEM EDDINE (ORAN)")?.map((x) => x.id)).toEqual(["3"]);
+    const s = monthlySummary([], [], [], m.get("MESSAOUDI HOUSSEM EDDINE (ALGER)") ?? []);
+    expect(s.rows[0]).toMatchObject({ key: "2026-02", transfer: 200000, transferCount: 2 });
+    expect(s.total).toMatchObject({ transfer: 200000, transferCount: 2 });
+  });
+  it("ne rattache pas un prestataire sans ville si deux comptes différents correspondent", async () => {
+    const { matchTransfersToProviders } = await import("@/features/provider-tracking/lib/tracking");
+    const mk = (id: string, compte: string) => ({ id, month: "2026-01", montant: 10, ref: "r", activity: "bdg" as const, compte, ville: "ALGER", nom: "DUPONT PAUL" });
+    expect(matchTransfersToProviders(["DUPONT PAUL"], [mk("1", "A"), mk("2", "B")]).size).toBe(0);
+    expect(matchTransfersToProviders(["DUPONT PAUL"], [mk("1", "A"), mk("2", "A")]).get("DUPONT PAUL")).toHaveLength(2);
+  });
+});
