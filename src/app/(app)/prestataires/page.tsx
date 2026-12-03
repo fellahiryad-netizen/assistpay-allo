@@ -18,7 +18,7 @@ import { loadTracking } from "@/features/provider-tracking/services/tracking-ser
 import { providerBalances } from "@/features/invoices/services/provider-service";
 import { formatDA } from "@/utils/format";
 
-export const metadata: Metadata = { title: "Prestataires" };
+export const metadata: Metadata = { title: "Suivi des paiements prestataires" };
 
 const DESCRIPTIONS: Readonly<Record<Activity, string>> = {
   assistance: "Prestataires d'assistance routière : dépannage et remorquage.",
@@ -61,13 +61,13 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
   return (
     <>
       <PageHeader
-        title="Prestataires"
+        title="Suivi des paiements prestataires"
         description={`À payer : Assistance ${formatDA(assistance.due)} · BDG ${formatDA(bdg.due)} · Autre ${formatDA(autre.due)}, soit ${formatDA(data.due)} sur ${data.pending} facture(s) impayée(s).`}
         actions={
           data.canEdit ? (
             <>
               <Link href="/prestataires/suivi" className={buttonVariants({ variant: "outline" })}>
-                Suivi des paiements
+                Tableau de bord des paiements
               </Link>
               {can(user, "A_IMPORT", "EDIT") ? <InvoiceImportDialog /> : null}
               <Link href="/factures/nouvelle?sens=DEBIT" className={buttonVariants()}>
