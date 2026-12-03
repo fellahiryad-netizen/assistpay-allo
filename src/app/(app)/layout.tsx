@@ -12,6 +12,8 @@ import { autoCaatAdvances } from "@/features/invoices/services/caat-advances";
 import { countToIssue } from "@/features/provider-invoices/services/fp-store";
 import { countPendingDeletions } from "@/features/invoices/services/deletion-service";
 import { AdminNotices } from "@/components/common/admin-notices";
+import { DuplicatesBanner } from "@/components/common/duplicates-banner";
+import { listDuplicates } from "@/features/invoices/services/duplicate-service";
 import { listAdminNotices } from "@/features/system/services/admin-notices";
 import { can, PROFILE_LABELS } from "@/features/access/services/access-rules";
 import { canAccessTreasury } from "@/features/treasury/services/treasury-access";
@@ -35,7 +37,10 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const pendingDeletions = await countPendingDeletions(user);
   const toIssue = await countToIssue(user);
   const notices = await listAdminNotices(user);
-  const withBadges = groups.map((group) => ({ ...group, items: group.items.map((item) => (item.href === "/alertes" ? { ...item, badge: alerts } : item.href === "/suppressions" ? { ...item, badge: pendingDeletions } : item.href === "/factures-prestataires" ? { ...item, badge: toIssue } : item)) }));
+  // Doublons de factures fournisseurs : annoncés à ceux qui gèrent la facturation fournisseur (pastille du menu et bandeau).
+  const duplicates = can(user, "FFOUR", "EDIT") ? await listDuplicates(user) : null;
+  const duplicateGroups = duplicates?.success ? duplicates.data.groups : [];
+  const withBadges = groups.map((group) => ({ ...group, items: group.items.map((item) => (item.href === "/alertes" ? { ...item, badge: alerts } : item.href === "/suppressions" ? { ...item, badge: pendingDeletions } : item.href === "/factures-prestataires" ? { ...item, badge: toIssue } : item.href === "/factures?sens=DEBIT" ? { ...item, badge: duplicateGroups.length } : item)) }));
   return (
     <div className="flex min-h-screen">
       <Suspense fallback={<div className={collapsed ? "hidden" : "hidden w-72 shrink-0 border-r bg-card lg:block"} />}>
@@ -45,6 +50,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
         <Header userName={user.name} profileLabel={PROFILE_LABELS[user.profile]} initialCollapsed={collapsed} />
         <MainFrame initialCollapsed={collapsed}>
           <AdminNotices notices={notices} />
+          <DuplicatesBanner groups={duplicateGroups.length} invoices={duplicateGroups.reduce((n, g) => n + g.items.length, 0)} providers={[...new Set(duplicateGroups.map((g) => g.tiers))]} />
           {children}
         </MainFrame>
       </div>
