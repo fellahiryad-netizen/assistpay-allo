@@ -145,7 +145,7 @@ export async function loadTracking(actor: AuthUser): Promise<ActionResult<Tracki
         payments: paymentsOf(invoice, row.mode, bankBy.get(row.legacyId), lotMonths.get(row.legacyId) ?? ""),
       });
     }
-    const years = [...new Set([...invoices.flatMap((i) => [i.date, ...i.payments.map((p) => p.date)].map((d) => Number(d.slice(0, 4))).filter((y) => y > 2000)), ...(can(actor, "VIR") ? (await db.transferBatch.findMany({ select: { annee: true } })).map((b) => b.annee) : [])].filter((y) => y > 2000))].sort((a, b) => b - a);
+    const years = [...new Set([...invoices.flatMap((i) => [i.date, ...i.payments.map((p) => p.date)].map((d) => Number(d.slice(0, 4))).filter((y) => y > 2000)), ...(can(actor, "VIR") ? (await db.transferBatch.findMany({ select: { annee: true } })).map((b) => b.annee ?? 0) : [])].filter((y) => y > 2000))].sort((a, b) => b - a);
     // Le relevé bancaire n'est lu que pour les profils qui y ont accès ; le libellé brut ne part jamais au navigateur.
     const bankEnabled = can(actor, "RELEVE");
     const bank: Record<string, TrackBank[]> = {};
