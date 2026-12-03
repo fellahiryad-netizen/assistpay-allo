@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download, Printer } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { CompanyLogo } from "@/features/receivables/components/company-logo";
 import { PageHeader } from "@/components/common/page-header";
 import { StateMessage } from "@/components/common/state-message";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,7 @@ export default async function PartnerPage({
     <>
       <PageHeader
         title={`Fiche ${query.key}`}
+        leading={<CompanyLogo company={query.key} className="size-10" />}
         description={`Solde dû ${formatDA(data.stats.balance)} · ${data.stats.pending} facture(s) en attente · délai médian ${data.stats.medianDelay !== null ? `${data.stats.medianDelay} j` : "—"}`}
         actions={
           <Link href="/partenaires" className={buttonVariants({ variant: "ghost" })}>

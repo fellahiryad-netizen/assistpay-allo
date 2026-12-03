@@ -10,6 +10,7 @@ import { StateMessage } from "@/components/common/state-message";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CompanyLogo } from "@/features/receivables/components/company-logo";
 import { PREVIOUS_YEARS, partnersOverview, previousReceivables } from "@/features/partners/services/partner-service";
 import { FORECAST_BUCKETS } from "@/features/partners/types";
 import { cn } from "@/utils/cn";
@@ -65,7 +66,10 @@ export default async function PartnersPage({
         {partners.map((partner) => (
           <Link key={partner.key} href={`/partenaires/${encodeURIComponent(partner.key)}?annee=${year}`}>
             <Card className="flex h-full flex-col gap-1.5 p-4 transition-colors hover:border-primary">
-              <p className="font-semibold">{partner.key}</p>
+              <div className="flex items-center gap-2.5">
+                <CompanyLogo company={partner.key} />
+                <p className="font-semibold">{partner.key}</p>
+              </div>
               {(
                 [
                   ["Solde dû", formatDA(partner.balance), partner.balance > 0],
@@ -123,7 +127,8 @@ export default async function PartnersPage({
                   {previous.data.items.map((item) => (
                     <TableRow key={item.key}>
                       <TableCell className="font-medium">
-                        <Link href={`/partenaires/${encodeURIComponent(item.key)}?annee=all`} className="hover:underline">
+                        <Link href={`/partenaires/${encodeURIComponent(item.key)}?annee=all`} className="inline-flex items-center gap-2 hover:underline">
+                          <CompanyLogo company={item.key} className="size-7" />
                           {item.key}
                         </Link>
                       </TableCell>
@@ -162,7 +167,12 @@ export default async function PartnersPage({
               .filter((partner) => partner.balance > 0)
               .map((partner) => (
                 <TableRow key={partner.key}>
-                  <TableCell className="font-medium">{partner.key}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="inline-flex items-center gap-2">
+                      <CompanyLogo company={partner.key} className="size-7" />
+                      {partner.key}
+                    </span>
+                  </TableCell>
                   {FORECAST_BUCKETS.map(([key]) => {
                     const value = forecast.byPartner[partner.key]?.[key] ?? 0;
                     return (
