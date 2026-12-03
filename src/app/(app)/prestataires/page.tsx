@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/features/access/services/access-rules";
 import { PageHeader } from "@/components/common/page-header";
@@ -12,7 +12,9 @@ import { AutoSubmitSwitch } from "@/features/invoices/components/auto-submit-swi
 import { InvoiceImportDialog } from "@/features/invoices/components/invoice-import-dialog";
 import { ProviderActivityKpi } from "@/features/invoices/components/provider-activity-kpi";
 import { ProviderActivitySection } from "@/features/invoices/components/provider-activity-section";
-import { ACTIVITIES, ACTIVITY_LABELS, parseActivity, type Activity } from "@/features/invoices/lib/activity";
+import { ACTIVITIES, parseActivity, type Activity } from "@/features/invoices/lib/activity";
+import { ProviderFiche } from "@/features/invoices/components/provider-fiche";
+import { loadTracking } from "@/features/provider-tracking/services/tracking-service";
 import { providerBalances } from "@/features/invoices/services/provider-service";
 import { formatDA } from "@/utils/format";
 
@@ -31,7 +33,10 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
   const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value) || undefined;
   const year = Number(one(raw.annee)) || undefined;
   const q = one(raw.q);
-  const activity = parseActivity(one(raw.activite));
+  const activity: Activity = parseActivity(one(raw.activite)) ?? "assistance";
+  const fiche = one(raw.prestataire);
+  const ficheYearRaw = one(raw.an);
+  const ficheYear = ficheYearRaw === undefined ? new Date().getFullYear() : Number(ficheYearRaw) || 0;
   const showSettled = one(raw.soldes) === "1";
   const result = await providerBalances(user, { q, year });
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Prestataires indisponibles" message={result.error} />;
@@ -44,13 +49,14 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
     if (q) params.set("q", q);
     if (year) params.set("annee", String(year));
     if (showSettled) params.set("soldes", "1");
-    if (activity !== target) params.set("activite", target);
+    params.set("activite", target);
     const search = params.toString();
     return search ? `/prestataires?${search}` : "/prestataires";
   };
-  const section = (target: Activity): React.JSX.Element => <ProviderActivitySection group={data.activities[target]} showSettled={showSettled} canEdit={data.canEdit} year={year} description={DESCRIPTIONS[target]} />;
-  const mainSections = ACTIVITIES.filter((target) => target !== "autre" && (!activity || activity === target));
-  const showOther = !activity || activity === "autre";
+  /** Lien vers la fiche d'un prestataire : même onglet, tableau de janvier à décembre (pas de fiche pour « Autre »). */
+  const ficheHref = (tiers: string): string => `/prestataires?${new URLSearchParams({ activite: activity, prestataire: tiers }).toString()}`;
+  const trackable = activity !== "autre";
+  const tracking = fiche && trackable ? await loadTracking(user) : null;
 
   return (
     <>
@@ -77,7 +83,7 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
           <ProviderActivityKpi key={target} group={data.activities[target]} href={kpiHref(target)} active={activity === target} />
         ))}
       </div>
-      <form method="get" className="mb-5 grid grid-cols-1 items-center gap-2 sm:grid-cols-6" role="search">
+      <form method="get" className="mb-5 grid grid-cols-1 items-center gap-2 sm:grid-cols-5" role="search">
         <Input name="q" defaultValue={q ?? ""} placeholder="Nom du prestataire…" aria-label="Recherche" className="sm:col-span-2" />
         <NativeSelect name="annee" defaultValue={year ? String(year) : ""} aria-label="Année">
           <option value="">Toutes les années</option>
@@ -87,35 +93,27 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
             </option>
           ))}
         </NativeSelect>
-        <NativeSelect name="activite" defaultValue={activity ?? ""} aria-label="Activité">
-          <option value="">Toutes les activités</option>
-          {ACTIVITIES.map((value) => (
-            <option key={value} value={value}>
-              {ACTIVITY_LABELS[value]}
-            </option>
-          ))}
-        </NativeSelect>
+        <input type="hidden" name="activite" value={activity} />
         <AutoSubmitSwitch name="soldes" label="Afficher les soldés" defaultChecked={showSettled} />
         <Button type="submit">Filtrer</Button>
       </form>
-      <div className={mainSections.length > 1 ? "grid grid-cols-1 items-start gap-5 xl:grid-cols-2" : "grid grid-cols-1 gap-5"}>
-        {mainSections.map((target) => (
-          <div key={target} className="min-w-0">
-            {section(target)}
-          </div>
-        ))}
-      </div>
-      {showOther ? (
-        <details className="group mt-6 rounded-lg border bg-card/50" open={activity === "autre"}>
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-4 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span>
-              Autre <span className="ml-2 text-sm font-normal text-muted-foreground">{formatDA(autre.due)} à payer · {autre.providers} prestataire(s) en attente</span>
-            </span>
-            <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="p-4 pt-0">{section("autre")}</div>
-        </details>
-      ) : null}
+      {fiche && trackable ? (
+        tracking && tracking.success ? (
+          <ProviderFiche
+            tiers={fiche}
+            activity={activity as "assistance" | "bdg"}
+            year={ficheYear}
+            data={tracking.data}
+            canExport={can(user, "A_EXPORT", "EDIT")}
+            yearHref={(value) => `/prestataires?${new URLSearchParams({ activite: activity, prestataire: fiche, an: String(value) }).toString()}`}
+            backHref={`/prestataires?activite=${activity}`}
+          />
+        ) : (
+          <StateMessage kind="error" title="Fiche indisponible" message={tracking && !tracking.success ? tracking.error : "Fiche indisponible."} />
+        )
+      ) : (
+        <ProviderActivitySection group={data.activities[activity]} showSettled={showSettled} canEdit={data.canEdit} year={year} description={DESCRIPTIONS[activity]} ficheHref={trackable ? ficheHref : undefined} />
+      )}
     </>
   );
 }

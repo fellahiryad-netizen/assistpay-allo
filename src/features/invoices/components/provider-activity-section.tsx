@@ -19,6 +19,8 @@ export interface ProviderActivitySectionProps {
   year?: number;
   /** Texte d'introduction sous le titre. */
   description: string;
+  /** Lien vers la fiche d'un prestataire (tableau de janvier à décembre) ; absent : le nom n'est pas cliquable. */
+  ficheHref?: (tiers: string) => string;
 }
 
 const MAX_ROWS = 300;
@@ -32,7 +34,7 @@ function invoicesHref(tiers: string, activity: ActivityGroup["activity"], year: 
 }
 
 /** Section « Assistance », « BDG » ou « Autre » : donut du reste à payer par prestataire et tableau des soldes. */
-export function ProviderActivitySection({ group, showSettled, canEdit, year, description }: Readonly<ProviderActivitySectionProps>): React.JSX.Element {
+export function ProviderActivitySection({ group, showSettled, canEdit, year, description, ficheHref }: Readonly<ProviderActivitySectionProps>): React.JSX.Element {
   const label = ACTIVITY_LABELS[group.activity];
   const rows = visibleProviders(group.items, showSettled);
   const slices = group.items.filter((item) => item.due > 0).map((item) => ({ label: item.tiers, amount: item.due, count: item.pending }));
@@ -80,7 +82,15 @@ export function ProviderActivitySection({ group, showSettled, canEdit, year, des
             ) : null}
             {rows.slice(0, MAX_ROWS).map((item) => (
               <TableRow key={item.tiers}>
-                <TableCell className="max-w-64 truncate font-medium">{item.tiers}</TableCell>
+                <TableCell className="max-w-64 truncate font-medium">
+                  {ficheHref && item.tiers !== NO_NAME ? (
+                    <Link href={ficheHref(item.tiers)} className="hover:underline">
+                      {item.tiers}
+                    </Link>
+                  ) : (
+                    item.tiers
+                  )}
+                </TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{formatDA(item.invoiced)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums">{formatDA(item.paid)}</TableCell>
                 <TableCell className={`whitespace-nowrap text-right font-semibold tabular-nums ${item.due > 0 ? "text-destructive" : ""}`}>{formatDA(item.due)}</TableCell>
@@ -90,6 +100,11 @@ export function ProviderActivitySection({ group, showSettled, canEdit, year, des
                 </TableCell>
                 <TableCell className="whitespace-nowrap tabular-nums">{formatDate(item.lastPaid)}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">
+                  {ficheHref && item.tiers !== NO_NAME ? (
+                    <Link href={ficheHref(item.tiers)} className={`${buttonVariants({ size: "sm", variant: "outline" })} mr-1`}>
+                      Mois par mois
+                    </Link>
+                  ) : null}
                   {item.tiers !== NO_NAME ? (
                     <Link href={invoicesHref(item.tiers, group.activity, year)} className={buttonVariants({ size: "sm", variant: "outline" })}>
                       Factures

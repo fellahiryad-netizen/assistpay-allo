@@ -17,7 +17,7 @@ export interface ProviderActivityKpiProps {
 export function ProviderActivityKpi({ group, href, active }: Readonly<ProviderActivityKpiProps>): React.JSX.Element {
   const label = ACTIVITY_LABELS[group.activity];
   return (
-    <Link href={href} aria-current={active ? "true" : undefined} aria-label={`${label} : ${formatDA(group.due)} à payer, ${group.providers} prestataire(s) en attente. ${active ? "Afficher toutes les activités" : `Afficher seulement ${label}`}`} className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <Link href={href} aria-current={active ? "true" : undefined} aria-label={`${label} : ${formatDA(group.due)} à payer, ${group.providers} prestataire(s) en attente. Onglet ${label}${active ? " (affiché)" : ""}`} className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <Card className={cn("h-full p-4 transition-colors group-hover:bg-muted/50", active && "border-primary bg-primary/5")}>
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
         <p className={cn("mt-1 text-2xl font-semibold tabular-nums", group.due > 0 ? "text-destructive" : "")}>{formatDA(group.due)}</p>
