@@ -78,13 +78,13 @@ export default async function CaarPage({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {[...ajoutList, ...RESEAU_CAAR].filter((agence) => !wantedSucc || agence.succ === wantedSucc).map((agence) => (
+                {[...ajoutList.map((ajout) => ({ agence: ajout, ajout })), ...RESEAU_CAAR.map((agence) => ({ agence, ajout: null }))].filter((entry) => !wantedSucc || entry.agence.succ === wantedSucc).map(({ agence, ajout }) => (
                   <TableRow key={agence.code}>
-                    <TableCell className="font-medium">{agence.code}{"ajouteLe" in agence ? <Badge variant="accent" className="ml-2">Ajoutée</Badge> : null}</TableCell>
+                    <TableCell className="font-medium">{agence.code}{ajout ? <Badge variant="accent" className="ml-2">Ajoutée</Badge> : null}</TableCell>
                     <TableCell>{RESEAU_LABELS[agence.succ]}</TableCell>
                     <TableCell>{agence.type === "AGD" ? "Agence directe" : "Agent général agréé"}</TableCell>
                     <TableCell>{agence.directeur}</TableCell>
-                    <TableCell className="max-w-80 truncate">{"ajouteLe" in agence ? `Ajoutée par ${agence.ajoutePar} le ${agence.ajouteLe.slice(0, 10).split("-").reverse().join("/")}${agence.fichier ? ` (fichier ${agence.fichier})` : ""}` : agence.adresse}</TableCell>
+                    <TableCell className="max-w-80 truncate">{ajout ? `Ajoutée par ${ajout.ajoutePar} le ${ajout.ajouteLe.slice(0, 10).split("-").reverse().join("/")}${ajout.fichier ? ` (fichier ${ajout.fichier})` : ""}` : agence.adresse}</TableCell>
                     <TableCell>{agence.wilaya}</TableCell>
                   </TableRow>
                 ))}
