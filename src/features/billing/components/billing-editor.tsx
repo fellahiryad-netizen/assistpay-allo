@@ -13,9 +13,10 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, type BillingRow } from "@/features/billing/config";
 import { InvoiceDocument } from "@/features/billing/components/invoice-document";
-import { columnLabel, computeBilling, periodLabel, visibleColumns } from "@/features/billing/services/billing-calc";
+import { bdgWarnings, columnLabel, computeBilling, periodLabel, visibleColumns } from "@/features/billing/services/billing-calc";
 import type { BillingDraft } from "@/features/billing/types";
 import { amountInWords } from "@/utils/amounts";
+import { cn } from "@/utils/cn";
 import { formatDA } from "@/utils/format";
 
 /** Propriétés de l'éditeur de facture. */
@@ -49,6 +50,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
   const preset = presetById(draft.preset);
   const columns = visibleColumns(draft);
   const { rows, totals } = useMemo(() => computeBilling(draft), [draft]);
+  const warnings = useMemo(() => bdgWarnings(draft), [draft]);
   const editable = canEdit;
   const clientKeys = Object.keys(CLIENTS);
   const presetChoices = PRESETS.filter((entry) => entry.c === draft.client && (scope === "bdg" ? entry.m === "bdgpair" : scope === "gam" ? entry.m === "bdggam" : true));
@@ -73,7 +75,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
 
   function applyPaste(): void {
     if (!paste) return;
-    const keys = columns.filter((col) => !col.calc).map((col) => col.k);
+    const keys = columns.filter((col) => !col.calc && !col.nopaste).map((col) => col.k);
     const added: BillingRow[] = paste
       .split(/\r?\n/)
       .map((line) => line.split("\t"))
@@ -250,7 +252,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                 </thead>
                 <tbody>
                   {draft.rows.map((row, index) => (
-                    <tr key={index} className="border-t">
+                    <tr key={index} className={cn("border-t", warnings.some((w) => w.row === index) && "bg-destructive/10")}>
                       {columns.map((col) => (
                         <td key={col.k} className="px-1 py-1">
                           {col.calc ? (
@@ -284,6 +286,16 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                 </tbody>
               </table>
             </div>
+            {warnings.length ? (
+              <div role="alert" className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm font-medium text-destructive">
+                <p className="mb-1">À vérifier avant d&apos;enregistrer :</p>
+                <ul className="list-disc pl-5">
+                  {warnings.map((warning, index) => (
+                    <li key={index}>{warning.text}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {editable ? (
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="outline" onClick={() => setDraft((current) => ({ ...current, rows: [...current.rows, preset.m === "bdgpair" ? { pu: "800", nb: draft.client === "TRUST" ? "1" : "" } : {}] }))}>
@@ -299,7 +311,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
             {paste !== null ? (
               <div className="flex flex-col gap-2">
                 <p className="text-xs text-muted-foreground">
-                  Copiez les lignes dans Excel, colonnes dans cet ordre : {columns.filter((col) => !col.calc).map((col) => columnLabel(preset, col)).join(" · ")}, puis collez-les ici.
+                  Copiez les lignes dans Excel, colonnes dans cet ordre : {columns.filter((col) => !col.calc && !col.nopaste).map((col) => columnLabel(preset, col)).join(" · ")}, puis collez-les ici.
                 </p>
                 <textarea rows={4} value={paste} onChange={(event) => setPaste(event.target.value)} className="w-full rounded-md border border-input bg-card px-3 py-2 font-mono text-xs" aria-label="Lignes copiées depuis Excel" />
                 <div>

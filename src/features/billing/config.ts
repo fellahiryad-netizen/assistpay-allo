@@ -20,6 +20,8 @@ export interface BillingColumn {
   nosum?: boolean;
   keep?: boolean;
   clear?: boolean;
+  /** Colonne modifiable à la main mais jamais remplie par un collage Excel. */
+  nopaste?: boolean;
 }
 
 /** Totaux d'une facture. */
@@ -115,6 +117,12 @@ function simpleTotals(ht: number): BillingTotals {
 
 /** Frais de gestion BDG : montant fixe par dossier, en DA HT (frais de gestion = nombre de dossiers × 800 DA). */
 export const BDG_FRAIS_DOSSIER = 800;
+
+/** Frais par dossier d'une ligne BDG : la valeur saisie si elle est valide, sinon 800 DA HT. */
+export function fraisUnitaire(row: BillingRow): number {
+  const value = num(row.pu);
+  return value > 0 ? value : BDG_FRAIS_DOSSIER;
+}
 
 /** Modèles de tableau : colonnes, calculs et totaux propres à chaque type de facture. */
 export const MODELS: Readonly<Record<string, BillingModel>> = {
@@ -244,12 +252,12 @@ export const MODELS: Readonly<Record<string, BillingModel>> = {
       { k: "ag", l: "Agence", w: "34%" },
       { k: "nb", l: "Nb dossiers", t: "num", clear: true },
       { k: "mt", l: "Montant BDG HT (débours)", t: "money" },
-      { k: "pu", l: "Frais / dossier HT", t: "money", calc: () => BDG_FRAIS_DOSSIER },
-      { k: "ft", l: "Frais de gestion HT", t: "money", calc: (r) => r2(num(r.nb) * BDG_FRAIS_DOSSIER) },
+      { k: "pu", l: "Frais / dossier HT", t: "money", nopaste: true },
+      { k: "ft", l: "Frais de gestion HT", t: "money", calc: (r) => r2(num(r.nb) * fraisUnitaire(r)) },
     ],
     totals: (rows) => {
       const d = r2(rows.reduce((sum, row) => sum + num(row.mt), 0));
-      const f = r2(rows.reduce((sum, row) => sum + num(row.nb) * BDG_FRAIS_DOSSIER, 0));
+      const f = r2(rows.reduce((sum, row) => sum + num(row.nb) * fraisUnitaire(row), 0));
       const dt = r2(d * 0.19);
       const ft = r2(f * 0.19);
       const deb = { ht: d, tva: dt, ttc: r2(d + dt) };

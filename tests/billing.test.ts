@@ -28,3 +28,23 @@ describe("numérotation des factures", () => {
     expect(periodLabel("")).toBe("");
   });
 });
+
+describe("contrôle des frais de gestion BDG", () => {
+  it("55 dossiers × 800 DA HT donnent 44 000 HT, 52 360 TTC, sans alerte", async () => {
+    const { computeBilling, bdgWarnings } = await import("@/features/billing/services/billing-calc");
+    const draft = { preset: "c_bdg", bdgType: "pair" as const, rows: [{ ag: "A", nb: "55", mt: "1 989 570,00" }] };
+    expect(computeBilling(draft).totals.fra).toMatchObject({ ht: 44000, ttc: 52360 });
+    expect(bdgWarnings(draft)).toEqual([]);
+  });
+  it("signale en alerte un frais par dossier anormal (TVA collée à la place de 800)", async () => {
+    const { bdgWarnings } = await import("@/features/billing/services/billing-calc");
+    const w = bdgWarnings({ preset: "c_bdg", bdgType: "pair", rows: [{ ag: "AGA BOUREZG", nb: "2", mt: "45650", pu: "8673,5" }] });
+    expect(w.some((x) => /frais par dossier/.test(x.text))).toBe(true);
+  });
+  it("signale des frais supérieurs aux débours et un nombre de dossiers manquant", async () => {
+    const { bdgWarnings } = await import("@/features/billing/services/billing-calc");
+    const w = bdgWarnings({ preset: "c_bdg", bdgType: "pair", rows: [{ ag: "X", nb: "10", mt: "1000" }, { ag: "Y", nb: "", mt: "2000" }] });
+    expect(w.some((x) => /supérieurs aux débours/.test(x.text) && x.row === null)).toBe(true);
+    expect(w.some((x) => /manquant/.test(x.text))).toBe(true);
+  });
+});
