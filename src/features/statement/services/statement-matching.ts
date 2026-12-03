@@ -5,6 +5,7 @@ import { round2 } from "@/utils/amounts";
 import { dayGap } from "@/utils/dates";
 import { remiseForLine, type RemiseLite } from "@/features/cheques/lib/cheques-remise";
 import { alnumKey, upperPlain } from "@/utils/text";
+import { findPartCombos, type ComboPart } from "@/features/statement/lib/smart-combo";
 
 /** Payeurs reconnus dans les libellés bancaires → famille de catégories. */
 const PAYERS: ReadonlyArray<[string, string]> = [
@@ -305,6 +306,7 @@ export function analyseLines(input: MatchingInput): MatchingOutput {
     const candidates = input.pending.filter((invoice) => invoice.sens === line.sens && inFamily(line.libelle, invoice) && branchCompat(lineBranch, invoice) !== "non");
     const exact = candidates.flatMap((invoice) => paymentOptions(invoice, used)).filter((option) => Math.abs(option.amount - line.montant) <= TOLERANCE);
     let picked: { items: PaymentOption[]; alternatives: PaymentOption[]; sure: boolean } | null = null;
+    let crossBranch = false;
     // Chèque remis à la banque : le numéro et le global désignent à coup sûr les factures de la remise.
     const remise = remiseForLine(line, input.remises ?? []);
     if (remise) {
@@ -348,6 +350,24 @@ export function analyseLines(input: MatchingInput): MatchingOutput {
         }
       }
     }
+    if (!picked && line.sens === "CREDIT" && payerFamily(line.libelle)) {
+      // Recherche intelligente : débours, frais et factures entières mélangés (une ou plusieurs succursales), plus vraisemblable d'abord.
+      const byKey = new Map<string, PaymentOption>();
+      const parts: ComboPart[] = [];
+      for (const invoice of candidates) {
+        for (const option of paymentOptions(invoice, used)) {
+          const key = `${invoice.id}:${option.part}`;
+          byKey.set(key, option);
+          parts.push({ key, invoiceId: invoice.id, part: option.part, cents: Math.round(option.amount * 100), branch: invoiceBranch(invoice), tiers: invoice.tiers, date: invoice.dateFacture ?? "" });
+        }
+      }
+      const best = findPartCombos(parts, Math.round(line.montant * 100), { tolerance: 50, maxSize: 3, limit: 1 })[0];
+      const items = best?.parts.map((part) => byKey.get(part.key)).filter((option): option is PaymentOption => option !== undefined);
+      if (best && items && items.length === best.parts.length) {
+        picked = { items, alternatives: [], sure: false };
+        crossBranch = !best.sameBranch;
+      }
+    }
     if (picked) {
       for (const option of picked.items) used.add(`${option.invoice.id}:${option.part}`);
       const transferRef = input.transferFor(line);
@@ -355,7 +375,7 @@ export function analyseLines(input: MatchingInput): MatchingOutput {
         line,
         items: picked.items.map(itemOf),
         alternatives: picked.alternatives.map(itemOf),
-        confidence: sureRemise ? "sur" : confidence(line, picked.items, picked.sure, transferRef !== null),
+        confidence: sureRemise ? "sur" : crossBranch ? "verifier" : confidence(line, picked.items, picked.sure, transferRef !== null),
         transferRef,
       });
       continue;

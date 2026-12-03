@@ -28,3 +28,17 @@ export interface BdgSummary {
   unsplitCount: number;
   partialCount: number;
 }
+
+/** Combinaison de parties de factures BDG qui donne le montant cherché. */
+export interface BdgComboDTO {
+  totalLabel: number;
+  /** Toutes les parties viennent de la même succursale. */
+  sameBranch: boolean;
+  parts: Array<{ id: string; numero: string; part: "tout" | "debours" | "frais"; montant: number; succursale: string }>;
+}
+
+/** Aide à la recherche par montant : combinaisons et montants proches quand aucune facture ne porte exactement le montant. */
+export interface BdgAmountHelp {
+  combos: BdgComboDTO[];
+  near: Array<{ id: string; numero: string; part: "tout" | "debours" | "frais"; montant: number; ecart: number }>;
+}

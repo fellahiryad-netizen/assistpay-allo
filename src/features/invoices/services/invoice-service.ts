@@ -29,6 +29,8 @@ import { fromIsoDate } from "@/utils/dates";
 import { cumulForAmount, cumulForInvoices } from "@/features/statement/services/cumul";
 import { findCombinations, type CumulPart } from "@/features/invoices/lib/cumul";
 import { formatDA } from "@/utils/format";
+import { findPartCombos, type ComboPart } from "@/features/statement/lib/smart-combo";
+import { branchOf } from "@/features/invoices/services/branch";
 import { listAvoirBadges } from "@/features/avoirs/services/avoir-service";
 import { classificationConditions, matchesSupplier } from "@/features/invoices/lib/classification";
 import { checkSingleAdvance } from "@/features/invoices/services/advance-guard";
@@ -115,6 +117,38 @@ async function cumulatedMatches(actor: AuthUser, query: Omit<InvoiceQuery, "page
     }
     if (notes.length >= 20) break;
   }
+  return { ids: [...ids], notes };
+}
+
+/**
+ * Dernier recours de la recherche par montant : débours et frais de gestion (BDG) mélangés, d'une ou de plusieurs factures et succursales
+ * (un virement peut régler le débours d'une facture et les frais d'une autre). Lecture seule.
+ */
+async function partCombinationMatches(actor: AuthUser, query: Omit<InvoiceQuery, "page">, range: { lo: number; hi: number }): Promise<{ ids: string[]; notes: string[] }> {
+  const base = await buildInvoiceWhereWithBranch(actor, { ...query, m: undefined, status: undefined });
+  if (!base) return { ids: [], notes: [] };
+  const rows = await db.invoice.findMany({
+    where: { AND: [base, { origine: { not: "rh" } }, { OR: [{ debours: { gt: 0 } }, { frais: { gt: 0 } }] }] },
+    select: { id: true, numero: true, tiers: true, categorie: true, succursale: true, libelle: true, debours: true, frais: true, dateFacture: true },
+    take: 3000,
+  });
+  const parts: ComboPart[] = [];
+  const numeros = new Map<string, string>();
+  for (const row of rows) {
+    numeros.set(row.id, row.numero);
+    const branch = branchOf({ categorie: row.categorie, succursale: row.succursale, tiers: row.tiers, libelle: row.libelle });
+    const date = row.dateFacture ? row.dateFacture.toISOString().slice(0, 10) : "";
+    for (const kind of ["debours", "frais"] as const) {
+      const cents = Math.round((decimalToNumber(row[kind]) ?? 0) * 100);
+      if (cents > 0) parts.push({ key: `${row.id}:${kind}`, invoiceId: row.id, part: kind, cents, branch, tiers: row.tiers, date });
+    }
+  }
+  const combos = findPartCombos(parts, Math.round((range.lo + range.hi) / 2), { tolerance: Math.max(50, Math.round((range.hi - range.lo) / 2)), maxSize: 4, limit: 6 });
+  const ids = new Set<string>();
+  const notes = combos.map((combo) => {
+    combo.parts.forEach((part) => ids.add(part.invoiceId));
+    return `${combo.parts.map((part) => `${numeros.get(part.invoiceId) || "sans n°"} (${part.part === "debours" ? "débours" : "frais"} ${formatDA(part.cents / 100)})`).join(" + ")}${combo.sameBranch ? "" : " — plusieurs succursales, à vérifier"}`;
+  });
   return { ids: [...ids], notes };
 }
 
@@ -226,7 +260,8 @@ export async function listInvoices(actor: AuthUser, query: InvoiceQuery): Promis
       // 1) Virement du relevé déjà rapproché à plusieurs factures, au montant demandé (fiable) ; 2) à défaut, combinaisons du même tiers.
       const exact = await cumulForAmount(range, query.d);
       const exactInvoices = exact.legacyIds.length ? await db.invoice.findMany({ where: { AND: [{ legacyId: { in: exact.legacyIds } }, (await buildInvoiceWhereWithBranch(actor, { ...query, m: undefined, status: undefined, d: undefined })) ?? { id: "__aucun__" }] }, select: { id: true } }) : [];
-      const matches = exactInvoices.length ? { ids: exactInvoices.map((row) => row.id), notes: exact.notes } : await cumulatedMatches(actor, query, range);
+      let matches = exactInvoices.length ? { ids: exactInvoices.map((row) => row.id), notes: exact.notes } : await cumulatedMatches(actor, query, range);
+      if (matches.ids.length === 0) matches = await partCombinationMatches(actor, query, range);
       if (matches.ids.length > 0) {
         where = { id: { in: matches.ids } };
         cumul = matches.notes;

@@ -105,7 +105,7 @@ export default async function BdgPage({
             <form method="get" className="ml-auto flex gap-2">
               <input type="hidden" name="onglet" value="suivi" />
               <input type="hidden" name="etat" value={query.etat} />
-              <input name="m" defaultValue={query.m ?? ""} inputMode="decimal" autoComplete="off" placeholder="Montant (total, débours ou frais)" aria-label="Recherche par montant" className="h-9 w-56 rounded-md border bg-background px-2 text-sm" />
+              <input name="m" defaultValue={query.m ?? ""} inputMode="decimal" autoComplete="off" placeholder="Montant (total, débours, frais ou cumul)" aria-label="Recherche par montant" className="h-9 w-56 rounded-md border bg-background px-2 text-sm" />
               <NativeSelect name="categorie" defaultValue={query.categorie ?? ""} aria-label="Catégorie">
                 <option value="">Toutes les catégories</option>
                 {data.categories.map((categorie) => (
@@ -119,8 +119,47 @@ export default async function BdgPage({
               </Button>
             </form>
           </div>
+          {data.amountHelp && data.amountHelp.combos.length > 0 ? (
+            <Card className="mb-3 space-y-2 p-4 text-sm">
+              <p className="font-medium">Aucune facture ne porte ce montant seul : voici les combinaisons qui le donnent.</p>
+              <ul className="space-y-1">
+                {data.amountHelp.combos.map((combo) => (
+                  <li key={combo.parts.map((part) => `${part.id}:${part.part}`).join("+")}>
+                    {combo.parts.map((part, index) => (
+                      <span key={`${part.id}:${part.part}`}>
+                        {index > 0 ? " + " : ""}
+                        <Link href={`/factures/${part.id}`} className="font-medium hover:underline">
+                          {part.numero || "sans n°"}
+                        </Link>{" "}
+                        ({part.part === "debours" ? "débours" : part.part === "frais" ? "frais" : "facture"} {formatDA(part.montant)}
+                        {part.succursale ? `, ${part.succursale}` : ""})
+                      </span>
+                    ))}{" "}
+                    = <span className="font-medium tabular-nums">{formatDA(combo.totalLabel)}</span>
+                    {combo.sameBranch ? null : <Badge variant="warning" className="ml-2">Plusieurs succursales : à vérifier</Badge>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+          {data.amountHelp && data.amountHelp.combos.length === 0 && data.amountHelp.near.length > 0 ? (
+            <Card className="mb-3 space-y-1 p-4 text-sm">
+              <p className="font-medium">Aucun montant exact. Montants les plus proches :</p>
+              <ul>
+                {data.amountHelp.near.map((entry) => (
+                  <li key={`${entry.id}:${entry.part}`}>
+                    <Link href={`/factures/${entry.id}`} className="font-medium hover:underline">
+                      {entry.numero || "sans n°"}
+                    </Link>{" "}
+                    ({entry.part === "debours" ? "débours" : entry.part === "frais" ? "frais" : "facture"} {formatDA(entry.montant)}) : écart de {formatDA(Math.abs(entry.ecart))}
+                    {entry.ecart > 0 ? " en plus" : " en moins"}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
           {data.items.length === 0 ? (
-            <StateMessage kind="empty" title="Aucune facture BDG dans cette sélection" />
+            <StateMessage kind="empty" title="Aucune facture BDG dans cette sélection" message={query.m ? "Aucun montant, aucune combinaison de débours et de frais ne correspond à cette recherche." : undefined} />
           ) : (
             <div className="rounded-lg border bg-card">
               <Table>
