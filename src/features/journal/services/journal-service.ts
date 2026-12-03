@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import type { AuthUser } from "@/features/access/types";
-import { requireAdmin } from "@/features/access/services/access-rules";
+import { can, requireAdmin } from "@/features/access/services/access-rules";
 import type { JournalItem, JournalQuery } from "@/features/journal/types";
 import { snapshotOf } from "@/features/journal/lib/snapshot";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
@@ -52,8 +52,11 @@ export async function listJournal(actor: AuthUser, query: JournalQuery): Promise
     const guard = requireAdmin(actor);
     if (!guard.success) return guard;
   }
+  // Le journal général n'expose ni les écritures RH ni les salaires à ceux qui n'ont pas l'accès RH.
+  const hideHr = query.scope !== "admin" && !can(actor, "RH");
   const where = {
     admin: query.scope === "admin",
+    ...(hideHr ? { NOT: [{ action: { contains: "RH" } }, { objet: { contains: "salaire", mode: "insensitive" as const } }, { objet: { contains: "G50" } }, { objet: { contains: "CNAS" } }, { objet: { contains: "IRG" } }] } : {}),
     ...(query.q
       ? {
           OR: [

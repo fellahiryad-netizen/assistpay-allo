@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
+import { can } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
@@ -15,6 +16,8 @@ function obj(value: Prisma.JsonValue | null | undefined): Prisma.JsonObject {
  * Ne touche que les cas sans ambiguïté ; sans effet si rien ne correspond. Renvoie le nombre de lignes corrigées.
  */
 export async function alignStatementTitles(actor: AuthUser): Promise<number> {
+  // Modifie des lignes du relevé : sans le droit de modification du relevé, rien n'est touché.
+  if (!can(actor, "RELEVE", "EDIT")) return 0;
   try {
     const batches = await db.transferBatch.findMany({ where: { status: { not: "rejete" } }, select: { id: true, ref: true, debit: true } });
     const usable = batches.map((batch) => ({ id: batch.id, ref: batch.ref, debit: decimalToNumber(batch.debit) })).filter((batch) => batch.debit > 0 && batch.ref);

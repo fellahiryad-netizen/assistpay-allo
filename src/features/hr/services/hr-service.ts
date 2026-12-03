@@ -316,7 +316,7 @@ async function persistHrEntry(actor: AuthUser, input: HrEntryInput, canConfirm: 
     id = created.id;
   }
   await syncHrAggregates();
-  await logAction(actor, input.id ? "Modification saisie RH" : "Saisie RH", `${input.nature} – ${input.beneficiaire} – ${formatDA(input.montant)}${confirmed ? ` – doublon probable confirmé (écriture voisine : ${describeHrEntry(confirmed.entry)})` : ""}`);
+  await logAction(actor, input.id ? "Modification saisie RH" : "Saisie RH", `${input.nature} – ${input.beneficiaire} – ${formatDA(input.montant)}${confirmed ? ` – doublon probable confirmé (écriture voisine : ${describeHrEntry(confirmed.entry)})` : ""}`, true);
   return ok({ id });
 }
 
@@ -328,7 +328,7 @@ export async function deleteHrEntry(actor: AuthUser, input: { id: string }): Pro
   if (!current) return fail("Saisie introuvable.", "NOT_FOUND");
   await db.hrEntry.delete({ where: { id: input.id } });
   await syncHrAggregates();
-  await logAction(actor, "Suppression saisie RH", `${current.nature} – ${current.beneficiaire} – ${formatDA(Number(current.montant))}`, false, { entity: "HrEntry", entityId: current.legacyId, avant: snapshotOf(current), apres: {} });
+  await logAction(actor, "Suppression saisie RH", `${current.nature} – ${current.beneficiaire} – ${formatDA(Number(current.montant))}`, true, { entity: "HrEntry", entityId: current.legacyId, avant: snapshotOf(current), apres: {} });
   return ok({ id: input.id });
 }
 
@@ -420,7 +420,7 @@ export async function transferInvoicesToHr(actor: AuthUser, ids: string[]): Prom
         },
       });
       await db.invoice.delete({ where: { id: row.id } });
-      await logAction(actor, "Transfert vers RH", `${nature} – ${row.tiers} – ${formatDA(Number(row.montant))}`);
+      await logAction(actor, "Transfert vers RH", `${nature} – ${row.tiers} – ${formatDA(Number(row.montant))}`, true);
       done += 1;
     }
     if (done > 0) await syncHrAggregates();
@@ -554,7 +554,7 @@ export async function assignHrEntryToLine(actor: AuthUser, input: HrAssignInput)
   });
   await syncHrAggregates();
   const apres = { montant: newAmount, date: newDate, mode: fill.mode ?? entry.mode, cheque: fill.cheque ?? entry.cheque };
-  await logAction(actor, "RH : écriture affectée au relevé", `${entry.nature} – ${entry.beneficiaire} – ${formatDA(newAmount)} ↔ relevé du ${lineDate ? lineDate : "?"} (${formatDA(Number(line.montant))})`, false, { entity: "HrEntry", entityId: entry.legacyId, avant, apres });
+  await logAction(actor, "RH : écriture affectée au relevé", `${entry.nature} – ${entry.beneficiaire} – ${formatDA(newAmount)} ↔ relevé du ${lineDate ? lineDate : "?"} (${formatDA(Number(line.montant))})`, true, { entity: "HrEntry", entityId: entry.legacyId, avant, apres });
   return ok({ id: entry.id });
 }
 
@@ -572,6 +572,6 @@ export async function unlinkHrEntryFromLines(actor: AuthUser, input: { id: strin
     const rest = line.invoiceRefs.filter((ref) => ref !== mine);
     await db.bankStatementLine.update({ where: { id: line.id }, data: { invoiceRefs: rest, ...(rest.length === 0 ? { status: "A_TRAITER" as const } : {}) } });
   }
-  await logAction(actor, "RH : écriture détachée du relevé", `${entry.nature} – ${entry.beneficiaire} – ${formatDA(Number(entry.montant))} (${lines.length} ligne(s) du relevé)`);
+  await logAction(actor, "RH : écriture détachée du relevé", `${entry.nature} – ${entry.beneficiaire} – ${formatDA(Number(entry.montant))} (${lines.length} ligne(s) du relevé)`, true);
   return ok({ lines: lines.length });
 }

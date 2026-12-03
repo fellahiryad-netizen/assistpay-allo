@@ -33,9 +33,11 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     return can(user, module);
   });
   await autoCaatAdvances(user);
-  const alerts = groups.some((group) => group.items.some((item) => item.href === "/alertes")) ? await countAlerts(user) : 0;
-  const pendingDeletions = await countPendingDeletions(user);
-  const toIssue = await countToIssue(user);
+  const [alerts, pendingDeletions, toIssue] = await Promise.all([
+    groups.some((group) => group.items.some((item) => item.href === "/alertes")) ? countAlerts(user) : Promise.resolve(0),
+    countPendingDeletions(user),
+    countToIssue(user),
+  ]);
   // Doublons de factures fournisseurs : annoncés à ceux qui gèrent la facturation fournisseur (pastille du menu et bandeau),
   // seulement quand une facture du groupe reste à régler et que le groupe n'a pas été écarté.
   const [notices, duplicates] = await Promise.all([listAdminNotices(user), can(user, "FFOUR", "EDIT") ? listDuplicates(user) : Promise.resolve(null)]);

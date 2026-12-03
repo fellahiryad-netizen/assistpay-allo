@@ -12,7 +12,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Session expirée." }, { status: 401 });
   const params = request.nextUrl.searchParams;
-  const filters = envoiFiltersSchema.parse({ q: params.get("q") ?? "", du: params.get("du") ?? "", au: params.get("au") ?? "", ramasse: params.get("ramasse") ?? "", statut: params.get("statut") ?? "", compagnie: params.get("compagnie") ?? "" });
+  const parsed = envoiFiltersSchema.safeParse({ q: params.get("q") ?? "", du: params.get("du") ?? "", au: params.get("au") ?? "", ramasse: params.get("ramasse") ?? "", statut: params.get("statut") ?? "", compagnie: params.get("compagnie") ?? "" });
+  if (!parsed.success) return NextResponse.json({ error: "Filtres invalides." }, { status: 400 });
+  const filters = parsed.data;
   const result = await exportEnvois(user, filters);
   if (!result.success) return NextResponse.json({ error: result.error }, { status: result.code === "FORBIDDEN" ? 403 : 500 });
   return new NextResponse(Buffer.from(result.data.bytes), {

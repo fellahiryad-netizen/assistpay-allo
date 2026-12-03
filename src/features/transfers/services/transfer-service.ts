@@ -502,6 +502,13 @@ class AlreadySentError extends Error {
   }
 }
 
+/** Une demande de paiement archivée ne peut plus être payée par virement. */
+class ArchivedRequestError extends Error {
+  constructor(readonly ref: string) {
+    super(`Demande ${ref} archivée`);
+  }
+}
+
 /**
  * Génère l'état des virements d'un produit : enregistre l'envoi « en attente » (contrôlé) et marque les demandes « virement préparé »
  * en une seule transaction (tout ou rien), puis complète le référentiel RIB (nouveaux comptes, changements signalés).
@@ -531,6 +538,8 @@ export async function generateSheet(actor: AuthUser, input: SheetInput): Promise
       async (tx) => {
         const made: Array<{ id: string; name: string }> = [];
         const rows = await tx.paymentRequest.findMany({ where: { id: { in: requestIds } } });
+        const archived = rows.find((row) => row.archived);
+        if (archived) throw new ArchivedRequestError(archived.ref);
         const already = rows.find((row) => Boolean(obj(row.extra).virEnvoi));
         if (already) throw new AlreadySentError(already.ref);
         for (let k = 0; k < fileCount; k++) {
@@ -621,6 +630,7 @@ export async function generateSheet(actor: AuthUser, input: SheetInput): Promise
     await logAction(actor, "État des virements généré", `${name} – ${TRANSFER_PRODUCTS[input.product].label} – ${computed.data.transfers} virement(s) – ${formatDA(total)}`);
     return ok({ batchId: first.id, name, batches: created });
   } catch (error) {
+    if (error instanceof ArchivedRequestError) return fail(`La demande ${error.ref} est archivée : elle ne peut pas être payée. Retirez-la de la sélection et relancez le calcul.`, "CONFLICT");
     if (error instanceof AlreadySentError) return fail(`La demande ${error.ref} a déjà été envoyée dans un autre état de virements. Rien n'a été généré : relancez le calcul.`, "CONFLICT");
     console.error("[virements] génération :", error);
     return fail("L'état des virements n'a pas pu être généré.", "DATABASE");

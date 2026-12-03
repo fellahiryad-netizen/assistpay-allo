@@ -31,7 +31,7 @@
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
     "lucide-react": "0.460.0",
-    "next": "15.5.27",
+    "next": "15.5.29",
     "pg": "8.13.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
