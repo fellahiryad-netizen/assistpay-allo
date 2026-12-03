@@ -48,3 +48,20 @@ describe("contrôle des frais de gestion BDG", () => {
     expect(w.some((x) => /manquant/.test(x.text))).toBe(true);
   });
 });
+
+describe("frais et débours saisis à part (BDG)", () => {
+  it("nombre de dossiers saisi : ×800 HT puis TVA et TTC, débours à part", async () => {
+    const { computeBilling, bdgWarnings } = await import("@/features/billing/services/billing-calc");
+    const draft = { preset: "c_bdg", bdgType: "pair" as const, rows: [{ ag: "A", nb: "10", mt: "1000" }], details: { fraisNb: "55", deboursHT: "1 989 570,00" } };
+    const t = computeBilling(draft).totals;
+    expect(t.fra).toMatchObject({ ht: 44000, ttc: 52360 });
+    expect(t.deb).toMatchObject({ ht: 1989570, ttc: 2367588.3 });
+    expect(t.ttc).toBeCloseTo(2419948.3, 2);
+    expect(bdgWarnings(draft)).toEqual([]);
+  });
+  it("alerte quand les frais saisis dépassent les débours", async () => {
+    const { bdgWarnings } = await import("@/features/billing/services/billing-calc");
+    const w = bdgWarnings({ preset: "c_bdg", bdgType: "pair", rows: [{ ag: "A", nb: "1", mt: "1000" }], details: { fraisNb: "55", deboursHT: "1000" } });
+    expect(w.some((x) => /supérieurs aux débours/.test(x.text))).toBe(true);
+  });
+});

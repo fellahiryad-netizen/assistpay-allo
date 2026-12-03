@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, type BillingRow } from "@/features/billing/config";
+import { BDG_OVERRIDE_KEYS, bdgBases, BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, type BillingRow } from "@/features/billing/config";
 import { InvoiceDocument } from "@/features/billing/components/invoice-document";
 import { bdgWarnings, columnLabel, computeBilling, periodLabel, visibleColumns } from "@/features/billing/services/billing-calc";
 import type { BillingDraft } from "@/features/billing/types";
@@ -51,6 +51,11 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
   const columns = visibleColumns(draft);
   const { rows, totals } = useMemo(() => computeBilling(draft), [draft]);
   const warnings = useMemo(() => bdgWarnings(draft), [draft]);
+  const bases = useMemo(() => {
+    const auto = bdgBases(draft.rows, draft.details);
+    const lines = bdgBases(draft.rows);
+    return { ...auto, sumDeb: lines.debHT, sumNb: lines.nb };
+  }, [draft.rows, draft.details]);
   const editable = canEdit;
   const clientKeys = Object.keys(CLIENTS);
   const presetChoices = PRESETS.filter((entry) => entry.c === draft.client && (scope === "bdg" ? entry.m === "bdgpair" : scope === "gam" ? entry.m === "bdggam" : true));
@@ -346,6 +351,40 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
               ))}
             </div>
           </details>
+          {preset.m === "bdgpair" ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {draft.bdgType !== "fra" ? (
+                <div className="flex flex-col gap-2 rounded-md border p-3">
+                  <p className="text-sm font-semibold">Débours</p>
+                  <Field id="fx-deb-ht" label="Montant des débours HT (laisser vide = somme des lignes)">
+                    <Input id="fx-deb-ht" inputMode="decimal" className="text-right" placeholder={formatDA(bases.sumDeb)} value={draft.details[BDG_OVERRIDE_KEYS.debours] ?? ""} disabled={!editable} onChange={(event) => set("details", { ...draft.details, [BDG_OVERRIDE_KEYS.debours]: event.target.value })} />
+                  </Field>
+                  <p className="text-sm">
+                    Facture débours TTC : <strong className="tabular-nums">{formatDA(totals.deb?.ttc ?? 0)}</strong> <span className="text-muted-foreground">(HT {formatDA(totals.deb?.ht ?? 0)} + TVA {formatDA(totals.deb?.tva ?? 0)})</span>
+                  </p>
+                </div>
+              ) : null}
+              {draft.bdgType !== "deb" ? (
+                <div className="flex flex-col gap-2 rounded-md border p-3">
+                  <p className="text-sm font-semibold">Frais de gestion</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field id="fx-fra-nb" label="Nombre de dossiers (vide = lignes)">
+                      <Input id="fx-fra-nb" inputMode="numeric" className="text-right" placeholder={String(bases.sumNb)} value={draft.details[BDG_OVERRIDE_KEYS.dossiers] ?? ""} disabled={!editable} onChange={(event) => set("details", { ...draft.details, [BDG_OVERRIDE_KEYS.dossiers]: event.target.value })} />
+                    </Field>
+                    <Field id="fx-fra-pu" label="Frais par dossier HT">
+                      <Input id="fx-fra-pu" inputMode="decimal" className="text-right" placeholder="800" value={draft.details[BDG_OVERRIDE_KEYS.unit] ?? ""} disabled={!editable} onChange={(event) => set("details", { ...draft.details, [BDG_OVERRIDE_KEYS.unit]: event.target.value })} />
+                    </Field>
+                  </div>
+                  <p className="text-sm">
+                    {bases.nb} dossier(s) × {formatDA(bases.unit)} HT = <strong className="tabular-nums">{formatDA(totals.fra?.ht ?? 0)} HT</strong>
+                  </p>
+                  <p className="text-sm">
+                    Facture frais TTC : <strong className="tabular-nums">{formatDA(totals.fra?.ttc ?? 0)}</strong> <span className="text-muted-foreground">(TVA {formatDA(totals.fra?.tva ?? 0)})</span>
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <div className="rounded-md bg-muted/50 p-3">
             {totals.lines.map(([label, value, strong]) => (
               <div key={label} className={strong ? "flex justify-between border-t pt-1 font-semibold" : "flex justify-between text-sm"}>

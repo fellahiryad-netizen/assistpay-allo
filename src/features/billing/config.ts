@@ -43,7 +43,7 @@ export interface BillingModel {
   sumRow?: boolean;
   numbered?: boolean;
   htRows?: (rows: ComputedRow[]) => ComputedRow[];
-  totals?: (rows: BillingRow[]) => BillingTotals;
+  totals?: (rows: BillingRow[], details?: Readonly<Record<string, string>>) => BillingTotals;
 }
 
 /** Arrondi au centime. */
@@ -122,6 +122,21 @@ export const BDG_FRAIS_DOSSIER = 800;
 export function fraisUnitaire(row: BillingRow): number {
   const value = num(row.pu);
   return value > 0 ? value : BDG_FRAIS_DOSSIER;
+}
+
+/** Saisies de correction d'une facture BDG, rangées dans `details` : débours HT, nombre total de dossiers et frais par dossier (vides = calcul automatique). */
+export const BDG_OVERRIDE_KEYS = { debours: "deboursHT", dossiers: "fraisNb", unit: "fraisPu" } as const;
+
+/** Débours HT et frais de gestion HT d'une facture BDG : les lignes, sauf si une valeur a été saisie à part (débours HT, nombre de dossiers × frais par dossier). */
+export function bdgBases(rows: readonly BillingRow[], details?: Readonly<Record<string, string>>): { debHT: number; fraHT: number; nb: number; unit: number } {
+  const manualDeb = String(details?.[BDG_OVERRIDE_KEYS.debours] ?? "").trim();
+  const manualNb = String(details?.[BDG_OVERRIDE_KEYS.dossiers] ?? "").trim();
+  const manualUnit = num(details?.[BDG_OVERRIDE_KEYS.unit]);
+  const debHT = manualDeb ? r2(num(manualDeb)) : r2(rows.reduce((sum, row) => sum + num(row.mt), 0));
+  const nb = manualNb ? num(manualNb) : rows.reduce((sum, row) => sum + num(row.nb), 0);
+  const unit = manualUnit > 0 ? manualUnit : BDG_FRAIS_DOSSIER;
+  const fraHT = manualNb || manualUnit > 0 ? r2(nb * unit) : r2(rows.reduce((sum, row) => sum + num(row.nb) * fraisUnitaire(row), 0));
+  return { debHT, fraHT, nb, unit };
 }
 
 /** Modèles de tableau : colonnes, calculs et totaux propres à chaque type de facture. */
@@ -255,9 +270,8 @@ export const MODELS: Readonly<Record<string, BillingModel>> = {
       { k: "pu", l: "Frais / dossier HT", t: "money", nopaste: true },
       { k: "ft", l: "Frais de gestion HT", t: "money", calc: (r) => r2(num(r.nb) * fraisUnitaire(r)) },
     ],
-    totals: (rows) => {
-      const d = r2(rows.reduce((sum, row) => sum + num(row.mt), 0));
-      const f = r2(rows.reduce((sum, row) => sum + num(row.nb) * fraisUnitaire(row), 0));
+    totals: (rows, details) => {
+      const { debHT: d, fraHT: f } = bdgBases(rows, details);
       const dt = r2(d * 0.19);
       const ft = r2(f * 0.19);
       const deb = { ht: d, tva: dt, ttc: r2(d + dt) };

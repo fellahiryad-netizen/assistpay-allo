@@ -1,4 +1,4 @@
-import { BDG_FRAIS_DOSSIER, MODELS, fraisUnitaire, presetById, r2, num, type BillingColumn, type BillingModel, type BillingPreset, type BillingRow, type BillingTotals, type ComputedRow } from "@/features/billing/config";
+import { BDG_FRAIS_DOSSIER, bdgBases, MODELS, fraisUnitaire, presetById, r2, num, type BillingColumn, type BillingModel, type BillingPreset, type BillingRow, type BillingTotals, type ComputedRow } from "@/features/billing/config";
 import type { BillingComputation, BillingDraft } from "@/features/billing/types";
 import { MONTHS_FR } from "@/utils/dates";
 
@@ -23,7 +23,7 @@ export function columnLabel(preset: BillingPreset, col: BillingColumn): string {
 }
 
 /** Calcule les colonnes calculées et les totaux (HT, TVA 19 %, TTC) d'une facture. */
-export function computeBilling(draft: Pick<BillingDraft, "preset" | "rows" | "bdgType">): BillingComputation {
+export function computeBilling(draft: Pick<BillingDraft, "preset" | "rows" | "bdgType"> & { details?: Readonly<Record<string, string>> }): BillingComputation {
   const preset = presetById(draft.preset);
   const model = modelOf(preset);
   const rows: ComputedRow[] = draft.rows.map((row) => {
@@ -33,7 +33,7 @@ export function computeBilling(draft: Pick<BillingDraft, "preset" | "rows" | "bd
   });
   let totals: BillingTotals;
   if (model.totals) {
-    totals = model.totals(draft.rows.filter((row) => !row.info));
+    totals = model.totals(draft.rows.filter((row) => !row.info), draft.details);
   } else {
     const base = model.htRows ? model.htRows(rows) : rows;
     const ht = r2(base.reduce((sum, row) => sum + num(row[model.ht ?? "ht"]), 0));
@@ -149,14 +149,13 @@ export interface BillingWarning {
  * Contrôle d'une facture BDG « débours + frais de gestion » : nombre de dossiers renseigné et entier, frais par dossier égal à 800 DA HT,
  * frais de gestion jamais supérieurs aux débours (ligne par ligne et au total). Ne bloque rien : signale seulement.
  */
-export function bdgWarnings(draft: Pick<BillingDraft, "preset" | "rows" | "bdgType">): BillingWarning[] {
+export function bdgWarnings(draft: Pick<BillingDraft, "preset" | "rows" | "bdgType"> & { details?: Readonly<Record<string, string>> }): BillingWarning[] {
   const preset = presetById(draft.preset);
   if (preset.m !== "bdgpair" || draft.bdgType === "deb") return [];
   const out: BillingWarning[] = [];
-  let deb = 0;
-  let fra = 0;
-  let dossiers = 0;
-  draft.rows.forEach((row, index) => {
+  const bases = bdgBases(draft.rows, draft.details);
+  const manualFrais = Boolean(String(draft.details?.fraisNb ?? "").trim() || num(draft.details?.fraisPu) > 0);
+  if (!manualFrais) draft.rows.forEach((row, index) => {
     const nb = num(row.nb);
     const mt = num(row.mt);
     const unit = fraisUnitaire(row);
@@ -166,12 +165,14 @@ export function bdgWarnings(draft: Pick<BillingDraft, "preset" | "rows" | "bdgTy
     else if (nb === 0 && draft.bdgType !== "deb") out.push({ row: index, text: `${label} : nombre de dossiers manquant, donc aucun frais de gestion.` });
     if (unit !== BDG_FRAIS_DOSSIER) out.push({ row: index, text: `${label} : frais par dossier de ${unit} DA HT au lieu de ${BDG_FRAIS_DOSSIER} DA HT.` });
     const ft = r2(nb * unit);
-    if (draft.bdgType !== "fra" && mt > 0 && ft > mt) out.push({ row: index, text: `${label} : frais de gestion (${ft} DA) supérieurs aux débours (${mt} DA).` });
-    deb += mt;
-    fra += ft;
-    dossiers += Number.isInteger(nb) ? nb : 0;
+    if (!manualFrais && draft.bdgType !== "fra" && mt > 0 && ft > mt) out.push({ row: index, text: `${label} : frais de gestion (${ft} DA) supérieurs aux débours (${mt} DA).` });
   });
+  const deb = bases.debHT;
+  const fra = bases.fraHT;
+  if (manualFrais) {
+    if (!Number.isInteger(bases.nb) || bases.nb < 0) out.push({ row: null, text: `Nombre total de dossiers (${bases.nb}) : il doit être un nombre entier.` });
+    if (bases.unit !== BDG_FRAIS_DOSSIER) out.push({ row: null, text: `Frais par dossier de ${bases.unit} DA HT au lieu de ${BDG_FRAIS_DOSSIER} DA HT.` });
+  }
   if (draft.bdgType !== "fra" && deb > 0 && fra > deb) out.push({ row: null, text: `Frais de gestion HT (${r2(fra)} DA) supérieurs aux débours HT (${r2(deb)} DA) : les frais ne peuvent jamais dépasser les débours.` });
-  if (fra > 0 && dossiers && r2(fra) !== r2(dossiers * BDG_FRAIS_DOSSIER) && !out.some((w) => /frais par dossier/.test(w.text))) out.push({ row: null, text: `Les frais de gestion (${r2(fra)} DA HT) ne correspondent pas à ${dossiers} dossier(s) × ${BDG_FRAIS_DOSSIER} DA.` });
   return out;
 }
