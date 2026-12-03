@@ -24,3 +24,12 @@ describe("doublons de factures fournisseurs", () => {
     expect(g[0]?.keepId).toBe("a");
   });
 });
+
+describe("classement des fournisseurs par création de la demande", () => {
+  it("place en premier le fournisseur dont la demande est la plus récente", async () => {
+    const { classify } = await import("@/features/invoices/lib/classification");
+    const row = (tiers: string, creeLe: string): never => ({ status: "EN_ATTENTE", categorie: "", tiers, dateFacture: "2026-11-01", dateOperation: null, montant: 10, creeLe }) as never;
+    const res = classify([row("ALPHA", "2026-11-01T10:00:00Z"), row("ZETA", "2026-12-02T08:00:00Z"), row("BETA", "2026-11-20T08:00:00Z")], { sens: "DEBIT", status: undefined, p: undefined, mois: "tous", useDefaultMonth: false, currentMonth: "2026-12", groups: {} } as never);
+    expect(res.groups.slice(1).map((g) => g.label)).toEqual(["ZETA", "BETA", "ALPHA"]);
+  });
+});

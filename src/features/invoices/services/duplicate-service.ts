@@ -11,6 +11,7 @@ export interface DuplicatesView {
   groups: DuplicateGroup[];
   canDelete: boolean;
   canEdit: boolean;
+  isAdmin: boolean;
 }
 
 /** Liste les doublons possibles des factures fournisseurs (lecture seule). */
@@ -34,7 +35,7 @@ export async function listDuplicates(actor: AuthUser): Promise<ActionResult<Dupl
       origine: r.origine,
       creeLe: day(r.createdAt),
     }));
-    return ok({ groups: findDuplicates(candidates), canDelete: can(actor, "A_SUPPR", "EDIT"), canEdit: can(actor, "FFOUR", "EDIT") });
+    return ok({ groups: findDuplicates(candidates), canDelete: can(actor, "A_SUPPR", "EDIT"), canEdit: can(actor, "FFOUR", "EDIT"), isAdmin: actor.isAdmin });
   } catch (error) {
     console.error("[factures] recherche des doublons :", error);
     return fail("Les doublons n'ont pas pu être recherchés.", "DATABASE");

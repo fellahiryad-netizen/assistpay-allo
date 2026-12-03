@@ -3,16 +3,16 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Ban, Trash2 } from "lucide-react";
+import { Ban, Pencil, Trash2 } from "lucide-react";
 import { requestDeletionAction } from "@/app/actions/deletion-actions";
 import { setInvoiceStatusAction } from "@/app/actions/invoice-actions";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { DuplicateCandidate, DuplicateGroup } from "@/features/invoices/lib/duplicates";
 import { cn } from "@/utils/cn";
 import { formatDA, formatDate } from "@/utils/format";
 
-function Row({ item, keep, canDelete, canEdit, onDone }: Readonly<{ item: DuplicateCandidate; keep: boolean; canDelete: boolean; canEdit: boolean; onDone: (message: string | null) => void }>): React.JSX.Element {
+function Row({ item, keep, canDelete, canEdit, isAdmin, onDone }: Readonly<{ item: DuplicateCandidate; keep: boolean; canDelete: boolean; canEdit: boolean; isAdmin: boolean; onDone: (message: string | null) => void }>): React.JSX.Element {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const paid = item.status === "REGLE";
@@ -26,10 +26,11 @@ function Row({ item, keep, canDelete, canEdit, onDone }: Readonly<{ item: Duplic
     });
   }
   function remove(): void {
-    if (!window.confirm(`Supprimer définitivement la facture ${item.numero || "sans numéro"} de ${formatDA(item.montant)} ? Cette action est irréversible.`)) return;
+    const text = isAdmin ? `Supprimer définitivement la facture ${item.numero || "sans numéro"} de ${formatDA(item.montant)} ? Cette action est irréversible.` : `Demander la suppression de la facture ${item.numero || "sans numéro"} de ${formatDA(item.montant)} ? Un administrateur devra la valider.`;
+    if (!window.confirm(text)) return;
     startTransition(async () => {
       const result = await requestDeletionAction({ kind: "facture", id: item.id, motif: "Doublon" });
-      onDone(result.success ? null : result.error);
+      onDone(result.success ? (result.data.done ? null : "Demande de suppression envoyée : un administrateur doit la valider.") : result.error);
       if (result.success) router.refresh();
     });
   }
@@ -49,6 +50,12 @@ function Row({ item, keep, canDelete, canEdit, onDone }: Readonly<{ item: Duplic
       <td className="px-3 py-2 text-xs text-muted-foreground">{item.origine || "—"}<span className="block">saisie le {formatDate(item.creeLe)}</span></td>
       <td className="px-3 py-2">
         <div className="flex flex-wrap justify-end gap-2">
+          {canEdit ? (
+            <Link href={`/factures/${item.id}/modifier`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              <Pencil />
+              Modifier
+            </Link>
+          ) : null}
           {canEdit && !paid ? (
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={cancel}>
               <Ban />
@@ -58,7 +65,7 @@ function Row({ item, keep, canDelete, canEdit, onDone }: Readonly<{ item: Duplic
           {canDelete && !paid ? (
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={remove}>
               <Trash2 />
-              Supprimer
+              {isAdmin ? "Supprimer la demande" : "Demander la suppression"}
             </Button>
           ) : null}
           {paid ? <span className="text-xs text-muted-foreground">Réglée : à remettre en attente avant de la supprimer</span> : null}
@@ -69,7 +76,7 @@ function Row({ item, keep, canDelete, canEdit, onDone }: Readonly<{ item: Duplic
 }
 
 /** Liste des groupes de doublons possibles avec, pour chaque facture, l'annulation et la suppression. */
-export function DuplicatesPanel({ groups, canDelete, canEdit }: Readonly<{ groups: DuplicateGroup[]; canDelete: boolean; canEdit: boolean }>): React.JSX.Element {
+export function DuplicatesPanel({ groups, canDelete, canEdit, isAdmin }: Readonly<{ groups: DuplicateGroup[]; canDelete: boolean; canEdit: boolean; isAdmin: boolean }>): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"" | "numero" | "montant">("");
@@ -111,7 +118,7 @@ export function DuplicatesPanel({ groups, canDelete, canEdit }: Readonly<{ group
             </thead>
             <tbody>
               {g.items.map((item) => (
-                <Row key={item.id} item={item} keep={g.keepId === item.id} canDelete={canDelete} canEdit={canEdit} onDone={setError} />
+                <Row key={item.id} item={item} keep={g.keepId === item.id} canDelete={canDelete} canEdit={canEdit} isAdmin={isAdmin} onDone={setError} />
               ))}
             </tbody>
           </table>

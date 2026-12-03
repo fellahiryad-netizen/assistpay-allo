@@ -34,6 +34,7 @@ export async function getInvoiceClassification(
       dateFacture: toIsoDate(row.dateFacture),
       dateOperation: toIsoDate(row.dateOperation),
       montant: decimalToNumber(row.montant),
+      creeLe: row.createdAt.toISOString(),
     }));
     return ok(
       classify(items, {

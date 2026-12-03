@@ -237,7 +237,8 @@ export async function listInvoices(actor: AuthUser, query: InvoiceQuery): Promis
       db.invoice.aggregate({ where, _sum: { montant: true } }),
       db.invoice.findMany({
         where,
-        orderBy: [{ dateFacture: { sort: "desc", nulls: "last" } }, { dateOperation: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
+        // Fournisseurs : la demande créée le plus récemment en premier ; les autres vues gardent l'ordre par date de facture.
+        orderBy: query.sens === "DEBIT" ? [{ createdAt: "desc" }, { id: "desc" }] : [{ dateFacture: { sort: "desc", nulls: "last" } }, { dateOperation: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
         skip: (query.page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
       }),

@@ -15,6 +15,8 @@ export interface ClassifiableRow {
   dateFacture: string | null;
   dateOperation: string | null;
   montant: number;
+  /** Date et heure de création de la demande (ISO) : sert à classer les fournisseurs, la plus récente en premier. */
+  creeLe?: string;
 }
 
 /** Onglet de statut simple. */
@@ -164,8 +166,9 @@ export function classify(rows: readonly ClassifiableRow[], options: ClassifyOpti
   }
   if (p && !groupMap.has(wantedKey)) groupMap.set(wantedKey, { labels: new Set([p]), rows: [] });
   const groupEntries: ClassEntry[] = [...groupMap.entries()]
-    .map(([key, entry]) => ({ key, label: [...entry.labels].sort((a, b) => a.localeCompare(b, "fr"))[0] ?? key, rows: entry.rows }))
-    .sort((a, b) => a.label.localeCompare(b.label, "fr"))
+    .map(([key, entry]) => ({ key, label: [...entry.labels].sort((a, b) => a.localeCompare(b, "fr"))[0] ?? key, rows: entry.rows, latest: entry.rows.reduce((max, row) => (row.creeLe && row.creeLe > max ? row.creeLe : max), "") }))
+    // Clients : ordre alphabétique. Fournisseurs : la demande créée le plus récemment en premier, pour retrouver vite ce qui vient d'arriver.
+    .sort((a, b) => (options.sens === "DEBIT" ? b.latest.localeCompare(a.latest) : 0) || a.label.localeCompare(b.label, "fr"))
     .map((entry) => ({ value: entry.label, label: entry.label, ...sumBy(entry.rows), active: entry.key === wantedKey && p !== "" }));
   const allGroups = rows.filter((item) => inStatus(item, options.status) && wantedMonth(item));
 
