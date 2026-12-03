@@ -263,6 +263,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                               className={col.t ? "h-8 text-right text-xs" : "h-8 text-xs"}
                               inputMode={col.t ? "decimal" : undefined}
                               value={row[col.k] ?? ""}
+                              placeholder={col.k === "pu" ? "800" : undefined}
                               disabled={!editable}
                               onChange={(event) => setRow(index, col.k, event.target.value)}
                             />
