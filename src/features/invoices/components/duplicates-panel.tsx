@@ -1,0 +1,122 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Ban, Trash2 } from "lucide-react";
+import { requestDeletionAction } from "@/app/actions/deletion-actions";
+import { setInvoiceStatusAction } from "@/app/actions/invoice-actions";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import type { DuplicateCandidate, DuplicateGroup } from "@/features/invoices/lib/duplicates";
+import { cn } from "@/utils/cn";
+import { formatDA, formatDate } from "@/utils/format";
+
+function Row({ item, keep, canDelete, canEdit, onDone }: Readonly<{ item: DuplicateCandidate; keep: boolean; canDelete: boolean; canEdit: boolean; onDone: (message: string | null) => void }>): React.JSX.Element {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const paid = item.status === "REGLE";
+
+  function cancel(): void {
+    if (!window.confirm(`Annuler cette facture de ${formatDA(item.montant)} ? Elle ne sera plus comptée (vous pourrez la remettre en attente).`)) return;
+    startTransition(async () => {
+      const result = await setInvoiceStatusAction({ id: item.id, status: "ANNULE" });
+      onDone(result.success ? null : result.error);
+      if (result.success) router.refresh();
+    });
+  }
+  function remove(): void {
+    if (!window.confirm(`Supprimer définitivement la facture ${item.numero || "sans numéro"} de ${formatDA(item.montant)} ? Cette action est irréversible.`)) return;
+    startTransition(async () => {
+      const result = await requestDeletionAction({ kind: "facture", id: item.id, motif: "Doublon" });
+      onDone(result.success ? null : result.error);
+      if (result.success) router.refresh();
+    });
+  }
+
+  return (
+    <tr className={cn("border-t align-top", keep && "bg-muted/40")}>
+      <td className="px-3 py-2">
+        <Link href={`/factures/${item.id}`} className="font-medium underline-offset-2 hover:underline">{item.numero || "sans n°"}</Link>
+        <span className="block text-xs text-muted-foreground">{item.libelle || "—"}</span>
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums">{formatDA(item.montant)}</td>
+      <td className="px-3 py-2">{item.dateFacture ? formatDate(item.dateFacture) : "—"}</td>
+      <td className="px-3 py-2">
+        {paid ? <span className="font-medium">Réglée{item.dateOperation ? ` le ${formatDate(item.dateOperation)}` : ""}</span> : "En attente"}
+        {keep ? <span className="block text-xs text-muted-foreground">Semble la bonne (seule réglée)</span> : null}
+      </td>
+      <td className="px-3 py-2 text-xs text-muted-foreground">{item.origine || "—"}<span className="block">saisie le {formatDate(item.creeLe)}</span></td>
+      <td className="px-3 py-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          {canEdit && !paid ? (
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={cancel}>
+              <Ban />
+              Annuler
+            </Button>
+          ) : null}
+          {canDelete && !paid ? (
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={remove}>
+              <Trash2 />
+              Supprimer
+            </Button>
+          ) : null}
+          {paid ? <span className="text-xs text-muted-foreground">Réglée : à remettre en attente avant de la supprimer</span> : null}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+/** Liste des groupes de doublons possibles avec, pour chaque facture, l'annulation et la suppression. */
+export function DuplicatesPanel({ groups, canDelete, canEdit }: Readonly<{ groups: DuplicateGroup[]; canDelete: boolean; canEdit: boolean }>): React.JSX.Element {
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<"" | "numero" | "montant">("");
+  const shown = groups.filter((g) => (!kind || g.kind === kind) && (!q || g.tiers.toLowerCase().includes(q.toLowerCase()) || g.items.some((i) => i.numero.toLowerCase().includes(q.toLowerCase()))));
+  const sum = shown.reduce((s, g) => s + g.items.length, 0);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="flex flex-wrap items-end gap-3 p-4">
+        <label className="flex flex-col gap-1 text-xs">
+          Prestataire ou numéro
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher…" className="h-9 w-56 rounded-md border bg-background px-3 text-sm" />
+        </label>
+        <div className="flex gap-1" role="group" aria-label="Type de doublon">
+          {([["", "Tous"], ["numero", "Même numéro"], ["montant", "Même montant et date"]] as const).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("rounded-full border px-3 py-1 text-sm", kind === k && "bg-primary text-primary-foreground")}>{l}</button>
+          ))}
+        </div>
+        <p className="ml-auto text-sm text-muted-foreground">{shown.length} groupe(s) · {sum} facture(s) à vérifier</p>
+      </Card>
+      {error ? <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm font-medium text-destructive">{error}</p> : null}
+      {shown.length === 0 ? <Card className="p-6 text-center text-sm text-muted-foreground">Aucun doublon détecté.</Card> : null}
+      {shown.map((g) => (
+        <div key={g.key} className="overflow-x-auto rounded-lg border">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 bg-muted/50 px-3 py-2">
+            <span className="font-semibold">{g.tiers}</span>
+            <span className="text-xs text-muted-foreground">{g.reason}</span>
+          </div>
+          <table className="w-full min-w-[760px] text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="px-3 py-1.5">Facture</th>
+                <th className="px-3 py-1.5 text-right">Montant</th>
+                <th className="px-3 py-1.5">Date</th>
+                <th className="px-3 py-1.5">État</th>
+                <th className="px-3 py-1.5">Origine</th>
+                <th className="px-3 py-1.5" />
+              </tr>
+            </thead>
+            <tbody>
+              {g.items.map((item) => (
+                <Row key={item.id} item={item} keep={g.keepId === item.id} canDelete={canDelete} canEdit={canEdit} onDone={setError} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}

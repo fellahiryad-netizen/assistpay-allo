@@ -182,6 +182,7 @@ export default async function InvoicesPage({ searchParams }: Readonly<{ searchPa
           // Les impayés ne sont jamais limités à un mois par défaut : seul un mois choisi explicitement dans l'URL est conservé.
           { href: toSearch({ ...query, status: "EN_ATTENTE", mois: parsed.mois }, 1), label: "À régler", active: query.status === "EN_ATTENTE", count: classification?.success ? (parsed.mois ? classification.data.tabs.A_REGLER : classification.data.unpaidAllMonths) : undefined },
           { href: toSearch({ ...query, status: "REGLE" }, 1), label: "Réglées", active: query.status === "REGLE", count: classification?.success ? classification.data.tabs.REGLEES : undefined },
+          ...(query.sens === "DEBIT" && can(user, "FFOUR", "VIEW") ? [{ href: "/factures/doublons", label: "Doublons", active: false }] : []),
           ...(query.sens === "CREDIT" && can(user, "FACT", "VIEW") ? [{ href: "/avoirs", label: "Avoirs", active: false }] : []),
         ]}
       />
