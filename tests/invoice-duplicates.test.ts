@@ -33,3 +33,23 @@ describe("classement des fournisseurs par création de la demande", () => {
     expect(res.groups.slice(1).map((g) => g.label)).toEqual(["ZETA", "BETA", "ALPHA"]);
   });
 });
+
+describe("doublons : faux positifs écartés", () => {
+  it("ne rapproche pas deux factures de numéros différents, même montant et même date", () => {
+    expect(findDuplicates([c({ id: "a", numero: "0001628", dateFacture: "2026-11-30", montant: 178500, status: "REGLE" }), c({ id: "b", numero: "0001629", dateFacture: "2026-11-30", montant: 178500, status: "REGLE" })])).toHaveLength(0);
+  });
+  it("rapproche un numéro et son complément (« comp »)", () => {
+    const g = findDuplicates([c({ id: "a", numero: "BDG00308/2026", dateFacture: "2026-11-15", montant: 5059975 }), c({ id: "b", numero: "BDG00308/2026 comp", dateFacture: "2026-11-15", montant: 5059975 })]);
+    expect(g).toHaveLength(1);
+    expect(g[0]?.urgent).toBe(true);
+  });
+  it("ignore les prestataires sans nom et les groupes écartés", () => {
+    expect(findDuplicates([c({ id: "a", tiers: "", dateFacture: "2026-01-01" }), c({ id: "b", tiers: " ", dateFacture: "2026-01-01" })])).toHaveLength(0);
+    const all = findDuplicates([c({ id: "a", numero: "N" }), c({ id: "b", numero: "N" })]);
+    expect(findDuplicates([c({ id: "a", numero: "N" }), c({ id: "b", numero: "N" })], new Set([all[0]?.key ?? ""]))).toHaveLength(0);
+  });
+  it("signale « complément » et « non urgent » quand tout est réglé avec des montants différents", () => {
+    const g = findDuplicates([c({ id: "a", numero: "N", montant: 10, status: "REGLE" }), c({ id: "b", numero: "N", montant: 20, status: "REGLE" })]);
+    expect(g[0]).toMatchObject({ complement: true, urgent: false });
+  });
+});

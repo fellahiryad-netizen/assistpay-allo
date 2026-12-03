@@ -12,6 +12,8 @@ export interface DuplicateCandidate {
   origine: string;
   /** Date de saisie dans le CRM (AAAA-MM-JJ). */
   creeLe: string;
+  /** Vrai quand la facture est déjà liée à une demande de paiement ou à un règlement. */
+  liee?: boolean;
 }
 
 /** Raison pour laquelle plusieurs factures sont rapprochées. */
@@ -27,18 +29,23 @@ export interface DuplicateGroup {
   items: DuplicateCandidate[];
   /** Identifiant de la facture qui semble la bonne (la seule réglée), sinon vide. */
   keepId: string;
+  /** Vrai quand une facture au moins reste à régler : c'est ce qui déclenche la pastille et le bandeau. */
+  urgent: boolean;
+  /** Toutes réglées avec des montants différents : plutôt un complément qu'un doublon. */
+  complement: boolean;
 }
 
 const strip = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-const numeroKey = (s: string): string => strip(s).replace(/[\s.]/g, "");
+/** Numéro sans espaces ni points, et sans suffixe de complément (« comp », « bis », « suite ») : « BDG00308/2026 comp » = « BDG00308/2026 ». */
+const numeroKey = (s: string): string => strip(s).replace(/\s+(comp|complement|bis|suite)\.?$/, "").replace(/[\s.]/g, "");
 
 /**
  * Cherche les doublons parmi les factures fournisseurs non annulées :
- * (1) même prestataire et même numéro ; (2) même prestataire, même montant et même date de facture.
+ * (1) même prestataire et même numéro (un suffixe « comp » ou « bis » est ignoré) ; (2) même prestataire, même montant, même date de facture et même numéro (ou aucun numéro des deux côtés).
  * Une facture ne figure que dans un seul groupe (le groupe « même numéro » passe avant).
  */
-export function findDuplicates(candidates: readonly DuplicateCandidate[]): DuplicateGroup[] {
-  const live = candidates.filter((c) => c.status !== "ANNULE");
+export function findDuplicates(candidates: readonly DuplicateCandidate[], ignored: ReadonlySet<string> = new Set()): DuplicateGroup[] {
+  const live = candidates.filter((c) => c.status !== "ANNULE" && strip(c.tiers) !== "");
   const used = new Set<string>();
   const groups: DuplicateGroup[] = [];
 
@@ -52,6 +59,7 @@ export function findDuplicates(candidates: readonly DuplicateCandidate[]): Dupli
     }
     for (const [key, items] of by) {
       if (items.length < 2) continue;
+      if (ignored.has(`${kind}:${key}`)) continue;
       for (const i of items) used.add(i.id);
       const paid = items.filter((i) => i.status === "REGLE");
       groups.push({
@@ -61,12 +69,14 @@ export function findDuplicates(candidates: readonly DuplicateCandidate[]): Dupli
         reason: reason(items),
         items: [...items].sort((a, b) => (b.dateFacture || b.creeLe).localeCompare(a.dateFacture || a.creeLe)),
         keepId: paid.length === 1 ? (paid[0]?.id ?? "") : "",
+        urgent: items.some((i) => i.status !== "REGLE"),
+        complement: paid.length === items.length && new Set(items.map((i) => i.montant.toFixed(2))).size > 1,
       });
     }
   };
 
   collect("numero", (c) => (numeroKey(c.numero) ? `${strip(c.tiers)}|${numeroKey(c.numero)}` : ""), (items) => `Même numéro « ${items[0]?.numero ?? ""} » pour le même prestataire`);
-  collect("montant", (c) => (c.montant > 0 && c.dateFacture ? `${strip(c.tiers)}|${c.montant.toFixed(2)}|${c.dateFacture}` : ""), (items) => `Même montant et même date de facture (${items[0]?.dateFacture.split("-").reverse().join("/") ?? ""})`);
+  collect("montant", (c) => (c.montant > 0 && c.dateFacture ? `${strip(c.tiers)}|${c.montant.toFixed(2)}|${c.dateFacture}|${numeroKey(c.numero)}` : ""), (items) => `Même montant et même date de facture (${items[0]?.dateFacture.split("-").reverse().join("/") ?? ""})`);
 
   return groups.sort((a, b) => a.tiers.localeCompare(b.tiers, "fr") || a.key.localeCompare(b.key));
 }

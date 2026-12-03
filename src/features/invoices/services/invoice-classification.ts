@@ -8,6 +8,12 @@ import { PARTNER_GROUPS } from "@/features/partners/services/partner-service";
 import { fail, ok, type ActionResult } from "@/types";
 import { toIsoDate, todayIso } from "@/utils/dates";
 
+/** Date de création de la demande : l'heure de saisie, ou la date de la facture quand la saisie est en masse. */
+function requestDate(row: { createdAt: Date; dateFacture: Date | null; dateOperation: Date | null }, bulk: ReadonlySet<string>): string {
+  if (!bulk.has(row.createdAt.toISOString().slice(0, 16))) return row.createdAt.toISOString();
+  return toIsoDate(row.dateFacture) ?? toIsoDate(row.dateOperation) ?? "";
+}
+
 /**
  * Classement simple de la liste des factures partenaires (crédit) ou fournisseurs (débit) :
  * onglets de statut, barre Partenaire / Fournisseur et barre Mois, avec compteurs et totaux.
@@ -25,8 +31,13 @@ export async function getInvoiceClassification(
   try {
     const rows = await db.invoice.findMany({
       where: { AND: [base, { origine: { not: "rh" } }] },
-      select: { status: true, categorie: true, tiers: true, dateFacture: true, dateOperation: true, montant: true },
+      select: { status: true, categorie: true, tiers: true, dateFacture: true, dateOperation: true, montant: true, createdAt: true },
     });
+    // Une saisie en masse (import) donne la même heure de création à des centaines de factures : elle ne dit rien sur la demande,
+    // on retient alors la date de la facture. Une heure de création partagée par 50 factures ou plus est considérée comme une saisie en masse.
+    const perMinute = new Map<string, number>();
+    for (const row of rows) perMinute.set(row.createdAt.toISOString().slice(0, 16), (perMinute.get(row.createdAt.toISOString().slice(0, 16)) ?? 0) + 1);
+    const bulk = new Set([...perMinute.entries()].filter(([, n]) => n >= 50).map(([minute]) => minute));
     const items: ClassifiableRow[] = rows.map((row) => ({
       status: row.status,
       categorie: row.categorie,
@@ -34,7 +45,7 @@ export async function getInvoiceClassification(
       dateFacture: toIsoDate(row.dateFacture),
       dateOperation: toIsoDate(row.dateOperation),
       montant: decimalToNumber(row.montant),
-      creeLe: row.createdAt.toISOString(),
+      creeLe: requestDate(row, bulk),
     }));
     return ok(
       classify(items, {

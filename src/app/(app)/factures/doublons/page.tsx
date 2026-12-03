@@ -20,10 +20,10 @@ export default async function DuplicatesPage(): Promise<React.JSX.Element> {
           { href: "/factures?sens=DEBIT", label: "Toutes", active: false },
           { href: "/factures?sens=DEBIT&status=EN_ATTENTE", label: "À régler", active: false },
           { href: "/factures?sens=DEBIT&status=REGLE", label: "Réglées", active: false },
-          { href: "/factures/doublons", label: "Doublons", active: true, count: result.success ? result.data.groups.length : undefined },
+          { href: "/factures/doublons", label: "Doublons", active: true, count: result.success ? result.data.groups.filter((g) => g.urgent).length : undefined },
         ]}
       />
-      {result.success ? <DuplicatesPanel groups={result.data.groups} canDelete={result.data.canDelete} canEdit={result.data.canEdit} isAdmin={result.data.isAdmin} /> : <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Doublons indisponibles" message={result.error} />}
+      {result.success ? <DuplicatesPanel groups={result.data.groups} canDelete={result.data.canDelete} canEdit={result.data.canEdit} isAdmin={result.data.isAdmin} ignoredCount={result.data.ignoredCount} /> : <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Doublons indisponibles" message={result.error} />}
     </>
   );
 }

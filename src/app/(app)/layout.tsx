@@ -36,10 +36,10 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const alerts = groups.some((group) => group.items.some((item) => item.href === "/alertes")) ? await countAlerts(user) : 0;
   const pendingDeletions = await countPendingDeletions(user);
   const toIssue = await countToIssue(user);
-  const notices = await listAdminNotices(user);
-  // Doublons de factures fournisseurs : annoncés à ceux qui gèrent la facturation fournisseur (pastille du menu et bandeau).
-  const duplicates = can(user, "FFOUR", "EDIT") ? await listDuplicates(user) : null;
-  const duplicateGroups = duplicates?.success ? duplicates.data.groups : [];
+  // Doublons de factures fournisseurs : annoncés à ceux qui gèrent la facturation fournisseur (pastille du menu et bandeau),
+  // seulement quand une facture du groupe reste à régler et que le groupe n'a pas été écarté.
+  const [notices, duplicates] = await Promise.all([listAdminNotices(user), can(user, "FFOUR", "EDIT") ? listDuplicates(user) : Promise.resolve(null)]);
+  const duplicateGroups = duplicates?.success ? duplicates.data.groups.filter((group) => group.urgent) : [];
   const withBadges = groups.map((group) => ({ ...group, items: group.items.map((item) => (item.href === "/alertes" ? { ...item, badge: alerts } : item.href === "/suppressions" ? { ...item, badge: pendingDeletions } : item.href === "/factures-prestataires" ? { ...item, badge: toIssue } : item.href === "/factures?sens=DEBIT" ? { ...item, badge: duplicateGroups.length } : item)) }));
   return (
     <div className="flex min-h-screen">
