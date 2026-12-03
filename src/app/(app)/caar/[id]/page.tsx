@@ -1,3 +1,4 @@
+import { RESEAU_LABELS, type ReseauSucc } from "@/features/caar/data/reseau";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, FileText } from "lucide-react";
@@ -234,6 +235,36 @@ export default async function CaarDetailPage({
           ) : null}
         </section>
       </div>
+      {p.reseau.length ? (
+        <section className="mt-6">
+          <h2 className="mb-2 text-lg font-semibold">Agences hors de la succursale ({p.reseau.length})</h2>
+          <p className="mb-2 text-sm text-muted-foreground">Contrôle au réseau CAAR : agences de ce fichier qui appartiennent à une autre succursale ou dont le code n&apos;est pas dans le réseau.</p>
+          <div className="overflow-auto rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Agence</TableHead>
+                  <TableHead>Directeur / agent</TableHead>
+                  <TableHead>Succursale du réseau</TableHead>
+                  <TableHead className="text-right">Lignes</TableHead>
+                  <TableHead className="text-right">Prime nette</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {p.reseau.map((entry) => (
+                  <TableRow key={entry.agence}>
+                    <TableCell className="font-medium">{entry.agence}</TableCell>
+                    <TableCell>{entry.nom || "—"}</TableCell>
+                    <TableCell>{entry.succ ? (RESEAU_LABELS[entry.succ as ReseauSucc] ?? entry.succ) : "Absente du réseau"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{entry.n}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatDA(entry.prime)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      ) : null}
       {p.anomalyLines.length ? (
         <section className="mt-6">
           <h2 className="mb-2 text-lg font-semibold">

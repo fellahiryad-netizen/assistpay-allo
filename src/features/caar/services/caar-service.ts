@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { CAAR_FLAGS, DEFAULT_BAREME, DEFAULT_OPTIONS, DEFAULT_RATES, analyseCaarWorkbook, type CaarAnalysis, type CaarBareme, type CaarFlag } from "@/features/caar/services/caar-engine";
+import { reseauSucc } from "@/features/caar/data/reseau";
 import { explainGap, type CaarGapDetail, type GapRow } from "@/features/caar/services/caar-gap";
 import { logAction } from "@/features/journal/services/journal-service";
 import { fail, ok, type ActionResult } from "@/types";
@@ -40,6 +41,8 @@ export interface CaarProductionDetail extends CaarProductionDTO {
   gap: CaarGapDetail | null;
   message: string;
   anomalyLines: Array<{ line: number; agence: string; police: string; nom: string; prime: number | null; flags: string[]; basis: string }>;
+  /** Agences du fichier qui ne sont pas dans la succursale (autre succursale ou code absent du réseau CAAR). */
+  reseau: Array<{ agence: string; nom: string; succ: string | null; n: number; prime: number }>;
 }
 
 function obj(value: Prisma.JsonValue | unknown): Record<string, unknown> {
@@ -171,6 +174,10 @@ export async function getProduction(actor: AuthUser, id: string): Promise<Action
     checks: Array.isArray(payload.checks) ? payload.checks.map((check) => ({ label: String(obj(check).label ?? ""), declared: num(obj(check).declared), ours: num(obj(check).ours), src: String(obj(check).src ?? "") })) : [],
     gap: buildGap(payload, row.chunks),
     message: String(payload.message ?? ""),
+    reseau: (Array.isArray(payload.reseau) ? payload.reseau : []).map((entry) => {
+      const item = obj(entry);
+      return { agence: String(item.agence ?? ""), nom: String(item.nom ?? ""), succ: typeof item.succ === "string" ? item.succ : null, n: num(item.n), prime: num(item.prime) };
+    }),
     anomalyLines: anomalies.map((entry) => {
       const item = obj(entry);
       return {
@@ -223,7 +230,7 @@ export async function saveProduction(actor: AuthUser, file: CaarFile, override: 
     console.error("[caar] lecture :", error);
     return fail(`Le fichier « ${file.name} » n'a pas pu être lu.`, "VALIDATION");
   }
-  const analysis = analyseCaarWorkbook(sheets, file.name, await loadBareme(), override.annee);
+  const analysis = analyseCaarWorkbook(sheets, file.name, await loadBareme(), override.annee, override.succursale);
   if (!analysis) return fail("Colonnes non reconnues : il faut au moins le code agence, la prime et la police, le nom ou l'immatriculation.", "VALIDATION");
   const legacyId = `caar-${override.succursale.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${override.annee}-${String(override.mois).padStart(2, "0")}`;
   const existing = await db.caarProduction.findUnique({ where: { legacyId } });
@@ -242,6 +249,7 @@ export async function saveProduction(actor: AuthUser, file: CaarFile, override: 
     rates: (await loadBareme()).rates,
     checks: analysis.declared ? [{ label: "Prime nette", declared: analysis.declared.prime, ours: analysis.totals.prime, src: `Ligne de total du fichier (ligne ${analysis.declared.line})` }] : [],
     message: analysis.message,
+    reseau: analysis.agences.filter((entry) => entry.succ === null || entry.succ !== reseauSucc(override.succursale)).map((entry) => ({ agence: entry.agence, nom: entry.nom, succ: entry.succ, n: entry.n, prime: entry.prime })),
     anomalies: anomalies.slice(0, 500).map((record) => ({ line: record.line, agence: record.agence, police: record.police, nom: record.nom, prime: record.prime, flags: record.flags, basis: record.basis })),
     version: (Number(previousPayload.version ?? 0) || 0) + 1,
     history: [...(Array.isArray(previousPayload.history) ? previousPayload.history : []), ...(existing ? [{ fichier: existing.fichier, tot: previousPayload.tot, le: existing.updatedAt.toISOString() }] : [])].slice(-10),

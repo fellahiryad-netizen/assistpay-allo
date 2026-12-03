@@ -16,3 +16,25 @@ describe("colonne SORT : payées et impayées", () => {
     expect(result?.totals.av).toBe(2030.4);
   });
 });
+
+import { findAgence, reseauSucc, RESEAU_CAAR } from "@/features/caar/data/reseau";
+
+describe("réseau CAAR", () => {
+  it("retrouve la succursale d'une agence, avec ou sans tiret", () => {
+    expect(RESEAU_CAAR.length).toBe(166);
+    expect(findAgence(301)?.succ).toBe("ANNABA");
+    expect(findAgence("206-1")?.succ).toBe(findAgence("2061")?.succ);
+    expect(findAgence("999999")).toBeUndefined();
+    expect(reseauSucc("Bouzareah")).toBe("BOUZAREAH");
+  });
+  const header = ["AGENCE", "POLICE", "RAISSON SOCIAL", "IMMATRICULATION", "DATE EFFET", "DATE ECHEANCE", "LIBEGARA", "SORT", "PRIME NETT"];
+  const row = (agence: number, police: string) => [agence, police, "A", "111-16-16", "2026-09-01", "2027-08-31", "Formule 1", "PAYEE", 2400];
+  const sheet = { name: "S", rows: [header, row(301, "P1"), row(401, "P2"), row(99999, "P3")] };
+  it("signale l'agence d'une autre succursale et le code absent du réseau, sans toucher aux totaux", () => {
+    const result = analyseCaarWorkbook([sheet], "caar_sept_annaba.xlsx", DEFAULT_BAREME, 2026, "Annaba");
+    expect(result?.stats.kinds.AG_AUTRE_SUCC).toBe(1);
+    expect(result?.stats.kinds.AG_INCONNUE).toBe(1);
+    expect(result?.totals.prime).toBe(7200);
+    expect(result?.message).toMatch(/autre succursale/);
+  });
+});

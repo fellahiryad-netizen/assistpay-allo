@@ -1,6 +1,7 @@
 import type { SheetCell, SheetData } from "@/lib/spreadsheet";
 import { round2 } from "@/utils/amounts";
 import { parseLooseDate } from "@/utils/dates";
+import { findAgence, reseauSucc, RESEAU_LABELS, type ReseauSucc } from "@/features/caar/data/reseau";
 
 /** Anomalies relevées dans un fichier de production (libellés repris de l'ancienne version). */
 export const CAAR_FLAGS = {
@@ -23,6 +24,9 @@ export const CAAR_FLAGS = {
   PRIME_ZERO: { label: "Prime à zéro", severity: "info", ask: null },
   PRIME_NEG: { label: "Prime négative (ristourne)", severity: "info", ask: null },
   // Colonne « SORT » (ou état/statut) à IMPAYEE : la ligne n'entre pas dans l'avance 90 % ; elle est conservée dans l'onglet « Impayées » pour la régularisation des 10 %.
+  // Contrôle au réseau CAAR : signalées à l'écran et dans le message, sans effet sur les totaux.
+  AG_AUTRE_SUCC: { label: "Agence d'une autre succursale", severity: "warn", ask: null },
+  AG_INCONNUE: { label: "Code agence absent du réseau CAAR", severity: "warn", ask: null },
   IMPAYE: { label: "Quittance impayée (hors avance 90 %)", severity: "info", ask: null },
 } as const;
 export type CaarFlag = keyof typeof CAAR_FLAGS;
@@ -256,6 +260,10 @@ export interface CaarAnalysis {
   period: { annee: number; mois: number } | null;
   succursale: string;
   message: string;
+  /** Agences du fichier (lignes retenues) rapprochées du réseau CAAR : succursale d'origine ou null si le code est inconnu. */
+  agences: Array<{ agence: string; n: number; prime: number; succ: ReseauSucc | null; nom: string }>;
+  /** Polices à « SORT » impayé : écartées de l'avance 90 %, conservées dans l'onglet « Impayées ». */
+  impayees: { n: number; prime: number };
 }
 
 const MONTHS: ReadonlyArray<[RegExp, number]> = [
@@ -288,7 +296,7 @@ export function detectFromFileName(fileName: string, fallbackYear: number): { pe
  * anomalies (agence, police, prime, immatriculation, doublons, barème), TCD par agence, totaux part ALLO 47 % / avance 90 % / TVA,
  * comparaison au total déclaré et message prêt à envoyer à la succursale.
  */
-export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, bareme: CaarBareme, fallbackYear: number): CaarAnalysis | null {
+export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, bareme: CaarBareme, fallbackYear: number, succursale?: string): CaarAnalysis | null {
   let picked: { sheet: SheetData; header: { row: number; cols: Columns } } | null = null;
   for (const sheet of sheets) {
     const header = findHeader(sheet.rows);
@@ -373,6 +381,22 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
     else if (evaluation.status === "zero") record.flags.push("PRIME_ZERO");
     else if (evaluation.status === "flotte") record.flags.push("PRIME_FLOTTE");
   }
+  const detected = detectFromFileName(fileName, fallbackYear);
+  const ownSucc = reseauSucc(succursale || detected.succursale);
+  const agencyCount = new Map<string, { agence: string; n: number; prime: number }>();
+  for (const record of records) {
+    if (!record.include || !record.agence) continue;
+    const entry = agencyCount.get(record.agence) ?? { agence: record.agence, n: 0, prime: 0 };
+    entry.n += 1;
+    entry.prime = round2(entry.prime + (record.prime ?? 0));
+    agencyCount.set(record.agence, entry);
+    const known = findAgence(record.agence);
+    if (!known) record.flags.push("AG_INCONNUE");
+    else if (ownSucc && known.succ !== ownSucc) record.flags.push("AG_AUTRE_SUCC");
+  }
+  const agences = [...agencyCount.values()]
+    .map((entry) => ({ ...entry, succ: findAgence(entry.agence)?.succ ?? null, nom: findAgence(entry.agence)?.directeur ?? "" }))
+    .sort((a, b) => a.agence.localeCompare(b.agence, "fr", { numeric: true }));
   const retained = records.filter((record) => record.include && record.prime !== null);
   const byAgency = new Map<string, { n: number; prime: number }>();
   for (const record of retained) {
@@ -398,13 +422,17 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
   const tva = round2(av * bareme.rates.tva);
   const kinds: Partial<Record<CaarFlag, number>> = {};
   for (const record of records) for (const flag of record.flags) kinds[flag] = (kinds[flag] ?? 0) + 1;
-  const detected = detectFromFileName(fileName, fallbackYear);
   const askable = (Object.keys(kinds) as CaarFlag[]).filter((flag) => CAAR_FLAGS[flag].ask);
   const parts = askable.map((flag) => {
     const lines = records.filter((record) => record.flags.includes(flag)).map((record) => record.line);
     const shown = lines.slice(0, 12).join(", ");
     return `- ${CAAR_FLAGS[flag].ask} : ${lines.length} ligne${lines.length > 1 ? "s" : ""} (ligne${lines.length > 1 ? "s" : ""} ${shown}${lines.length > 12 ? "…" : ""})`;
   });
+  if (kinds.AG_AUTRE_SUCC && ownSucc) {
+    const foreign = agences.filter((entry) => entry.succ && entry.succ !== ownSucc);
+    parts.push(`- Agences d'une autre succursale que ${RESEAU_LABELS[ownSucc]} : ${foreign.map((entry) => `${entry.agence} (${entry.succ ? RESEAU_LABELS[entry.succ] : "?"}, ${entry.n} ligne${entry.n > 1 ? "s" : ""})`).join(", ")}.`);
+  }
+  if (kinds.AG_INCONNUE) parts.push(`- Codes agence absents du réseau CAAR : ${agences.filter((entry) => !entry.succ).map((entry) => `${entry.agence} (${entry.n} ligne${entry.n > 1 ? "s" : ""})`).join(", ")}.`);
   if (kinds.TOTAL) parts.push(`- Lignes de total ou d'en-tête recopiées dans les données : ligne(s) ${records.filter((record) => record.flags.includes("TOTAL")).map((record) => record.line).join(", ")}. Merci d'envoyer uniquement les lignes de détail, sans totaux.`);
   const message = parts.length
     ? `Bonjour,\n\nAprès contrôle du fichier « ${fileName.replace(/\.(xlsx|xls|xlsm|csv)$/i, "")} », merci de corriger les points suivants :\n\n${parts.join("\n")}\n\nCordialement.`
@@ -420,5 +448,7 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
     period: detected.period,
     succursale: detected.succursale,
     message,
+    agences,
+    impayees: { n: records.filter((record) => record.flags.includes("IMPAYE")).length, prime: round2(records.filter((record) => record.flags.includes("IMPAYE")).reduce((sum, record) => sum + (record.prime ?? 0), 0)) },
   };
 }

@@ -12,6 +12,7 @@ import { CaarBaremeForm } from "@/features/caar/components/caar-bareme-form";
 import { CaarImporter } from "@/features/caar/components/caar-importer";
 import { CAAR_PRODUCTS } from "@/features/caar/services/caar-engine";
 import { getBareme, listProductions } from "@/features/caar/services/caar-service";
+import { RESEAU_CAAR, RESEAU_LABELS, reseauSucc } from "@/features/caar/data/reseau";
 import { listImpayees } from "@/features/caar/services/caar-impayees";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
@@ -25,11 +26,13 @@ export default async function CaarPage({
   const user = await requireUser();
   const raw = await searchParams;
   const asked = Array.isArray(raw.onglet) ? raw.onglet[0] : raw.onglet;
-  const tab = asked === "importer" ? "importer" : asked === "bareme" ? "bareme" : asked === "impayees" ? "impayees" : "productions";
+  const tab = asked === "importer" ? "importer" : asked === "bareme" ? "bareme" : asked === "impayees" ? "impayees" : asked === "reseau" ? "reseau" : "productions";
   const result = await listProductions(user);
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Production CAAR indisponible" message={result.error} />;
   const { items, canEdit } = result.data;
   const baremeResult = tab === "bareme" ? await getBareme(user) : null;
+  const wanted = Array.isArray(raw.succ) ? raw.succ[0] : raw.succ;
+  const wantedSucc = wanted ? reseauSucc(wanted) : null;
   const impayeesResult = tab === "impayees" ? await listImpayees(user) : null;
   const today = todayIso();
   const previousMonth = Number(today.slice(5, 7)) === 1 ? 12 : Number(today.slice(5, 7)) - 1;
@@ -40,12 +43,53 @@ export default async function CaarPage({
       <TabsNav
         tabs={[
           { href: "/caar", label: "Productions contrôlées", active: tab === "productions", count: items.length },
+          { href: "/caar?onglet=reseau", label: "Réseau CAAR", active: tab === "reseau", count: RESEAU_CAAR.length },
           { href: "/caar?onglet=impayees", label: "Impayées (suivi des 10 %)", active: tab === "impayees" },
           ...(canEdit ? [{ href: "/caar?onglet=importer", label: "Contrôler un fichier", active: tab === "importer" }] : []),
           ...(can(user, "CAARB") ? [{ href: "/caar?onglet=bareme", label: "⚙ Barème et taux", active: tab === "bareme" }] : []),
         ]}
       />
-      {tab === "impayees" ? (
+      {tab === "reseau" ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/caar?onglet=reseau" className={buttonVariants({ size: "sm", variant: wantedSucc ? "outline" : "default" })}>
+              Toutes
+            </Link>
+            {(Object.keys(RESEAU_LABELS) as Array<keyof typeof RESEAU_LABELS>).map((key) => (
+              <Link key={key} href={`/caar?onglet=reseau&succ=${key}`} className={buttonVariants({ size: "sm", variant: wantedSucc === key ? "default" : "outline" })}>
+                {RESEAU_LABELS[key]} ({RESEAU_CAAR.filter((agence) => agence.succ === key).length})
+              </Link>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground">Réseau actualisé (mars 2026). Au contrôle d&apos;un fichier, chaque code agence est comparé à ce réseau : une agence d&apos;une autre succursale ou absente du réseau est signalée.</p>
+          <div className="overflow-x-auto rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Succursale</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Directeur / agent</TableHead>
+                  <TableHead>Adresse</TableHead>
+                  <TableHead>Wilaya</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {RESEAU_CAAR.filter((agence) => !wantedSucc || agence.succ === wantedSucc).map((agence) => (
+                  <TableRow key={agence.code}>
+                    <TableCell className="font-medium">{agence.code}</TableCell>
+                    <TableCell>{RESEAU_LABELS[agence.succ]}</TableCell>
+                    <TableCell>{agence.type === "AGD" ? "Agence directe" : "Agent général agréé"}</TableCell>
+                    <TableCell>{agence.directeur}</TableCell>
+                    <TableCell className="max-w-80 truncate">{agence.adresse}</TableCell>
+                    <TableCell>{agence.wilaya}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      ) : tab === "impayees" ? (
         impayeesResult && impayeesResult.success ? (
           impayeesResult.data.rows.length === 0 ? (
             <StateMessage kind="empty" title="Aucune police impayée conservée" message="Les polices dont la colonne « SORT » indique IMPAYEE sont écartées de l'avance 90 % et conservées ici quand un fichier est contrôlé. Redéposez le fichier d'un mois déjà contrôlé pour les retrouver." />

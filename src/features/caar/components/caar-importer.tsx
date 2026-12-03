@@ -12,6 +12,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CAAR_BRANCHES } from "@/features/caar/schemas";
+import { RESEAU_LABELS, reseauSucc } from "@/features/caar/data/reseau";
 import type { CaarPreview } from "@/features/caar/services/caar-service";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
@@ -65,6 +66,9 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
     });
   }
 
+  const own = reseauSucc(succursale);
+  const foreign = own && preview ? preview.agences.filter((entry) => entry.succ && entry.succ !== own) : [];
+  const unknown = preview ? preview.agences.filter((entry) => !entry.succ) : [];
   const declared = preview?.declared;
   const gap = declared ? Math.round((preview.totals.prime - declared.prime) * 100) / 100 : 0;
 
@@ -102,6 +106,22 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
             </Notice>
           ) : null}
           {preview.gap ? <GapDetail gap={preview.gap} /> : null}
+          {preview.impayees.n > 0 ? (
+            <Notice tone="warning">
+              {preview.impayees.n} police(s) impayée(s) (colonne « SORT ») pour {formatDA(preview.impayees.prime)} de prime nette : elles sont écartées de l&apos;avance 90 % et conservées à l&apos;enregistrement dans l&apos;onglet « Impayées (suivi des 10 %) » pour être retrouvées dans la régularisation.
+            </Notice>
+          ) : null}
+          {own ? (
+            foreign.length === 0 && unknown.length === 0 ? (
+              <Notice tone="success">Réseau CAAR : toutes les agences du fichier appartiennent à la succursale {RESEAU_LABELS[own]}.</Notice>
+            ) : (
+              <Notice tone="warning">
+                Réseau CAAR :{" "}
+                {foreign.length ? `${foreign.length} agence(s) d'une autre succursale que ${RESEAU_LABELS[own]} : ${foreign.map((entry) => `${entry.agence} (${entry.succ ? RESEAU_LABELS[entry.succ] : "?"}, ${entry.n} ligne${entry.n > 1 ? "s" : ""})`).join(", ")}. ` : ""}
+                {unknown.length ? `${unknown.length} code(s) absent(s) du réseau : ${unknown.map((entry) => `${entry.agence} (${entry.n} ligne${entry.n > 1 ? "s" : ""})`).join(", ")}.` : ""}
+              </Notice>
+            )
+          ) : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field id="caar-succ" label="Succursale">
               <NativeSelect id="caar-succ" value={succursale} onChange={(event) => setSuccursale(event.target.value)}>
