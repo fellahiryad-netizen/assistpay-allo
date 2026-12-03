@@ -12,6 +12,7 @@ import { CaarBaremeForm } from "@/features/caar/components/caar-bareme-form";
 import { CaarImporter } from "@/features/caar/components/caar-importer";
 import { CAAR_PRODUCTS } from "@/features/caar/services/caar-engine";
 import { getBareme, listProductions } from "@/features/caar/services/caar-service";
+import { listImpayees } from "@/features/caar/services/caar-impayees";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
 
@@ -24,11 +25,12 @@ export default async function CaarPage({
   const user = await requireUser();
   const raw = await searchParams;
   const asked = Array.isArray(raw.onglet) ? raw.onglet[0] : raw.onglet;
-  const tab = asked === "importer" ? "importer" : asked === "bareme" ? "bareme" : "productions";
+  const tab = asked === "importer" ? "importer" : asked === "bareme" ? "bareme" : asked === "impayees" ? "impayees" : "productions";
   const result = await listProductions(user);
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Production CAAR indisponible" message={result.error} />;
   const { items, canEdit } = result.data;
   const baremeResult = tab === "bareme" ? await getBareme(user) : null;
+  const impayeesResult = tab === "impayees" ? await listImpayees(user) : null;
   const today = todayIso();
   const previousMonth = Number(today.slice(5, 7)) === 1 ? 12 : Number(today.slice(5, 7)) - 1;
   const previousYear = Number(today.slice(5, 7)) === 1 ? Number(today.slice(0, 4)) - 1 : Number(today.slice(0, 4));
@@ -38,11 +40,88 @@ export default async function CaarPage({
       <TabsNav
         tabs={[
           { href: "/caar", label: "Productions contrôlées", active: tab === "productions", count: items.length },
+          { href: "/caar?onglet=impayees", label: "Impayées (suivi des 10 %)", active: tab === "impayees" },
           ...(canEdit ? [{ href: "/caar?onglet=importer", label: "Contrôler un fichier", active: tab === "importer" }] : []),
           ...(can(user, "CAARB") ? [{ href: "/caar?onglet=bareme", label: "⚙ Barème et taux", active: tab === "bareme" }] : []),
         ]}
       />
-      {tab === "bareme" ? (
+      {tab === "impayees" ? (
+        impayeesResult && impayeesResult.success ? (
+          impayeesResult.data.rows.length === 0 ? (
+            <StateMessage kind="empty" title="Aucune police impayée conservée" message="Les polices dont la colonne « SORT » indique IMPAYEE sont écartées de l'avance 90 % et conservées ici quand un fichier est contrôlé. Redéposez le fichier d'un mois déjà contrôlé pour les retrouver." />
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="max-w-3xl text-sm text-muted-foreground">
+                  Polices impayées des fichiers de production : elles ne sont pas dans l&apos;avance 90 %. Elles restent ici jusqu&apos;à ce qu&apos;elles réapparaissent dans un fichier de régularisation (CAAR Régul 10 %).
+                </p>
+                {can(user, "A_EXPORT", "EDIT") ? (
+                  <a href="/api/caar/impayees" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                    Exporter en Excel
+                  </a>
+                ) : null}
+              </div>
+              <div className="overflow-x-auto rounded-lg border bg-card">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Succursale</TableHead>
+                      <TableHead className="text-right">Polices impayées</TableHead>
+                      <TableHead className="text-right">Prime nette</TableHead>
+                      <TableHead className="text-right">Retrouvées en régul</TableHead>
+                      <TableHead className="text-right">À suivre</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {impayeesResult.data.synthese.map((s) => (
+                      <TableRow key={s.succursale}>
+                        <TableCell className="font-medium">{s.succursale}</TableCell>
+                        <TableCell className="text-right tabular-nums">{s.n}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatDA(s.prime)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{s.retrouvees}</TableCell>
+                        <TableCell className="text-right font-medium tabular-nums">{s.n - s.retrouvees}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="overflow-x-auto rounded-lg border bg-card">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Succursale</TableHead>
+                      <TableHead>Période</TableHead>
+                      <TableHead>Agence</TableHead>
+                      <TableHead>Police</TableHead>
+                      <TableHead>Assuré</TableHead>
+                      <TableHead>Immatriculation</TableHead>
+                      <TableHead className="text-right">Prime nette</TableHead>
+                      <TableHead>Régularisation 10 %</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {impayeesResult.data.rows.slice(0, 1000).map((r) => (
+                      <TableRow key={`${r.succursale}-${r.annee}-${r.mois}-${r.ligne}`}>
+                        <TableCell>{r.succursale}</TableCell>
+                        <TableCell className="whitespace-nowrap">{r.periode}</TableCell>
+                        <TableCell>{r.agence}</TableCell>
+                        <TableCell className="whitespace-nowrap">{r.police}</TableCell>
+                        <TableCell>{r.nom}</TableCell>
+                        <TableCell className="whitespace-nowrap">{r.immat}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatDA(r.prime)}</TableCell>
+                        <TableCell>{r.retrouvee ? <Badge variant="success">Retrouvée en {r.retrouvee}</Badge> : <Badge variant="warning">À suivre</Badge>}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {impayeesResult.data.rows.length > 1000 ? <p className="text-xs text-muted-foreground">1 000 premières lignes affichées sur {impayeesResult.data.rows.length} : l&apos;export Excel contient tout.</p> : null}
+            </div>
+          )
+        ) : (
+          <StateMessage kind="error" title="Impayées indisponibles" message={impayeesResult && !impayeesResult.success ? impayeesResult.error : "Erreur."} />
+        )
+      ) : tab === "bareme" ? (
         baremeResult && baremeResult.success ? (
           <CaarBaremeForm initial={baremeResult.data.bareme} canEdit={baremeResult.data.canEdit} products={CAAR_PRODUCTS.map(({ id, label, cg }) => ({ id, label, cg }))} />
         ) : (

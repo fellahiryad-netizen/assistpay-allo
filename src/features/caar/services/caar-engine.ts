@@ -22,6 +22,8 @@ export const CAAR_FLAGS = {
   TUNISIE_NZ: { label: "Police Tunisie avec une prime non nulle", severity: "warn", ask: "Police Tunisie dont la prime n'est pas à 0" },
   PRIME_ZERO: { label: "Prime à zéro", severity: "info", ask: null },
   PRIME_NEG: { label: "Prime négative (ristourne)", severity: "info", ask: null },
+  // Colonne « SORT » (ou état/statut) à IMPAYEE : la ligne n'entre pas dans l'avance 90 % ; elle est conservée dans l'onglet « Impayées » pour la régularisation des 10 %.
+  IMPAYE: { label: "Quittance impayée (hors avance 90 %)", severity: "info", ask: null },
 } as const;
 export type CaarFlag = keyof typeof CAAR_FLAGS;
 
@@ -125,7 +127,7 @@ const ROLE_TESTS: ReadonlyArray<[string, (header: string) => boolean]> = [
   ["immat", (h) => h.includes("immat") || h.includes("matric") || /^(n )?im+[aeiou]?[rt]/.test(h)],
   ["formule", (h) => /formule|^form$|^formul|^garantie$/.test(h)],
   ["codegar", (h) => /codegara|^code gar/.test(h)],
-  ["etat", (h) => /^etat|^statut/.test(h)],
+  ["etat", (h) => /^etat|^statut|^sort$/.test(h)],
 ];
 const CALC_RE = /47|90|tva|ttc|part|avance|allo|assisteur|%/;
 
@@ -340,7 +342,11 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
       if (!record.immat && (header.cols.immat ?? -1) >= 0) flags.push("IMM_MISSING");
       if (!record.nom && (header.cols.nom ?? -1) >= 0) flags.push("NOM_MISSING");
       if (effet && echeance && echeance < effet) flags.push("DATE_ORDER");
-      if (/annul|non encaiss|impay/.test(norm(col(row, "etat")))) flags.push("ETAT_KO");
+      const etat = norm(col(row, "etat"));
+      if (/impay/.test(etat)) {
+        flags.push("IMPAYE");
+        record.include = false;
+      } else if (/annul|non encaiss/.test(etat)) flags.push("ETAT_KO");
       if (product === "TUNISIE") {
         flags.push("TUNISIE");
         if (prime !== null && prime !== 0) flags.push("TUNISIE_NZ");
