@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
-import { caarBaremeSchema, caarSaveSchema, type CaarBaremeInput } from "@/features/caar/schemas";
+import { caarAgenceSchema, caarBaremeSchema, caarSaveSchema, type CaarAgenceInput, type CaarBaremeInput } from "@/features/caar/schemas";
 import type { CaarBareme } from "@/features/caar/services/caar-engine";
+import type { ReseauAjout } from "@/features/caar/data/reseau";
+import { addAgence } from "@/features/caar/services/caar-reseau";
 import { previewProduction, saveBareme, saveProduction, type CaarPreview } from "@/features/caar/services/caar-service";
 import { fail, type ActionResult } from "@/types";
 
@@ -36,6 +38,13 @@ export async function saveCaarBaremeAction(input: CaarBaremeInput): Promise<Acti
       rates: { allo: hundredth(data.rates.allo), av: hundredth(data.rates.av), tva: hundredth(data.rates.tva) },
     });
   });
+  if (result.success) revalidatePath("/caar", "layout");
+  return result;
+}
+
+/** Ajoute au réseau CAAR une agence rencontrée dans un fichier mais absente du réseau (traçabilité : auteur, date, fichier). */
+export async function addCaarAgenceAction(input: CaarAgenceInput): Promise<ActionResult<ReseauAjout>> {
+  const result = await runAction(caarAgenceSchema, input, (actor, data) => addAgence(actor, data));
   if (result.success) revalidatePath("/caar", "layout");
   return result;
 }

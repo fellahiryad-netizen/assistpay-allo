@@ -204,6 +204,20 @@ export function findAgence(code: unknown): ReseauAgence | undefined {
   return BY_KEY.get(reseauKey(code));
 }
 
+/** Agence ajoutée à la main au réseau (avec sa traçabilité). */
+export interface ReseauAjout extends ReseauAgence {
+  ajoutePar: string;
+  ajouteLe: string;
+  /** Fichier de production dans lequel le code a été rencontré. */
+  fichier: string;
+}
+
+/** Recherche d'agence qui tient compte des agences ajoutées à la main (elles passent avant le réseau d'origine). */
+export function makeFinder(ajouts: readonly ReseauAgence[]): (code: unknown) => ReseauAgence | undefined {
+  const extra = new Map(ajouts.map((agence) => [reseauKey(agence.code), agence] as const));
+  return (code) => extra.get(reseauKey(code)) ?? BY_KEY.get(reseauKey(code));
+}
+
 /** Clé de succursale (« Cheraga », « Alger Bouzaréah »… → « BOUZAREAH »), null si elle n'est pas reconnue. */
 export function reseauSucc(name: string): ReseauSucc | null {
   const text = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();

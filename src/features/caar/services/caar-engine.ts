@@ -1,7 +1,7 @@
 import type { SheetCell, SheetData } from "@/lib/spreadsheet";
 import { round2 } from "@/utils/amounts";
 import { parseLooseDate } from "@/utils/dates";
-import { findAgence, reseauSucc, RESEAU_LABELS, type ReseauSucc } from "@/features/caar/data/reseau";
+import { makeFinder, reseauSucc, RESEAU_LABELS, type ReseauAgence, type ReseauSucc } from "@/features/caar/data/reseau";
 
 /** Anomalies relevées dans un fichier de production (libellés repris de l'ancienne version). */
 export const CAAR_FLAGS = {
@@ -296,7 +296,7 @@ export function detectFromFileName(fileName: string, fallbackYear: number): { pe
  * anomalies (agence, police, prime, immatriculation, doublons, barème), TCD par agence, totaux part ALLO 47 % / avance 90 % / TVA,
  * comparaison au total déclaré et message prêt à envoyer à la succursale.
  */
-export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, bareme: CaarBareme, fallbackYear: number, succursale?: string): CaarAnalysis | null {
+export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, bareme: CaarBareme, fallbackYear: number, succursale?: string, ajouts: readonly ReseauAgence[] = []): CaarAnalysis | null {
   let picked: { sheet: SheetData; header: { row: number; cols: Columns } } | null = null;
   for (const sheet of sheets) {
     const header = findHeader(sheet.rows);
@@ -383,6 +383,7 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
   }
   const detected = detectFromFileName(fileName, fallbackYear);
   const ownSucc = reseauSucc(succursale || detected.succursale);
+  const findAgence = makeFinder(ajouts);
   const agencyCount = new Map<string, { agence: string; n: number; prime: number }>();
   for (const record of records) {
     if (!record.include || !record.agence) continue;

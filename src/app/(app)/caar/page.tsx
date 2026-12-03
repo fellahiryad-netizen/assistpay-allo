@@ -13,6 +13,7 @@ import { CaarImporter } from "@/features/caar/components/caar-importer";
 import { CAAR_PRODUCTS } from "@/features/caar/services/caar-engine";
 import { getBareme, listProductions } from "@/features/caar/services/caar-service";
 import { RESEAU_CAAR, RESEAU_LABELS, reseauSucc } from "@/features/caar/data/reseau";
+import { listAjouts } from "@/features/caar/services/caar-reseau";
 import { listImpayees } from "@/features/caar/services/caar-impayees";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
@@ -33,6 +34,8 @@ export default async function CaarPage({
   const baremeResult = tab === "bareme" ? await getBareme(user) : null;
   const wanted = Array.isArray(raw.succ) ? raw.succ[0] : raw.succ;
   const wantedSucc = wanted ? reseauSucc(wanted) : null;
+  const ajouts = tab === "reseau" ? await listAjouts(user) : null;
+  const ajoutList = ajouts && ajouts.success ? ajouts.data : [];
   const impayeesResult = tab === "impayees" ? await listImpayees(user) : null;
   const today = todayIso();
   const previousMonth = Number(today.slice(5, 7)) === 1 ? 12 : Number(today.slice(5, 7)) - 1;
@@ -75,13 +78,13 @@ export default async function CaarPage({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {RESEAU_CAAR.filter((agence) => !wantedSucc || agence.succ === wantedSucc).map((agence) => (
+                {[...ajoutList, ...RESEAU_CAAR].filter((agence) => !wantedSucc || agence.succ === wantedSucc).map((agence) => (
                   <TableRow key={agence.code}>
-                    <TableCell className="font-medium">{agence.code}</TableCell>
+                    <TableCell className="font-medium">{agence.code}{"ajouteLe" in agence ? <Badge variant="accent" className="ml-2">Ajoutée</Badge> : null}</TableCell>
                     <TableCell>{RESEAU_LABELS[agence.succ]}</TableCell>
                     <TableCell>{agence.type === "AGD" ? "Agence directe" : "Agent général agréé"}</TableCell>
                     <TableCell>{agence.directeur}</TableCell>
-                    <TableCell className="max-w-80 truncate">{agence.adresse}</TableCell>
+                    <TableCell className="max-w-80 truncate">{"ajouteLe" in agence ? `Ajoutée par ${agence.ajoutePar} le ${agence.ajouteLe.slice(0, 10).split("-").reverse().join("/")}${agence.fichier ? ` (fichier ${agence.fichier})` : ""}` : agence.adresse}</TableCell>
                     <TableCell>{agence.wilaya}</TableCell>
                   </TableRow>
                 ))}

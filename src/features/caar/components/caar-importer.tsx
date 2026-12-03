@@ -3,7 +3,7 @@
 import { GapDetail } from "@/features/caar/components/gap-detail";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { previewCaarAction, saveCaarAction } from "@/app/actions/caar-actions";
+import { addCaarAgenceAction, previewCaarAction, saveCaarAction } from "@/app/actions/caar-actions";
 import { FileDrop } from "@/components/common/file-drop";
 import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CAAR_BRANCHES } from "@/features/caar/schemas";
-import { RESEAU_LABELS, reseauSucc } from "@/features/caar/data/reseau";
+import { RESEAU_LABELS, reseauSucc, type ReseauSucc } from "@/features/caar/data/reseau";
 import type { CaarPreview } from "@/features/caar/services/caar-service";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
@@ -48,6 +48,19 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
         setMois(String(result.data.period.mois));
       }
       if (result.data.succursale) setSuccursale(result.data.succursale);
+    });
+  }
+
+  function addAgency(code: string, succ: ReseauSucc, type: "AGD" | "AGA", directeur: string): void {
+    if (!file) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await addCaarAgenceAction({ code, succ, type, directeur, adresse: "", wilaya: "", fichier: file.name });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      choose(file);
     });
   }
 
@@ -106,6 +119,14 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
             </Notice>
           ) : null}
           {preview.gap ? <GapDetail gap={preview.gap} /> : null}
+          {unknown.length ? (
+            <div className="flex flex-col gap-2 rounded-md border p-3">
+              <p className="text-sm font-medium">Agences absentes du réseau : à ajouter pour garder leur traçabilité (qui l&apos;a ajoutée, quand, dans quel fichier).</p>
+              {unknown.map((entry) => (
+                <NewAgencyRow key={entry.agence} code={entry.agence} lignes={entry.n} defaultSucc={own} disabled={pending} onAdd={addAgency} />
+              ))}
+            </div>
+          ) : null}
           {preview.impayees.n > 0 ? (
             <Notice tone="warning">
               {preview.impayees.n} police(s) impayée(s) (colonne « SORT ») pour {formatDA(preview.impayees.prime)} de prime nette : elles sont écartées de l&apos;avance 90 % et conservées à l&apos;enregistrement dans l&apos;onglet « Impayées (suivi des 10 %) » pour être retrouvées dans la régularisation.
@@ -153,6 +174,36 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
           </div>
         </Card>
       ) : null}
+    </div>
+  );
+}
+
+/** Ligne d'ajout d'une agence absente du réseau : succursale, type et nom du directeur ou de l'agent (facultatif). */
+function NewAgencyRow({ code, lignes, defaultSucc, disabled, onAdd }: Readonly<{ code: string; lignes: number; defaultSucc: ReseauSucc | null; disabled: boolean; onAdd: (code: string, succ: ReseauSucc, type: "AGD" | "AGA", directeur: string) => void }>): React.JSX.Element {
+  const [succ, setSucc] = useState<ReseauSucc | "">(defaultSucc ?? "");
+  const [type, setType] = useState<"AGD" | "AGA">("AGD");
+  const [directeur, setDirecteur] = useState("");
+  return (
+    <div className="flex flex-wrap items-end gap-2 text-sm">
+      <span className="min-w-28 font-medium">
+        {code} <span className="font-normal text-muted-foreground">({lignes} ligne{lignes > 1 ? "s" : ""})</span>
+      </span>
+      <NativeSelect aria-label={`Succursale de l'agence ${code}`} value={succ} onChange={(event) => setSucc(event.target.value as ReseauSucc | "")}>
+        <option value="">Succursale…</option>
+        {(Object.keys(RESEAU_LABELS) as ReseauSucc[]).map((key) => (
+          <option key={key} value={key}>
+            {RESEAU_LABELS[key]}
+          </option>
+        ))}
+      </NativeSelect>
+      <NativeSelect aria-label={`Type de l'agence ${code}`} value={type} onChange={(event) => setType(event.target.value === "AGA" ? "AGA" : "AGD")}>
+        <option value="AGD">Agence directe</option>
+        <option value="AGA">Agent général agréé</option>
+      </NativeSelect>
+      <Input aria-label={`Directeur ou agent de l'agence ${code}`} placeholder="Directeur / agent (facultatif)" value={directeur} onChange={(event) => setDirecteur(event.target.value)} className="w-56" />
+      <Button type="button" variant="outline" disabled={disabled || !succ} onClick={() => succ && onAdd(code, succ, type, directeur)}>
+        Ajouter au réseau
+      </Button>
     </div>
   );
 }

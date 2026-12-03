@@ -5,6 +5,7 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { CAAR_FLAGS, DEFAULT_BAREME, DEFAULT_OPTIONS, DEFAULT_RATES, analyseCaarWorkbook, type CaarAnalysis, type CaarBareme, type CaarFlag } from "@/features/caar/services/caar-engine";
 import { reseauSucc } from "@/features/caar/data/reseau";
+import { loadAjouts } from "@/features/caar/services/caar-reseau";
 import { explainGap, type CaarGapDetail, type GapRow } from "@/features/caar/services/caar-gap";
 import { logAction } from "@/features/journal/services/journal-service";
 import { fail, ok, type ActionResult } from "@/types";
@@ -209,7 +210,7 @@ export async function previewProduction(actor: AuthUser, file: CaarFile): Promis
     console.error("[caar] lecture :", error);
     return fail(`Le fichier « ${file.name} » n'a pas pu être lu.`, "VALIDATION");
   }
-  const analysis = analyseCaarWorkbook(sheets, file.name, await loadBareme(), Number(todayIso().slice(0, 4)));
+  const analysis = analyseCaarWorkbook(sheets, file.name, await loadBareme(), Number(todayIso().slice(0, 4)), undefined, await loadAjouts());
   if (!analysis) return fail("Colonnes non reconnues : il faut au moins le code agence, la prime et la police, le nom ou l'immatriculation.", "VALIDATION");
   const { records, ...rest } = analysis;
   const gap = explainGap(records, analysis.declared?.prime ?? null, analysis.declared?.line ?? null, analysis.totals.prime);
@@ -230,7 +231,7 @@ export async function saveProduction(actor: AuthUser, file: CaarFile, override: 
     console.error("[caar] lecture :", error);
     return fail(`Le fichier « ${file.name} » n'a pas pu être lu.`, "VALIDATION");
   }
-  const analysis = analyseCaarWorkbook(sheets, file.name, await loadBareme(), override.annee, override.succursale);
+  const analysis = analyseCaarWorkbook(sheets, file.name, await loadBareme(), override.annee, override.succursale, await loadAjouts());
   if (!analysis) return fail("Colonnes non reconnues : il faut au moins le code agence, la prime et la police, le nom ou l'immatriculation.", "VALIDATION");
   const legacyId = `caar-${override.succursale.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${override.annee}-${String(override.mois).padStart(2, "0")}`;
   const existing = await db.caarProduction.findUnique({ where: { legacyId } });
