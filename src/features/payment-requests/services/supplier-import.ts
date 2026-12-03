@@ -1,3 +1,4 @@
+import { notifyNewDuplicates, urgentDuplicateKeys } from "@/features/invoices/services/duplicate-service";
 import { db } from "@/lib/db";
 import { mentionsRefund, REFUND_NATURE } from "@/features/refunds/lib/refunds";
 import { readWorkbook, writeWorkbook, type SheetCell, type SheetData } from "@/lib/spreadsheet";
@@ -286,7 +287,7 @@ export async function previewSupplierImport(actor: AuthUser, file: SupplierFile)
  * Applique l'import : chaque facture est créée en Débit (en attente, déposée aujourd'hui) et sa demande de paiement
  * est créée à la suite des numéros existants (statut « à valider », ou « émise » si tout est déjà réglé).
  */
-export async function applySupplierImport(actor: AuthUser, file: SupplierFile): Promise<ActionResult<{ invoices: number; requests: string[] }>> {
+async function applySupplierImportCore(actor: AuthUser, file: SupplierFile): Promise<ActionResult<{ invoices: number; requests: string[] }>> {
   const built = await buildPlan(actor, file);
   if (!built.success) return built;
   const { groups } = built.data;
@@ -366,4 +367,12 @@ export async function applySupplierImport(actor: AuthUser, file: SupplierFile): 
     console.error("[canevas] import :", error);
     return fail(`L'import s'est arrêté (${count} facture(s) déjà créée(s)). Relancez-le : les factures déjà créées seront ignorées.`, "DATABASE");
   }
+}
+
+/** Import du canevas fournisseurs ; prévient les administrateurs si l'import crée des doublons de factures fournisseurs. */
+export async function applySupplierImport(actor: AuthUser, file: SupplierFile): Promise<ActionResult<{ invoices: number; requests: string[] }>> {
+  const before = await urgentDuplicateKeys(actor);
+  const result = await applySupplierImportCore(actor, file);
+  if (result.success) await notifyNewDuplicates(actor, before, "import du canevas fournisseurs");
+  return result;
 }

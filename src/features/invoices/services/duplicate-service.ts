@@ -1,6 +1,7 @@
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { findDuplicates, type DuplicateCandidate, type DuplicateGroup } from "@/features/invoices/lib/duplicates";
+import { notifyAdmins } from "@/features/system/services/admin-notices";
 import { logAction } from "@/features/journal/services/journal-service";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
@@ -83,5 +84,28 @@ export async function restoreDuplicates(actor: AuthUser): Promise<ActionResult<t
   } catch (error) {
     console.error("[factures] remise des doublons :", error);
     return fail("Les groupes n'ont pas pu être remis dans la liste.", "DATABASE");
+  }
+}
+
+/** Clés des groupes de doublons à régler (une facture au moins reste à payer) : instantané pris avant un import. */
+export async function urgentDuplicateKeys(actor: AuthUser): Promise<Set<string>> {
+  const view = await listDuplicates(actor);
+  return new Set(view.success ? view.data.groups.filter((g) => g.urgent).map((g) => g.key) : []);
+}
+
+/** Après un import : prévient les administrateurs si des doublons à régler sont apparus (sans jamais bloquer l'import). */
+export async function notifyNewDuplicates(actor: AuthUser, before: ReadonlySet<string>, source: string): Promise<void> {
+  try {
+    const view = await listDuplicates(actor);
+    if (!view.success) return;
+    const fresh = view.data.groups.filter((g) => g.urgent && !before.has(g.key));
+    if (!fresh.length) return;
+    await notifyAdmins({
+      titre: `${fresh.length} doublon(s) possible(s) créé(s) par ${source}`,
+      lignes: [...fresh.slice(0, 8).map((g) => `${g.tiers} : ${g.reason}`), ...(fresh.length > 8 ? [`… et ${fresh.length - 8} autre(s)`] : []), "À vérifier dans Factures fournisseurs > Doublons."],
+      par: actor.name,
+    });
+  } catch (error) {
+    console.error("[factures] alerte doublons après import :", error);
   }
 }

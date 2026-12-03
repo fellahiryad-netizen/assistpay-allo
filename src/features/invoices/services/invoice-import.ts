@@ -1,3 +1,4 @@
+import { notifyNewDuplicates, urgentDuplicateKeys } from "@/features/invoices/services/duplicate-service";
 import { db } from "@/lib/db";
 import { readWorkbook, type SheetCell, type SheetData } from "@/lib/spreadsheet";
 import type { Invoice, Prisma } from "@/generated/prisma/client";
@@ -512,7 +513,7 @@ export async function previewInvoiceImport(actor: AuthUser, file: ImportFile): P
  * Applique l'import. Pour un classeur partenaires, `selected` liste les feuilles cochées (toutes celles proposées par défaut).
  * Les montants du suivi ne sont jamais réécrits, sauf correction explicitement cochée d'une facture partenaire.
  */
-export async function applyInvoiceImport(actor: AuthUser, file: ImportFile, selected: string[] | null): Promise<ActionResult<{ created: number; updated: number }>> {
+async function applyInvoiceImportCore(actor: AuthUser, file: ImportFile, selected: string[] | null): Promise<ActionResult<{ created: number; updated: number }>> {
   const guard = guardAccess(actor);
   if (!guard.success) return guard;
   try {
@@ -583,4 +584,12 @@ export async function applyInvoiceImport(actor: AuthUser, file: ImportFile, sele
     console.error("[import factures] application :", error);
     return fail("L'import a échoué. Les lignes déjà enregistrées restent en place : relancez l'import, il ne crée jamais deux fois la même facture.");
   }
+}
+
+/** Import du fichier de facturation ; prévient les administrateurs si l'import crée des doublons de factures fournisseurs. */
+export async function applyInvoiceImport(actor: AuthUser, file: ImportFile, selected: string[] | null): Promise<ActionResult<{ created: number; updated: number }>> {
+  const before = await urgentDuplicateKeys(actor);
+  const result = await applyInvoiceImportCore(actor, file, selected);
+  if (result.success) await notifyNewDuplicates(actor, before, "import du fichier de facturation");
+  return result;
 }
