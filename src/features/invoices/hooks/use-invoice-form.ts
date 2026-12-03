@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { createInvoiceAction, updateInvoiceAction } from "@/app/actions/invoice-actions";
 import { suggestActivity, type Activity } from "@/features/invoices/lib/activity";
+import { bdgSplitAmounts, dossiersFromFrais } from "@/features/invoices/lib/bdg-split";
 import { invoiceInputSchema } from "@/features/invoices/schemas";
 import type { InvoiceDTO, InvoiceStatusKey, PaymentModeKey, SensKey } from "@/features/invoices/types";
 
@@ -24,6 +25,9 @@ export interface InvoiceFormValues {
   nature: string;
   succursale: string;
   periode: string;
+  /** Facture BDG scindée : débours TTC (texte) et nombre de dossiers ; vides pour les autres factures. */
+  debours: string;
+  dossiers: string;
   /** Activité (facture fournisseur) ; vide tant qu'elle n'est pas choisie ni suggérée. */
   activite: Activity | "";
 }
@@ -59,6 +63,8 @@ export function initialInvoiceValues(invoice: InvoiceDTO | null, sens: SensKey |
       nature: "",
       succursale: "",
       periode: "",
+      debours: "",
+      dossiers: "",
       activite: "",
     };
   }
@@ -78,6 +84,8 @@ export function initialInvoiceValues(invoice: InvoiceDTO | null, sens: SensKey |
     nature: invoice.nature,
     succursale: invoice.succursale,
     periode: invoice.periode,
+    debours: invoice.debours !== null || invoice.frais !== null ? String(invoice.debours ?? 0) : "",
+    dossiers: invoice.debours !== null || invoice.frais !== null ? String(dossiersFromFrais(invoice.frais ?? 0) ?? "") : "",
     activite: invoice.activite ?? "",
   };
 }
@@ -86,7 +94,7 @@ export function initialInvoiceValues(invoice: InvoiceDTO | null, sens: SensKey |
  * Logique du formulaire de facture : validation Zod côté navigateur (messages par champ),
  * puis enregistrement par server action et retour sur la fiche.
  */
-export function useInvoiceForm(initial: InvoiceFormValues, invoiceId: string | null, activityChosen = false): UseInvoiceForm {
+export function useInvoiceForm(initial: InvoiceFormValues, invoiceId: string | null, activityChosen = false, split = false): UseInvoiceForm {
   const router = useRouter();
   const [values, setValues] = useState<InvoiceFormValues>(initial);
   const [errors, setErrors] = useState<InvoiceFormErrors>({});
@@ -105,7 +113,9 @@ export function useInvoiceForm(initial: InvoiceFormValues, invoiceId: string | n
   }
 
   function submit(): void {
-    const payload = { ...values, montant: values.montant.replace(/\s/g, "").replace(",", "."), activite: values.sens === "DEBIT" && values.activite ? values.activite : undefined };
+    const number = (text: string): number => Number(text.replace(/\s/g, "").replace(",", ".")) || 0;
+    const amounts = split ? bdgSplitAmounts(number(values.debours), Math.round(number(values.dossiers))) : null;
+    const payload = { ...values, montant: amounts ? String(amounts.total) : values.montant.replace(/\s/g, "").replace(",", "."), debours: amounts ? number(values.debours) : undefined, dossiers: amounts ? number(values.dossiers) : undefined, activite: values.sens === "DEBIT" && values.activite ? values.activite : undefined };
     const parsed = invoiceInputSchema.safeParse(payload);
     if (!parsed.success) {
       const next: InvoiceFormErrors = {};

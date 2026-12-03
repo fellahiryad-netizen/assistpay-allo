@@ -65,3 +65,18 @@ describe("frais et débours saisis à part (BDG)", () => {
     expect(w.some((x) => /supérieurs aux débours/.test(x.text))).toBe(true);
   });
 });
+
+describe("modification d'une facture BDG scindée", () => {
+  it("55 dossiers : 44 000 HT, 52 360 TTC ; total avec les débours", async () => {
+    const { bdgSplitAmounts, bdgSplitProblem, dossiersFromFrais } = await import("@/features/invoices/lib/bdg-split");
+    const a = bdgSplitAmounts(2367588.3, 55);
+    expect(a).toMatchObject({ fraisHT: 44000, fraisTTC: 52360, total: 2419948.3 });
+    expect(bdgSplitProblem(a)).toBeNull();
+    expect(dossiersFromFrais(52360)).toBe(55);
+    expect(dossiersFromFrais(2271667.4)).toBeNull();
+  });
+  it("refuse des frais supérieurs aux débours", async () => {
+    const { bdgSplitAmounts, bdgSplitProblem } = await import("@/features/invoices/lib/bdg-split");
+    expect(bdgSplitProblem(bdgSplitAmounts(1000, 55))).toMatch(/ne peuvent pas dépasser/);
+  });
+});

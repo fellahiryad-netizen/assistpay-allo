@@ -12,6 +12,7 @@ import type { AuthUser } from "@/features/access/types";
 import type { InvoiceInput, InvoiceQuery, MarkPaidInput, SetStatusInput } from "@/features/invoices/schemas";
 import { activityOf, activityToStore, explicitActivityOf, ACTIVITY_LABELS, type Activity } from "@/features/invoices/lib/activity";
 import { activityHintsFor, loadActivityHints } from "@/features/invoices/services/activity-hints";
+import { bdgSplitAmounts, bdgSplitProblem } from "@/features/invoices/lib/bdg-split";
 import { extraWithActivity } from "@/features/invoices/services/invoice-extra";
 import { toInvoiceDTO, decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { canOnInvoice, invoiceYear, isPayrollInvoice, moduleForSens, visibleSens } from "@/features/invoices/services/invoice-rules";
@@ -471,8 +472,18 @@ export async function updateInvoice(actor: AuthUser, id: string, input: InvoiceI
     // On n'écrit pas une activité simplement déduite (elle resterait figée si la catégorie change) : seulement un choix explicite ou différent.
     const deduced = activityOf({ categorie: input.categorie, nature: input.nature, tiers: input.tiers, libelle: input.libelle }, await loadActivityHints());
     const toStore = input.sens === "DEBIT" && input.activite ? activityToStore(input.activite, explicitActivityOf(current.extra) !== null, deduced) : null;
-    const extra = toStore ? { extra: extraWithActivity(current.extra, toStore) } : {};
-    const row = await guardedUpdate(current, { ...data, ...extra, classe: current.classe ?? data.classe, updatedById: actor.id });
+    let extra: { extra?: Prisma.InputJsonObject } = toStore ? { extra: extraWithActivity(current.extra, toStore) } : {};
+    let split: { montant: number; debours: number; frais: number } | null = null;
+    // Facture BDG scindée (débours + frais de gestion) : débours TTC et nombre de dossiers saisis à part, frais = dossiers × 800 DA HT + TVA, total recalculé.
+    if (input.debours !== undefined && input.dossiers !== undefined && (current.debours !== null || current.frais !== null)) {
+      const amounts = bdgSplitAmounts(input.debours, input.dossiers);
+      const problem = bdgSplitProblem(amounts);
+      if (problem) return fail(problem, "VALIDATION");
+      split = { montant: amounts.total, debours: amounts.deboursTTC, frais: amounts.fraisTTC };
+      const base = extra.extra ?? (current.extra && typeof current.extra === "object" && !Array.isArray(current.extra) ? (current.extra as Prisma.InputJsonObject) : {});
+      extra = { extra: { ...base, deboursHT: amounts.deboursHT, fraisHT: amounts.fraisHT, fraisNb: amounts.dossiers } };
+    }
+    const row = await guardedUpdate(current, { ...data, ...(split ?? {}), ...extra, classe: current.classe ?? data.classe, updatedById: actor.id });
     if (!row) return fail(CONCURRENT_MESSAGE, "CONFLICT");
     await syncIssuedDate(current, row);
     const dto = toInvoiceDTO(row);

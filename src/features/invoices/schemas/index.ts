@@ -62,6 +62,9 @@ export const invoiceInputSchema = z
     succursale: text(120),
     periode: text(80),
     /** Activité d'une facture fournisseur : enregistrée dans `extra.activite` (sans objet pour une facture partenaire). */
+    /** Facture BDG scindée : débours TTC et nombre de dossiers (frais = dossiers × 800 DA HT + TVA) ; le montant total en est déduit. */
+    debours: z.coerce.number().finite().min(0).max(1e12).optional(),
+    dossiers: z.coerce.number().int("Le nombre de dossiers doit être un nombre entier.").min(0).max(100000).optional(),
     activite: z.enum(ACTIVITIES, { errorMap: () => ({ message: "Choisissez l'activité : Assistance, BDG ou Autre." }) }).optional(),
   })
   .superRefine((value, ctx) => {

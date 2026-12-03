@@ -9,6 +9,8 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ActivityChoice } from "@/features/invoices/components/activity-choice";
+import { bdgSplitAmounts, bdgSplitProblem } from "@/features/invoices/lib/bdg-split";
+import { formatDA } from "@/utils/format";
 import { ACTIVITY_LABELS, suggestActivity } from "@/features/invoices/lib/activity";
 import { SensChoice } from "@/features/invoices/components/sens-choice";
 import { initialInvoiceValues, useInvoiceForm, type InvoiceFormValues } from "@/features/invoices/hooks/use-invoice-form";
@@ -45,7 +47,11 @@ function isMode(value: string): value is PaymentModeKey | "" {
 
 /** Formulaire d'ajout ou de modification d'une facture partenaire / fournisseur. */
 export function InvoiceForm({ invoice, defaultSens, allowedSens, categories, today, cancelHref }: Readonly<InvoiceFormProps>): React.JSX.Element {
-  const { values, errors, pending, setValue, submit } = useInvoiceForm(initialInvoiceValues(invoice, defaultSens, today), invoice?.id ?? null, invoice?.activiteExplicite ?? false);
+  const split = Boolean(invoice && (invoice.debours !== null || invoice.frais !== null));
+  const { values, errors, pending, setValue, submit } = useInvoiceForm(initialInvoiceValues(invoice, defaultSens, today), invoice?.id ?? null, invoice?.activiteExplicite ?? false, split);
+  const numberOf = (value: string): number => Number(value.replace(/\s/g, "").replace(",", ".")) || 0;
+  const amounts = split ? bdgSplitAmounts(numberOf(values.debours), Math.round(numberOf(values.dossiers))) : null;
+  const problem = amounts ? bdgSplitProblem(amounts) : null;
   const suggested = suggestActivity(values.categorie);
 
   function onSubmit(event: FormEvent<HTMLFormElement>): void {
@@ -85,7 +91,27 @@ export function InvoiceForm({ invoice, defaultSens, allowedSens, categories, tod
           ) : null}
           {text("tiers", "Tiers (partenaire ou fournisseur)")}
           {text("numero", "N° de facture")}
-          {text("montant", "Montant (DA)", { inputMode: "decimal", placeholder: "0,00" })}
+          {amounts ? (
+            <div className="grid grid-cols-1 gap-4 rounded-md border p-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-3">
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-semibold">Débours</p>
+                {text("debours", "Débours TTC (DA)", { inputMode: "decimal", placeholder: "0,00" })}
+                <p className="text-xs text-muted-foreground">HT : {formatDA(amounts.deboursHT)}</p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-semibold">Frais de gestion</p>
+                {text("dossiers", "Nombre de dossiers", { inputMode: "decimal", placeholder: "0" })}
+                <p className="text-xs text-muted-foreground">
+                  {amounts.dossiers} dossier(s) × 800 DA HT = {formatDA(amounts.fraisHT)} HT, TVA {formatDA(amounts.fraisTVA)}, soit <strong>{formatDA(amounts.fraisTTC)} TTC</strong>
+                </p>
+              </div>
+              <p className={problem ? "text-sm font-semibold text-destructive sm:col-span-2" : "text-sm font-semibold sm:col-span-2"} role={problem ? "alert" : undefined}>
+                {problem ?? `Total des 2 factures TTC : ${formatDA(amounts.total)}`}
+              </p>
+            </div>
+          ) : (
+            text("montant", "Montant (DA)", { inputMode: "decimal", placeholder: "0,00" })
+          )}
           {text("categorie", "Catégorie", { list: "categories-list" })}
           <datalist id="categories-list">
             {categories.map((categorie) => (
