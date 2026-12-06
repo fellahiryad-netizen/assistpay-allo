@@ -9,13 +9,13 @@ import type { ActionResult } from "@/types";
 /** Ajoute ou modifie une agence du réseau CAAT. */
 export async function saveCaatAgenceAction(input: CaatAgenceInput): Promise<ActionResult<CaatAgenceRow>> {
   const result = await runAction(caatAgenceSchema, input, (actor, data) => saveAgenceCaat(actor, data));
-  if (result.success) revalidatePath("/reseau-caat");
+  if (result.success) revalidatePath("/regul");
   return result;
 }
 
 /** Archive ou réactive une agence du réseau CAAT. */
 export async function archiveCaatAgenceAction(input: CaatArchiveInput): Promise<ActionResult<CaatAgenceRow>> {
   const result = await runAction(caatArchiveSchema, input, (actor, data) => archiveAgenceCaat(actor, data));
-  if (result.success) revalidatePath("/reseau-caat");
+  if (result.success) revalidatePath("/regul");
   return result;
 }

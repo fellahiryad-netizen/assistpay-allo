@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { can } from "@/features/access/services/access-rules";
 import { PageHeader } from "@/components/common/page-header";
 import { StateMessage } from "@/components/common/state-message";
+import { CaatReseauTable } from "@/features/caat/components/caat-reseau-table";
+import { listReseauCaat } from "@/features/caat/services/caat-reseau";
 import { RegulApp } from "@/features/regul/components/regul-app";
 import { RegulPolices } from "@/features/regul/components/regul-polices";
 import { parsePolicesQuery } from "@/features/regul/services/regul-polices-query";
@@ -19,6 +21,7 @@ export default async function RegulPage({ searchParams }: Readonly<{ searchParam
   const params = parsePolicesQuery(raw);
   const polices = onPolices ? await regulPolices(user, params) : null;
   const result = await regulOverview(user);
+  const reseau = await listReseauCaat(user);
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="CAAT Régul 10 % indisponible" message={result.error} />;
   return (
     <>
@@ -28,6 +31,7 @@ export default async function RegulPage({ searchParams }: Readonly<{ searchParam
       />
       <RegulApp overview={result.data} isAdmin={user.isAdmin} canEdit={can(user, "FCLI", "EDIT")} canExport={can(user, "A_EXPORT", "EDIT")}
         initialTab={onPolices ? "polices" : undefined}
+        reseauSlot={reseau.success ? <CaatReseauTable rows={reseau.data} canEdit={can(user, "FCLI", "EDIT")} /> : <StateMessage kind="error" title="Réseau CAAT indisponible" message={reseau.error} />}
         policesSlot={<RegulPolices view={polices?.success ? polices.data : null} params={params} error={polices && !polices.success ? polices.error : null} canExport={can(user, "A_EXPORT", "EDIT")} />}
       />
     </>

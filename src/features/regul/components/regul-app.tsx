@@ -11,11 +11,11 @@ import { RegulSuivi } from "@/features/regul/components/regul-suivi";
 import type { RegulOverview } from "@/features/regul/services/regul-store";
 import { cn } from "@/utils/cn";
 
-type Tab = "calc" | "suivi" | "ctrl" | "polices" | "fichiers" | "bases";
-const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"]];
+type Tab = "calc" | "suivi" | "ctrl" | "polices" | "fichiers" | "bases" | "reseau";
+const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"], ["reseau", "Réseau CAAT"]];
 
 /** CAAT Régul 10 % : six onglets (Régulariser, Suivi, Contrôle qualité, Polices non retrouvées, Fichiers conservés, Bases de données). */
-export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, initialTab }: Readonly<{ overview: RegulOverview; isAdmin: boolean; canEdit: boolean; canExport: boolean; policesSlot: React.ReactNode; initialTab?: "polices" }>): React.JSX.Element {
+export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, reseauSlot, initialTab }: Readonly<{ overview: RegulOverview; isAdmin: boolean; canEdit: boolean; canExport: boolean; policesSlot: React.ReactNode; reseauSlot: React.ReactNode; initialTab?: "polices" }>): React.JSX.Element {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(initialTab ?? "calc");
   const [succ, setSucc] = useState("");
@@ -64,6 +64,7 @@ export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, i
       ) : null}
       {tab === "ctrl" ? <RegulCtrl index={index} saved={saved} /> : null}
       <div hidden={tab !== "polices"}>{policesSlot}</div>
+      <div hidden={tab !== "reseau"}>{reseauSlot}</div>
       {tab === "fichiers" ? <RegulFilesPanel produit="CAAT" refreshKey={filesKey} /> : null}
       {tab === "bases" ? <RegulBases index={index} sin={sin} isAdmin={isAdmin} onSaved={() => router.refresh()} /> : null}
     </div>

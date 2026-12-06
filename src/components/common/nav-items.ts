@@ -58,7 +58,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/creances", label: "Créances par compagnie", icon: "credit", module: "FCLI" },
       { href: "/avances", label: "Tableau CAAT / CAAR", icon: "credit", module: "FCLI" },
       { href: "/regul", label: "CAAT Régul 10 %", icon: "credit", module: "FCLI" },
-      { href: "/reseau-caat", label: "Réseau CAAT", icon: "partners", module: "FCLI" },
       { href: "/caar-regul", label: "CAAR Régul 10 %", icon: "credit", module: "FCLI" },
       { href: "/factures?sens=DEBIT", label: "Factures fournisseurs", icon: "debit", module: "FFOUR" },
       { href: "/mla", label: "Facture MLA", icon: "invoice", module: "FACT" },
