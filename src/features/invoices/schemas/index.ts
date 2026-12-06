@@ -36,7 +36,7 @@ export const invoiceQuerySchema = z.object({
     .regex(/^(\d{4}-(0[1-9]|1[0-2])|tous|sans-date)$/)
     .optional()
     .catch(undefined),
-  /** Ordre d'affichage : par date de facture (défaut : du plus récent) ou par date de création (saisie) dans l'application. */
+  /** Ordre d'affichage : par date de création dans l'application (défaut : du plus récent) ou par date de facture. */
   tri: z.enum(["recent", "ancien", "creation", "creation-ancien"]).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).default(1).catch(1),
 });

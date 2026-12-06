@@ -231,10 +231,10 @@ export function buildInvoiceWhere(actor: AuthUser, query: Omit<InvoiceQuery, "pa
   };
 }
 
-/** Ordre de la liste : par date de facture (défaut) ou par date de création dans l'application, du plus récent ou du plus ancien. */
+/** Ordre de la liste : par défaut date de création dans l'application, du plus récent au plus ancien ; ou par date de facture, dans un sens ou l'autre. */
 export function invoiceOrderBy(tri: InvoiceQuery["tri"]): Prisma.InvoiceOrderByWithRelationInput[] {
-  if (tri === "creation") return [{ createdAt: "desc" }, { ordre: "desc" }, { id: "desc" }];
   if (tri === "creation-ancien") return [{ createdAt: "asc" }, { ordre: "asc" }, { id: "asc" }];
+  if (tri !== "recent" && tri !== "ancien") return [{ createdAt: "desc" }, { ordre: "desc" }, { id: "desc" }];
   const dir = tri === "ancien" ? "asc" : "desc";
   return [{ dateFacture: { sort: dir, nulls: "last" } }, { dateOperation: { sort: dir, nulls: "last" } }, { createdAt: dir }, { id: dir }];
 }
