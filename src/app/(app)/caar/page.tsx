@@ -95,7 +95,7 @@ export default async function CaarPage({
       ) : tab === "impayees" ? (
         impayeesResult && impayeesResult.success ? (
           impayeesResult.data.rows.length === 0 ? (
-            <StateMessage kind="empty" title="Aucune police impayée conservée" message="Les polices dont la colonne « SORT » indique IMPAYEE sont écartées de l'avance 90 % et conservées ici quand un fichier est contrôlé. Redéposez le fichier d'un mois déjà contrôlé pour les retrouver." />
+            <StateMessage kind="empty" title="Aucune police impayée conservée" message="Les polices dont la colonne « SORT » indique IMPAYEE, ou dont la colonne « Prime impayée » est renseignée, sont écartées de l'avance 90 % et conservées ici quand un fichier est contrôlé. Redéposez le fichier d'un mois déjà contrôlé pour les retrouver." />
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">

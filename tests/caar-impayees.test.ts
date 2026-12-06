@@ -52,3 +52,18 @@ describe("agences ajoutées à la main", () => {
     expect(analyseCaarWorkbook([sheet], "caar_annaba.xlsx", DEFAULT_BAREME, 2026, "Annaba", [ajout])?.stats.kinds.AG_INCONNUE).toBeUndefined();
   });
 });
+
+describe("colonne « Prime impayée »", () => {
+  const header = ["AGENCE", "POLICE", "RAISSON SOCIAL", "IMMATRICULATION", "DATE EFFET", "DATE ECHEANCE", "LIBEGARA", "PRIME NETT", "PRIME IMPAYEE"];
+  const row = (police: string, impaye: string | number) => [301, police, "A", "111-16-16", "2026-09-01", "2027-08-31", "Formule 1", 2400, impaye];
+  const result = analyseCaarWorkbook([{ name: "S", rows: [header, row("P1", ""), row("P2", 2400), row("P3", "0"), row("P4", "IMPAYEE"), row("P5", "NON")] }], "caar_sept_annaba.xlsx", DEFAULT_BAREME, 2026);
+  it("écarte et signale les polices dont la prime impayée est renseignée", () => {
+    expect(result?.stats.kinds.IMPAYE).toBe(2);
+    expect(result?.records.filter((r) => !r.include).map((r) => r.police)).toEqual(["P2", "P4"]);
+    expect(result?.totals.prime).toBe(7200);
+    expect(result?.impayees).toMatchObject({ n: 2, prime: 4800 });
+  });
+  it("ne prend pas la colonne impayée pour la prime nette", () => {
+    expect(result?.records.find((r) => r.police === "P1")?.prime).toBe(2400);
+  });
+});

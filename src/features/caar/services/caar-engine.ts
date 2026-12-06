@@ -23,7 +23,7 @@ export const CAAR_FLAGS = {
   TUNISIE_NZ: { label: "Police Tunisie avec une prime non nulle", severity: "warn", ask: "Police Tunisie dont la prime n'est pas à 0" },
   PRIME_ZERO: { label: "Prime à zéro", severity: "info", ask: null },
   PRIME_NEG: { label: "Prime négative (ristourne)", severity: "info", ask: null },
-  // Colonne « SORT » (ou état/statut) à IMPAYEE : la ligne n'entre pas dans l'avance 90 % ; elle est conservée dans l'onglet « Impayées » pour la régularisation des 10 %.
+  // Colonne « SORT » (ou état/statut) à IMPAYEE, ou colonne « Prime impayée » renseignée : la ligne n'entre pas dans l'avance 90 % ; elle est conservée dans l'onglet « Impayées » pour la régularisation des 10 %.
   // Contrôle au réseau CAAR : signalées à l'écran et dans le message, sans effet sur les totaux.
   AG_AUTRE_SUCC: { label: "Agence d'une autre succursale", severity: "warn", ask: null },
   AG_INCONNUE: { label: "Code agence absent du réseau CAAR", severity: "warn", ask: null },
@@ -132,7 +132,18 @@ const ROLE_TESTS: ReadonlyArray<[string, (header: string) => boolean]> = [
   ["formule", (h) => /formule|^form$|^formul|^garantie$/.test(h)],
   ["codegar", (h) => /codegara|^code gar/.test(h)],
   ["etat", (h) => /^etat|^statut|^sort$/.test(h)],
+  // Colonne « Prime impayée » / « Impayé » : renseignée = la quittance n'est pas payée.
+  ["impaye", (h) => /impay/.test(h) && !/total|nb|nombre/.test(h)],
 ];
+/** Cellule d'une colonne « Prime impayée » : un montant non nul, ou un texte autre que « non », « payée », « néant »… signifie impayé. */
+function isUnpaidCell(value: SheetCell | undefined): boolean {
+  if (isBlank(value)) return false;
+  const number = parseNumber(value);
+  if (number !== null) return number !== 0;
+  const text = norm(value);
+  if (/^(non|no|n|pas|paye|payee|regle|reglee|neant|na|n\/a|-+|\.+|0)\b/.test(text) || /non impay|pas impay|^paye/.test(text)) return false;
+  return true;
+}
 const CALC_RE = /47|90|tva|ttc|part|avance|allo|assisteur|%/;
 
 type Columns = Record<string, number>;
@@ -150,7 +161,7 @@ function detectRoles(row: SheetCell[]): { cols: Columns; score: number } {
       }
     }
   }
-  const primeCandidates = headers.map((header, index) => ({ header, index, raw: raw[index] ?? "" })).filter((entry) => /prim/.test(entry.header) && !CALC_RE.test(entry.raw) && !/total/.test(entry.header));
+  const primeCandidates = headers.map((header, index) => ({ header, index, raw: raw[index] ?? "" })).filter((entry) => /prim/.test(entry.header) && !CALC_RE.test(entry.raw) && !/total|impay/.test(entry.header));
   const prime = primeCandidates.find((entry) => /net/.test(entry.header)) ?? primeCandidates[0];
   cols.prime = prime ? prime.index : headers.findIndex((header, index) => /^(montant|mt) (assistance|prime)|^montant$/.test(header) && !CALC_RE.test(raw[index] ?? ""));
   return { cols, score: Object.values(cols).filter((value) => value >= 0).length };
@@ -351,7 +362,7 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
       if (!record.nom && (header.cols.nom ?? -1) >= 0) flags.push("NOM_MISSING");
       if (effet && echeance && echeance < effet) flags.push("DATE_ORDER");
       const etat = norm(col(row, "etat"));
-      if (/impay/.test(etat)) {
+      if (/impay/.test(etat) || isUnpaidCell(col(row, "impaye"))) {
         flags.push("IMPAYE");
         record.include = false;
       } else if (/annul|non encaiss/.test(etat)) flags.push("ETAT_KO");

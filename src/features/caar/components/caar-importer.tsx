@@ -129,7 +129,7 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
           ) : null}
           {preview.impayees.n > 0 ? (
             <Notice tone="warning">
-              {preview.impayees.n} police(s) impayée(s) (colonne « SORT ») pour {formatDA(preview.impayees.prime)} de prime nette : elles sont écartées de l&apos;avance 90 % et conservées à l&apos;enregistrement dans l&apos;onglet « Impayées (suivi des 10 %) » pour être retrouvées dans la régularisation.
+              {preview.impayees.n} police(s) impayée(s) (colonne « SORT » ou « Prime impayée ») pour {formatDA(preview.impayees.prime)} de prime nette : elles sont écartées de l&apos;avance 90 % et conservées à l&apos;enregistrement dans l&apos;onglet « Impayées (suivi des 10 %) » pour être retrouvées dans la régularisation.
             </Notice>
           ) : null}
           {own ? (
