@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { reseauKey } from "@/features/caar/data/reseau";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { caarRegulWorkDataAction, saveCaarAvanceAction, saveCaarResultsAction } from "@/app/actions/caar-regul-actions";
 import { saveCaarFichierAction } from "@/app/actions/caar-polices-actions";
@@ -53,6 +54,8 @@ interface Props {
   initialSucc: CaarSucc | "";
   initialYear: number;
   signataire: string;
+  /** Codes des agences du réseau CAAR (clés normalisées) : une agence du consolidé ou du fichier absente de cette liste est signalée. */
+  reseauCodes?: readonly string[];
   onSaved: () => void;
   /** Appelé quand des fichiers viennent d'être conservés (rafraîchit l'onglet « Fichiers conservés »). */
   onFilesKept?: () => void;
@@ -67,7 +70,7 @@ const YEARS = [2026, 2027, 2028, 2029];
 const BRANCHE_FACTURE: Readonly<Record<CaarSucc, string>> = { CHERAGA: "Chéraga (Alger)", BOUZAREAH: "Bouzaréah (Alger)", CONSTANTINE: "Constantine", ANNABA: "Annaba", ORAN: "Oran" };
 
 /** Onglet « Régulariser » : succursale, période (mois de 2026 depuis mai, trimestres à partir de 2027), fichiers, calcul, écarts, export et mail. */
-export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, initialYear, signataire, onSaved, onFilesKept }: Readonly<Props>): React.JSX.Element {
+export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, initialYear, signataire, reseauCodes, onSaved, onFilesKept }: Readonly<Props>): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
   /** Fichiers d'origine déposés (zip déjà ouverts), gardés pour les conserver dans le CRM à l'enregistrement. */
   const originals = useRef(new Map<string, File>());
@@ -254,6 +257,11 @@ export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc,
   const alerts: string[] = [];
   if (A && C) {
     if (!A.baseN) alerts.push("Consolidé non chargé : l'écart HT et la facture sont justes (avance prise dans le suivi), mais le détail police par police et par agence n'est pas disponible. Déposez le consolidé dans « Bases de données » pour l'avoir.");
+    if (reseauCodes?.length) {
+      const known = new Set(reseauCodes);
+      const inconnues = [...new Set(Object.values(A.agTab).flatMap((list) => list.map((row) => row.a)))].filter((code) => code && !known.has(reseauKey(code)));
+      if (inconnues.length) alerts.push(`Agence(s) absente(s) du réseau CAAR : ${inconnues.join(", ")}. Si ce sont de vraies agences, ajoutez-les dans l'onglet « Réseau CAAR » (avec leur succursale) pour garder la traçabilité ; sinon, vérifiez le code dans le fichier.`);
+    }
     if (A.liste.length) alerts.push(`${A.liste.length} police(s) reprise(s) de la liste « polices exclues » placée sous le total du fichier : comptées et classées « réintégrées ».`);
     if (A.nonEnc.length) alerts.push(`${A.nonEnc.length} quittance(s) non encaissée(s) laissée(s) de côté (${fm(A.nonEnc.reduce((a, x) => a + x.prime, 0))} DA de prime).`);
     if (A.garan.length) alerts.push(`${A.garan.length} ligne(s) négative(s) correspondant à un changement de formule (pas une vraie annulation).`);

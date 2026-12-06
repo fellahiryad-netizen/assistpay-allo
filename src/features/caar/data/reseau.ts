@@ -15,6 +15,8 @@ export interface ReseauAgence {
   directeur: string;
   adresse: string;
   wilaya: string;
+  /** Agence retirée du réseau à la main : elle n'est plus reconnue par le contrôle des fichiers. */
+  retire?: boolean;
 }
 
 const RAW: ReadonlyArray<readonly [string, ReseauSucc, ReseauType, string, string, string]> = [
@@ -215,7 +217,11 @@ export interface ReseauAjout extends ReseauAgence {
 /** Recherche d'agence qui tient compte des agences ajoutées à la main (elles passent avant le réseau d'origine). */
 export function makeFinder(ajouts: readonly ReseauAgence[]): (code: unknown) => ReseauAgence | undefined {
   const extra = new Map(ajouts.map((agence) => [reseauKey(agence.code), agence] as const));
-  return (code) => extra.get(reseauKey(code)) ?? BY_KEY.get(reseauKey(code));
+  return (code) => {
+    const hit = extra.get(reseauKey(code));
+    if (hit) return hit.retire ? undefined : hit;
+    return BY_KEY.get(reseauKey(code));
+  };
 }
 
 /** Clé de succursale (« Cheraga », « Alger Bouzaréah »… → « BOUZAREAH »), null si elle n'est pas reconnue. */

@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
-import { caarAgenceSchema, caarBaremeSchema, caarSaveSchema, type CaarAgenceInput, type CaarBaremeInput } from "@/features/caar/schemas";
+import { caarAgenceSchema, caarArchiveSchema, caarBaremeSchema, caarSaveSchema, type CaarAgenceInput, type CaarArchiveInput, type CaarBaremeInput } from "@/features/caar/schemas";
 import type { CaarBareme } from "@/features/caar/services/caar-engine";
+import type { CaarReseauRow } from "@/features/caar/lib/reseau-merge";
 import type { ReseauAjout } from "@/features/caar/data/reseau";
-import { addAgence } from "@/features/caar/services/caar-reseau";
+import { addAgence, archiveAgenceCaar, saveAgenceCaar } from "@/features/caar/services/caar-reseau";
 import { previewProduction, saveBareme, saveProduction, type CaarPreview } from "@/features/caar/services/caar-service";
 import { fail, type ActionResult } from "@/types";
 
@@ -46,5 +47,25 @@ export async function saveCaarBaremeAction(input: CaarBaremeInput): Promise<Acti
 export async function addCaarAgenceAction(input: CaarAgenceInput): Promise<ActionResult<ReseauAjout>> {
   const result = await runAction(caarAgenceSchema, input, (actor, data) => addAgence(actor, data));
   if (result.success) revalidatePath("/caar", "layout");
+  return result;
+}
+
+/** Ajoute ou modifie une agence du réseau CAAR (onglet « Réseau CAAR »). */
+export async function saveCaarAgenceAction(input: CaarAgenceInput): Promise<ActionResult<CaarReseauRow>> {
+  const result = await runAction(caarAgenceSchema, input, (actor, data) => saveAgenceCaar(actor, data));
+  if (result.success) {
+    revalidatePath("/caar", "layout");
+    revalidatePath("/caar-regul");
+  }
+  return result;
+}
+
+/** Retire une agence du réseau CAAR ou la réactive. */
+export async function archiveCaarAgenceAction(input: CaarArchiveInput): Promise<ActionResult<CaarReseauRow>> {
+  const result = await runAction(caarArchiveSchema, input, (actor, data) => archiveAgenceCaar(actor, data));
+  if (result.success) {
+    revalidatePath("/caar", "layout");
+    revalidatePath("/caar-regul");
+  }
   return result;
 }

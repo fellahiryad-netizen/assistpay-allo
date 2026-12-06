@@ -25,8 +25,9 @@ export const caarBaremeSchema = z.object({
 /** Barème saisi. */
 export type CaarBaremeInput = z.infer<typeof caarBaremeSchema>;
 
-/** Ajout d'une agence absente du réseau CAAR. */
+/** Ajout d'une agence absente du réseau CAAR (ou modification : `ancienCode` désigne l'agence modifiée). */
 export const caarAgenceSchema = z.object({
+  ancienCode: z.string().trim().max(12).default(""),
   code: z.string().trim().min(1, "Code agence requis.").max(12, "Code agence trop long.").regex(/^[0-9A-Za-z-]+$/, "Code agence invalide."),
   succ: z.enum(["CHERAGA", "BOUZAREAH", "ANNABA", "CONSTANTINE", "ORAN"], { errorMap: () => ({ message: "Choisissez la succursale." }) }),
   type: z.enum(["AGD", "AGA"]),
@@ -37,3 +38,8 @@ export const caarAgenceSchema = z.object({
 });
 /** Agence à ajouter, validée. */
 export type CaarAgenceInput = z.input<typeof caarAgenceSchema>;
+
+/** Retrait ou réactivation d'une agence du réseau CAAR. */
+export const caarArchiveSchema = z.object({ code: z.string().trim().min(1).max(12), archive: z.boolean() });
+/** Saisie de retrait d'agence. */
+export type CaarArchiveInput = z.input<typeof caarArchiveSchema>;

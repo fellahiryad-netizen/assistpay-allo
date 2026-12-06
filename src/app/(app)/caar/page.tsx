@@ -13,7 +13,8 @@ import { CaarImporter } from "@/features/caar/components/caar-importer";
 import { CAAR_PRODUCTS } from "@/features/caar/services/caar-engine";
 import { getBareme, listProductions } from "@/features/caar/services/caar-service";
 import { RESEAU_CAAR, RESEAU_LABELS, reseauSucc } from "@/features/caar/data/reseau";
-import { listAjouts } from "@/features/caar/services/caar-reseau";
+import { listReseauCaar } from "@/features/caar/services/caar-reseau";
+import { CaarReseauTable } from "@/features/caar/components/caar-reseau-table";
 import { listImpayees } from "@/features/caar/services/caar-impayees";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
@@ -34,8 +35,7 @@ export default async function CaarPage({
   const baremeResult = tab === "bareme" ? await getBareme(user) : null;
   const wanted = Array.isArray(raw.succ) ? raw.succ[0] : raw.succ;
   const wantedSucc = wanted ? reseauSucc(wanted) : null;
-  const ajouts = tab === "reseau" ? await listAjouts(user) : null;
-  const ajoutList = ajouts && ajouts.success ? ajouts.data : [];
+  const reseauRows = await listReseauCaar(user);
   const impayeesResult = tab === "impayees" ? await listImpayees(user) : null;
   const today = todayIso();
   const previousMonth = Number(today.slice(5, 7)) === 1 ? 12 : Number(today.slice(5, 7)) - 1;
@@ -46,52 +46,14 @@ export default async function CaarPage({
       <TabsNav
         tabs={[
           { href: "/caar", label: "Productions contrôlées", active: tab === "productions", count: items.length },
-          { href: "/caar?onglet=reseau", label: "Réseau CAAR", active: tab === "reseau", count: RESEAU_CAAR.length },
+          { href: "/caar?onglet=reseau", label: "Réseau CAAR", active: tab === "reseau", count: reseauRows.success ? reseauRows.data.filter((row) => !row.archive).length : RESEAU_CAAR.length },
           { href: "/caar?onglet=impayees", label: "Impayées (suivi des 10 %)", active: tab === "impayees" },
           ...(canEdit ? [{ href: "/caar?onglet=importer", label: "Contrôler un fichier", active: tab === "importer" }] : []),
           ...(can(user, "CAARB") ? [{ href: "/caar?onglet=bareme", label: "⚙ Barème et taux", active: tab === "bareme" }] : []),
         ]}
       />
       {tab === "reseau" ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/caar?onglet=reseau" className={buttonVariants({ size: "sm", variant: wantedSucc ? "outline" : "default" })}>
-              Toutes
-            </Link>
-            {(Object.keys(RESEAU_LABELS) as Array<keyof typeof RESEAU_LABELS>).map((key) => (
-              <Link key={key} href={`/caar?onglet=reseau&succ=${key}`} className={buttonVariants({ size: "sm", variant: wantedSucc === key ? "default" : "outline" })}>
-                {RESEAU_LABELS[key]} ({RESEAU_CAAR.filter((agence) => agence.succ === key).length})
-              </Link>
-            ))}
-          </div>
-          <p className="text-sm text-muted-foreground">Réseau actualisé (mars 2026). Au contrôle d&apos;un fichier, chaque code agence est comparé à ce réseau : une agence d&apos;une autre succursale ou absente du réseau est signalée.</p>
-          <div className="overflow-x-auto rounded-lg border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Succursale</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Directeur / agent</TableHead>
-                  <TableHead>Adresse</TableHead>
-                  <TableHead>Wilaya</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {[...ajoutList.map((ajout) => ({ agence: ajout, ajout })), ...RESEAU_CAAR.map((agence) => ({ agence, ajout: null }))].filter((entry) => !wantedSucc || entry.agence.succ === wantedSucc).map(({ agence, ajout }) => (
-                  <TableRow key={agence.code}>
-                    <TableCell className="font-medium">{agence.code}{ajout ? <Badge variant="accent" className="ml-2">Ajoutée</Badge> : null}</TableCell>
-                    <TableCell>{RESEAU_LABELS[agence.succ]}</TableCell>
-                    <TableCell>{agence.type === "AGD" ? "Agence directe" : "Agent général agréé"}</TableCell>
-                    <TableCell>{agence.directeur}</TableCell>
-                    <TableCell className="max-w-80 truncate">{ajout ? `Ajoutée par ${ajout.ajoutePar} le ${ajout.ajouteLe.slice(0, 10).split("-").reverse().join("/")}${ajout.fichier ? ` (fichier ${ajout.fichier})` : ""}` : agence.adresse}</TableCell>
-                    <TableCell>{agence.wilaya}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
+        reseauRows.success ? <CaarReseauTable rows={reseauRows.data} canEdit={canEdit} /> : <StateMessage kind="error" title="Réseau CAAR indisponible" message={reseauRows.error} />
       ) : tab === "impayees" ? (
         impayeesResult && impayeesResult.success ? (
           impayeesResult.data.rows.length === 0 ? (

@@ -31,6 +31,7 @@ export default async function RegulPage({ searchParams }: Readonly<{ searchParam
       />
       <RegulApp overview={result.data} isAdmin={user.isAdmin} canEdit={can(user, "FCLI", "EDIT")} canExport={can(user, "A_EXPORT", "EDIT")}
         initialTab={onPolices ? "polices" : undefined}
+        reseauCodes={reseau.success ? reseau.data.filter((row) => !row.archive).flatMap((row) => row.code.split("/").map((part) => part.trim())) : []}
         reseauSlot={reseau.success ? <CaatReseauTable rows={reseau.data} canEdit={can(user, "FCLI", "EDIT")} /> : <StateMessage kind="error" title="Réseau CAAT indisponible" message={reseau.error} />}
         policesSlot={<RegulPolices view={polices?.success ? polices.data : null} params={params} error={polices && !polices.success ? polices.error : null} canExport={can(user, "A_EXPORT", "EDIT")} />}
       />

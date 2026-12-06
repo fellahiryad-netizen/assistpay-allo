@@ -13,8 +13,8 @@ import { RegulFilesPanel } from "@/features/regul-files/components/regul-files-p
 import { dateFr, f0 } from "@/features/regul/components/regul-format";
 import { cn } from "@/utils/cn";
 
-type Tab = "calc" | "suivi" | "ctrl" | "polices" | "fichiers" | "bases";
-const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"]];
+type Tab = "calc" | "suivi" | "ctrl" | "polices" | "fichiers" | "bases" | "reseau";
+const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"], ["reseau", "Réseau CAAR"]];
 
 interface Props {
   overview: CaarRegulOverview;
@@ -22,10 +22,14 @@ interface Props {
   canEdit: boolean;
   canExport: boolean;
   signataire: string;
+  /** Onglet « Réseau CAAR » (agences, ajout, modification, retrait). */
+  reseauSlot: React.ReactNode;
+  /** Codes des agences du réseau CAAR (clés normalisées), pour signaler les agences inconnues. */
+  reseauCodes: readonly string[];
 }
 
 /** CAAR Régul 10 % : six onglets (Régulariser, Suivi, Contrôle qualité, Polices non retrouvées, Fichiers conservés, Bases de données). */
-export function CaarRegulApp({ overview, isAdmin, canEdit, canExport, signataire }: Readonly<Props>): React.JSX.Element {
+export function CaarRegulApp({ overview, isAdmin, canEdit, canExport, signataire, reseauSlot, reseauCodes }: Readonly<Props>): React.JSX.Element {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("calc");
   const [succ, setSucc] = useState<CaarSucc | "">("");
@@ -54,7 +58,7 @@ export function CaarRegulApp({ overview, isAdmin, canEdit, canExport, signataire
         ))}
       </div>
       <div hidden={tab !== "calc"}>
-        <CaarRegulCalc key={nonce} index={index} sinMeta={sin} canEdit={canEdit} canExport={canExport} initialSucc={succ} initialYear={year} signataire={signataire} onSaved={() => router.refresh()} onFilesKept={() => setFilesKey((n) => n + 1)} />
+        <CaarRegulCalc key={nonce} index={index} sinMeta={sin} canEdit={canEdit} canExport={canExport} initialSucc={succ} initialYear={year} signataire={signataire} reseauCodes={reseauCodes} onSaved={() => router.refresh()} onFilesKept={() => setFilesKey((n) => n + 1)} />
       </div>
       {tab === "suivi" ? (
         <CaarRegulSuivi
@@ -71,6 +75,7 @@ export function CaarRegulApp({ overview, isAdmin, canEdit, canExport, signataire
       {tab === "ctrl" ? <CaarCtrl index={index} saved={saved} /> : null}
       {tab === "polices" ? <CaarPolices canExport={canExport} refreshKey={filesKey} /> : null}
       {tab === "fichiers" ? <RegulFilesPanel produit="CAAR" refreshKey={filesKey} /> : null}
+      {tab === "reseau" ? reseauSlot : null}
       {tab === "bases" ? <CaarRegulBases index={index} sin={sin} isAdmin={isAdmin} onSaved={() => router.refresh()} /> : null}
     </div>
   );

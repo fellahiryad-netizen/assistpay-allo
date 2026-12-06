@@ -84,7 +84,7 @@ export function CaatReseauTable({ rows, canEdit }: Readonly<{ rows: CaatAgenceRo
         </Field>
         <label className="flex items-center gap-2 pb-2 text-sm">
           <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
-          Afficher les archivées
+          Afficher les agences retirées
         </label>
         {canEdit ? (
           <Button type="button" onClick={() => { setError(""); setForm({ ...EMPTY, succ }); }}>
@@ -158,14 +158,14 @@ export function CaatReseauTable({ rows, canEdit }: Readonly<{ rows: CaatAgenceRo
                 <td className="p-2">{row.email || "—"}</td>
                 <td className="p-2" title={row.majPar ? `${row.majPar} · ${row.majLe.slice(0, 10)}` : undefined}>
                   {ORIGINE[row.origine]}
-                  {row.archive ? " · archivée" : ""}
+                  {row.archive ? " · retirée" : ""}
                 </td>
                 {canEdit ? (
                   <td className="p-2 text-right">
                     <Button type="button" size="sm" variant="ghost" aria-label={`Modifier ${row.nom}`} disabled={pending} onClick={() => { setError(""); setForm({ ancienCode: row.code, ancienneSucc: row.succ, code: row.code, succ: row.succ, type: row.type, nom: row.nom, email: row.email }); }}>
                       <Pencil />
                     </Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label={row.archive ? `Réactiver ${row.nom}` : `Archiver ${row.nom}`} disabled={pending} onClick={() => archive(row, !row.archive)}>
+                    <Button type="button" size="sm" variant="ghost" aria-label={row.archive ? `Réactiver ${row.nom}` : `Retirer ${row.nom} du réseau`} disabled={pending} onClick={() => archive(row, !row.archive)}>
                       {row.archive ? <RotateCcw /> : <Archive />}
                     </Button>
                   </td>

@@ -20,3 +20,20 @@ describe("réseau CAAT", () => {
     expect(merged.length).toBe(RESEAU_CAAT.length + 1);
   });
 });
+
+import { mergeCaarReseau, reseauForControl } from "@/features/caar/lib/reseau-merge";
+import { makeFinder } from "@/features/caar/data/reseau";
+
+describe("réseau CAAR modifiable", () => {
+  const edit = (over: object) => ({ code: "301", succ: "ANNABA" as const, type: "AGD" as const, directeur: "X", adresse: "", wilaya: "", archive: false, origine: "modifiee" as const, majPar: "T", majLe: "2026-12-06", ...over });
+  it("une agence retirée n'est plus reconnue par le contrôle, une agence modifiée l'est avec sa nouvelle succursale", () => {
+    expect(makeFinder([])("301")?.succ).toBe("ANNABA");
+    expect(makeFinder(reseauForControl([], [edit({ archive: true })]))("301")).toBeUndefined();
+    expect(makeFinder(reseauForControl([], [edit({ succ: "ORAN" })]))("301")?.succ).toBe("ORAN");
+  });
+  it("la liste affichée garde les agences retirées et marque les ajouts", () => {
+    const rows = mergeCaarReseau([], [edit({ archive: true }), edit({ code: "9999", origine: "ajout" as const })]);
+    expect(rows.find((r) => r.code === "301")?.archive).toBe(true);
+    expect(rows.find((r) => r.code === "9999")?.origine).toBe("ajout");
+  });
+});

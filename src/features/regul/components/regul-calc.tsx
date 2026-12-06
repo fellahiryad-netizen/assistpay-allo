@@ -39,6 +39,8 @@ interface Props {
   canEdit: boolean;
   canExport: boolean;
   initialSucc: string;
+  /** Codes des agences du réseau CAAT : une agence du consolidé ou des fichiers absente de cette liste est signalée. */
+  reseauCodes?: readonly string[];
   onSaved: () => void;
   /** Appelé quand des fichiers viennent d'être conservés (rafraîchit l'onglet « Fichiers conservés »). */
   onFilesKept?: () => void;
@@ -48,7 +50,7 @@ const YEAR = 2026;
 const ZIP_OK = /\.(csv|txt|xlsx|xls|xlsm|xltx|xltm)$/i;
 
 /** Onglet « Régulariser » : succursale, période, dépôt des fichiers, calcul 10 % + TVA, contrôles et export. */
-export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onSaved, onFilesKept }: Readonly<Props>): React.JSX.Element {
+export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, reseauCodes, onSaved, onFilesKept }: Readonly<Props>): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
   const [succ, setSucc] = useState(initialSucc);
   const [per, setPer] = useState("T3");
@@ -282,6 +284,11 @@ export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, onS
     const nonCred = C.rows.filter((r) => /non/i.test(r.statut));
     if (nonCred.length) alerts.push(`Avance non créditée selon le TCD : ${nonCred.map((r) => (REGUL_MOIS[r.m - 1] ?? "").toLowerCase()).join(", ")} — à vérifier avec le relevé bancaire.`);
     if (partielles.length) alerts.push(`Agences présentes dans le consolidé et absentes de certains mois : ${partielles.map((x) => `${x.code} (${(REGUL_MOIS[x.m - 1] ?? "").toLowerCase()}, ${fm(x.basePa)} DA au consolidé)`).join(" ; ")}.`);
+    if (reseauCodes?.length) {
+      const known = new Set(reseauCodes);
+      const inconnues = A.agTab.filter((row) => !known.has(String(row.code))).map((row) => (row.nom ? `${row.code} ${row.nom}` : String(row.code)));
+      if (inconnues.length) alerts.push(`Agence(s) absente(s) du réseau CAAT : ${inconnues.join(" ; ")}. Si ce sont de vraies agences, ajoutez-les dans l'onglet « Réseau CAAT » (avec leur succursale) pour garder la traçabilité ; sinon, vérifiez le code dans le fichier.`);
+    }
     if (A.nouvelles.length) alerts.push(`Agence(s) nouvelle(s), jamais vue(s) auparavant : ${A.nouvelles.map((a) => `${a.code} ${a.nom}`).join(" ; ")}.`);
     if (A.onlyFile.length || A.onlyBase.length) alerts.push(`Écart ligne à ligne avec le consolidé : ${A.onlyFile.length} ligne(s) seulement dans les fichiers, ${A.onlyBase.length} seulement dans le consolidé (détail dans l'export).${A.immatDiff ? ` ${A.immatDiff} autre(s) ligne(s) identiques mais avec une immatriculation différente ou absente d'un côté.` : ""}`);
     else if (A.immatDiff) alerts.push(`${A.immatDiff} ligne(s) identiques au consolidé (police, prime, part assisteur) mais avec une immatriculation différente ou absente d'un côté.`);

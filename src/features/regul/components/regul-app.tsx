@@ -15,7 +15,7 @@ type Tab = "calc" | "suivi" | "ctrl" | "polices" | "fichiers" | "bases" | "resea
 const TABS: ReadonlyArray<[Tab, string]> = [["calc", "Régulariser"], ["suivi", "Suivi"], ["ctrl", "Contrôle qualité"], ["polices", "Polices non retrouvées"], ["fichiers", "Fichiers conservés"], ["bases", "Bases de données"], ["reseau", "Réseau CAAT"]];
 
 /** CAAT Régul 10 % : six onglets (Régulariser, Suivi, Contrôle qualité, Polices non retrouvées, Fichiers conservés, Bases de données). */
-export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, reseauSlot, initialTab }: Readonly<{ overview: RegulOverview; isAdmin: boolean; canEdit: boolean; canExport: boolean; policesSlot: React.ReactNode; reseauSlot: React.ReactNode; initialTab?: "polices" }>): React.JSX.Element {
+export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, reseauSlot, reseauCodes, initialTab }: Readonly<{ overview: RegulOverview; isAdmin: boolean; canEdit: boolean; canExport: boolean; policesSlot: React.ReactNode; reseauSlot: React.ReactNode; reseauCodes: readonly string[]; initialTab?: "polices" }>): React.JSX.Element {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(initialTab ?? "calc");
   const [succ, setSucc] = useState("");
@@ -49,7 +49,7 @@ export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, r
         ))}
       </div>
       <div hidden={tab !== "calc"}>
-        <RegulCalc key={nonce} index={index} sinMeta={sin} canEdit={canEdit} canExport={canExport} initialSucc={succ} onSaved={() => router.refresh()} onFilesKept={() => setFilesKey((n) => n + 1)} />
+        <RegulCalc key={nonce} index={index} sinMeta={sin} canEdit={canEdit} canExport={canExport} initialSucc={succ} reseauCodes={reseauCodes} onSaved={() => router.refresh()} onFilesKept={() => setFilesKey((n) => n + 1)} />
       </div>
       {tab === "suivi" ? (
         <RegulSuivi
