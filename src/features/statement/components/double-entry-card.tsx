@@ -64,7 +64,7 @@ export function DoubleEntryCard({ item, canEdit }: Readonly<DoubleEntryCardProps
     );
   }
 
-  const selectedSum = round2(item.candidates.filter((row) => chosen.has(row.id)).reduce((sum, row) => sum + row.montant, 0));
+  const selectedSum = round2(item.candidates.filter((row) => chosen.has(row.id)).reduce((sum, row) => sum + (row.part ?? row.montant), 0));
   const rest = round2(item.global.montant - selectedSum);
 
   function validate(): void {
@@ -117,9 +117,9 @@ export function DoubleEntryCard({ item, canEdit }: Readonly<DoubleEntryCardProps
                 const next = new Set<string>();
                 let sum = 0;
                 for (const row of [...item.candidates].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))) {
-                  if (sum + row.montant <= item.global.montant + 1) {
+                  if (sum + (row.part ?? row.montant) <= item.global.montant + 1) {
                     next.add(row.id);
-                    sum += row.montant;
+                    sum += row.part ?? row.montant;
                   }
                 }
                 setChosen(next);
@@ -148,7 +148,7 @@ export function DoubleEntryCard({ item, canEdit }: Readonly<DoubleEntryCardProps
                 <span className="min-w-0 flex-1 truncate">
                   {formatDate(row.date)} · {row.label}
                 </span>
-                <b className="tabular-nums">{formatDA(row.montant)}</b>
+                <b className="tabular-nums">{formatDA(row.montant)}{row.part ? <span className="ml-1 font-normal text-muted-foreground">(payée en plusieurs envois : {formatDA(row.part)} ici)</span> : null}</b>
               </label>
             </li>
           ))}

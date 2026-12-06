@@ -27,6 +27,8 @@ export interface DoubleEntryRow {
   label: string;
   montant: number;
   montantGlobal: number | null;
+  /** Part de ce montant couverte par ce virement quand la facture est payée en plusieurs envois égaux ; absent si c'est le montant entier. */
+  part?: number;
 }
 
 /** Cas de double emploi détecté au Débit. */

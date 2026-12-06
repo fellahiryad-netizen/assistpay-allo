@@ -32,3 +32,33 @@ describe("rapprochement automatique", () => {
     expect(canAutoDouble(dbl({ transferRef: null }))).toBe(false);
   });
 });
+
+import { coveredByBatch, isInLot, lotRefs, partsCount } from "@/features/statement/lib/fractional";
+
+describe("paiements en plusieurs envois", () => {
+  it("reconnaît n parts égales, à 1 DA près", () => {
+    expect(partsCount(1085900, 542950)).toBe(2);
+    expect(partsCount(2413751.5, 804583.84)).toBe(3);
+    expect(partsCount(301578, 301578)).toBe(1);
+    expect(partsCount(1000000, 333333.33)).toBe(3);
+    expect(partsCount(1500, 1000)).toBeNull();
+  });
+  it("lit les lots d'une facture", () => {
+    expect(lotRefs("sept-01-2026 + sept2026")).toEqual(["sept-01-2026", "sept2026"]);
+    expect(isInLot("Aout03 + aout04", "AOUT04")).toBe(true);
+    expect(isInLot(undefined, "sept04")).toBe(false);
+  });
+  it("une facture payée en deux envois ne compte que sa part dans l'envoi", () => {
+    const beneficiaries = [{ nom: "MESSAOUDI HOUSSEM EDDINE", montant: 856182.25 }, { nom: "ACHOURI SOFIANE", montant: 931435 }];
+    expect(coveredByBatch({ tiers: "MESSAOUDI HOUSSAMEDDINE (alger)", montant: 1712364.5 }, beneficiaries)).toBe(856182.25);
+    expect(coveredByBatch({ tiers: "ACHOURI SOFIANE", montant: 931435 }, beneficiaries)).toBe(931435);
+    expect(coveredByBatch({ tiers: "AUTRE PRESTATAIRE", montant: 500 }, beneficiaries)).toBe(500);
+  });
+  it("un global se rattache seul quand les parts couvrent exactement le montant", () => {
+    const half = { id: "a", date: null, label: "a", montant: 200, montantGlobal: null, part: 100 };
+    const full = { id: "b", date: null, label: "b", montant: 50, montantGlobal: null };
+    const item = { kind: "global" as const, global: { id: "g", date: null, label: "g", montant: 150, montantGlobal: null }, candidates: [half, full], preselected: ["a", "b"], exact: false, transferRef: "VIR-1", unmatched: [] };
+    expect(canAutoDouble(item)).toBe(true);
+    expect(canAutoDouble({ ...item, preselected: ["a"] })).toBe(false);
+  });
+});

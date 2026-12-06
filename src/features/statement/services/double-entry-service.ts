@@ -8,6 +8,7 @@ import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
 import { allocatePayment } from "@/features/statement/lib/allocate";
 import { canAutoDouble, canAutoTransfer } from "@/features/statement/lib/auto-rapprochement";
+import { coveredByBatch, isInLot, partsCount } from "@/features/statement/lib/fractional";
 import type { DoubleEntryInput, LinkExistingInput, NotDoubleInput, TransferLinkInput } from "@/features/statement/schemas";
 import { lineRefusals, loadTransfers, transferForLine } from "@/features/statement/services/statement-service";
 import type { DoubleEntryCase, DoubleEntryRow, TransferReconciliation } from "@/features/statement/types/double-entry";
@@ -81,17 +82,35 @@ function subsetSum<T extends { montant: number }>(candidates: T[], target: numbe
   return null;
 }
 
-/** Pour chaque prestataire de l'envoi : sa ou ses factures au Débit (montant exact, ou somme exacte). */
-function matchBeneficiaries(beneficiaries: TransferBeneficiary[], pool: PayableInvoice[]): Array<{ beneficiary: TransferBeneficiary; rows: PayableInvoice[]; candidates: PayableInvoice[] }> {
+/**
+ * Pour chaque prestataire de l'envoi : sa ou ses factures au Débit (montant exact, ou somme exacte).
+ * Avec `fractional`, une facture payée en plusieurs envois égaux (montant = n × part) est aussi retrouvée ; `covered` donne alors la part couverte par cet envoi.
+ */
+function matchBeneficiaries(
+  beneficiaries: TransferBeneficiary[],
+  pool: PayableInvoice[],
+  options: { fractional?: boolean; ref?: string } = {},
+): Array<{ beneficiary: TransferBeneficiary; rows: PayableInvoice[]; candidates: PayableInvoice[]; covered: number[] }> {
   const used = new Set<string>();
   return beneficiaries.map((beneficiary) => {
     const mine = pool.filter((invoice) => !used.has(invoice.id) && (nameSimilarity(invoice.tiers || invoice.libelle, beneficiary.nom) >= 0.99 || sameBeneficiary(invoice.tiers, beneficiary.nom)));
     let rows: PayableInvoice[] | null = null;
+    let covered: number[] = [];
     const single = mine.find((invoice) => Math.abs(invoice.montant - beneficiary.montant) <= 1);
     if (single) rows = [single];
     else if (mine.length > 1) rows = subsetSum(mine, beneficiary.montant);
+    if (rows) covered = rows.map((row) => row.montant);
+    else if (options.fractional) {
+      const fractional = mine
+        .filter((invoice) => (partsCount(invoice.montant, beneficiary.montant) ?? 0) >= 2)
+        .sort((a, b) => Number(isInLot(b.extra.virement?.lots, options.ref ?? "")) - Number(isInLot(a.extra.virement?.lots, options.ref ?? "")))[0];
+      if (fractional) {
+        rows = [fractional];
+        covered = [beneficiary.montant];
+      }
+    }
     for (const row of rows ?? []) used.add(row.id);
-    return { beneficiary, rows: rows ?? [], candidates: mine };
+    return { beneficiary, rows: rows ?? [], candidates: mine, covered };
   });
 }
 
@@ -288,8 +307,8 @@ export async function listDoubleEntries(actor: AuthUser): Promise<ActionResult<D
   if (!guard.success) return guard;
   try {
     const [rows, transfers] = await Promise.all([db.invoice.findMany({ where: { sens: "DEBIT", status: { not: "ANNULE" }, payroll: false } }), loadTransfers()]);
-    const debits = rows
-      .map(toPayable)
+    const allPayable = rows.map(toPayable);
+    const debits = allPayable
       .filter((invoice) => (invoice.dateOperation ?? invoice.dateFacture ?? "") >= DOUBLE_ENTRY_FROM && familyOf(invoice) !== "");
     const globals = debits.filter(isGlobalRow);
     const details = debits.filter(isDetailRow);
@@ -308,24 +327,35 @@ export async function listDoubleEntries(actor: AuthUser): Promise<ActionResult<D
     for (const global of globals) {
       if (global.extra.dblOk || !global.dateOperation) continue;
       const when = global.dateOperation;
-      const candidates = details
+      let candidates = details
         .filter((row) => familyOf(row) === familyOf(global) && row.dateOperation && row.dateOperation <= when && dayGap(row.dateOperation, when) <= 40)
         .sort((a, b) => (b.dateOperation ?? "").localeCompare(a.dateOperation ?? ""));
-      if (!candidates.length) continue;
-      const exact = subsetSum(candidates, global.montant);
       const transfer = transfers.find((batch) => batch.debit > 0 && Math.abs(batch.debit - (global.montantGlobal ?? global.montant)) <= 1) ?? null;
+      // Les factures qui disent avoir été payées par cet envoi sont candidates quelle que soit leur date (paiement en plusieurs envois).
+      const inLot = transfer ? allPayable.filter((invoice) => !isGlobalRow(invoice) && isInLot(invoice.extra.virement?.lots, transfer.ref)) : [];
+      if (!candidates.length && !inLot.length) continue;
+      const exact = subsetSum(candidates, global.montant);
       let preselected = (exact ?? []).map((row) => row.id);
       let unmatched: Array<{ nom: string; montant: number }> = [];
+      const shares = new Map<string, number>();
       if (transfer) {
         const batch = await db.transferBatch.findUnique({ where: { id: transfer.id } });
         if (batch) {
-          const matched = matchBeneficiaries(transferBeneficiaries(readTransferLines(batch.lines)), candidates);
+          const pool = [...candidates, ...inLot.filter((invoice) => !candidates.some((row) => row.id === invoice.id))];
+          const matched = matchBeneficiaries(transferBeneficiaries(readTransferLines(batch.lines)), pool, { fractional: true, ref: transfer?.ref });
           const fromTransfer = matched.flatMap((match) => match.rows.map((row) => row.id));
           if (fromTransfer.length) preselected = fromTransfer;
+          for (const match of matched) {
+            match.rows.forEach((row, index) => {
+              const part = match.covered[index];
+              if (part !== undefined && Math.abs(part - row.montant) > 0.01) shares.set(row.id, part);
+              if (!candidates.some((entry) => entry.id === row.id)) candidates = [...candidates, row];
+            });
+          }
           unmatched = matched.filter((match) => match.rows.length === 0).map((match) => ({ nom: match.beneficiary.nom, montant: match.beneficiary.montant }));
         }
       }
-      out.push({ kind: "global", global: rowOf(global), candidates: candidates.map(rowOf), preselected, exact: Boolean(exact), transferRef: transfer?.ref ?? null, unmatched });
+      out.push({ kind: "global", global: rowOf(global), candidates: candidates.map((row) => ({ ...rowOf(row), ...(shares.has(row.id) ? { part: shares.get(row.id) } : {}) })), preselected, exact: Boolean(exact), transferRef: transfer?.ref ?? null, unmatched });
     }
     return ok(out);
   } catch (error) {
@@ -345,13 +375,22 @@ export async function applyDoubleEntry(actor: AuthUser, input: DoubleEntryInput)
     const detailRows = await db.invoice.findMany({ where: { id: { in: input.detailIds }, sens: "DEBIT" } });
     const original = global.montantGlobal ?? global.montant;
     const detailIds = [...new Set([...(global.extra.detail ?? []), ...detailRows.map((row) => row.id)])];
-    const allDetails = await db.invoice.findMany({ where: { id: { in: detailIds } }, select: { montant: true } });
-    const rest = round2(original - allDetails.reduce((sum, row) => sum + decimalToNumber(row.montant), 0));
+    const allDetails = await db.invoice.findMany({ where: { id: { in: detailIds } }, select: { id: true, tiers: true, montant: true } });
+    // Une facture payée en plusieurs envois égaux ne réduit le global que de sa part dans cet envoi.
+    const transfer = (await loadTransfers()).find((batch) => batch.debit > 0 && Math.abs(batch.debit - original) <= 1);
+    const batch = transfer ? await db.transferBatch.findUnique({ where: { id: transfer.id } }) : null;
+    const beneficiaries = batch ? transferBeneficiaries(readTransferLines(batch.lines)) : [];
+    const parts: Record<string, number> = { ...(global.extra.detailParts ?? {}) };
+    for (const row of allDetails) {
+      if (parts[row.id] !== undefined) continue;
+      parts[row.id] = round2(coveredByBatch({ tiers: row.tiers, montant: decimalToNumber(row.montant) }, beneficiaries));
+    }
+    const rest = round2(original - allDetails.reduce((sum, row) => sum + (parts[row.id] ?? decimalToNumber(row.montant)), 0));
     if (rest < -1) return fail(`Les lignes cochées dépassent le virement global de ${formatDA(-rest)}.`, "VALIDATION");
     await db.$transaction(async (tx) => {
       await tx.invoice.update({
         where: { id: global.id },
-        data: { montantGlobal: original, montant: Math.max(0, rest), extra: writeExtra({ ...global.extra, detail: detailIds, dblOk: true }), updatedById: actor.id },
+        data: { montantGlobal: original, montant: Math.max(0, rest), extra: writeExtra({ ...global.extra, detail: detailIds, detailParts: parts, dblOk: true }), updatedById: actor.id },
       });
       for (const row of detailRows) {
         const payable = toPayable(row);

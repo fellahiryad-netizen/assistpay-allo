@@ -33,6 +33,10 @@ export const invoiceExtraSchema = z
     groupe: loose(z.object({ id: z.coerce.string(), montant: z.coerce.number() }).passthrough()),
     inclusDans: loose(z.union([z.string(), z.array(z.string())])),
     detail: loose(z.array(z.string())),
+    /** Part couverte par le virement global pour chaque ligne de `detail` quand la facture est payée en plusieurs envois. */
+    /** Envoi(s) de virements qui ont payé la facture (« sept-01-2026 + sept2026 »). */
+    virement: loose(z.object({ lots: z.string().optional().catch(undefined) }).passthrough()),
+    detailParts: loose(z.record(z.string(), z.number())),
     global: loose(z.boolean()),
     envoi: loose(z.string()),
     refPaiement: loose(z.string()),

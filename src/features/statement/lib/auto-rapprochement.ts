@@ -21,7 +21,7 @@ export function canAutoTransfer(item: TransferReconciliation): boolean {
 export function canAutoDouble(item: DoubleEntryCase): boolean {
   if (item.kind !== "global" || !item.transferRef || item.preselected.length === 0) return false;
   const chosen = new Set(item.preselected);
-  const sum = item.candidates.filter((row) => chosen.has(row.id)).reduce((total, row) => total + row.montant, 0);
+  const sum = item.candidates.filter((row) => chosen.has(row.id)).reduce((total, row) => total + (row.part ?? row.montant), 0);
   return Math.abs(sum - item.global.montant) <= TOLERANCE;
 }
 
