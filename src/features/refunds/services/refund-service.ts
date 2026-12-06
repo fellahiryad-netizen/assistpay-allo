@@ -59,10 +59,12 @@ export async function addRefundCompany(actor: AuthUser, input: { nom: string; su
 export interface RefundFilters {
   annee: number | null;
   compagnie: string;
+  /** Succursale seule (fichier à envoyer à une succursale) ; vide = toutes. */
+  succursale?: string;
 }
 
 /** Remboursements enregistrés dans les demandes de paiement, filtrés par année et compagnie. */
-export async function listRefunds(actor: AuthUser, filters: RefundFilters): Promise<ActionResult<{ rows: RefundRow[]; years: number[]; incomplete: number }>> {
+export async function listRefunds(actor: AuthUser, filters: RefundFilters): Promise<ActionResult<{ rows: RefundRow[]; years: number[]; incomplete: number; succursales: string[] }>> {
   const guard = requireAccess(actor, "DP");
   if (!guard.success) return guard;
   try {
@@ -87,8 +89,10 @@ export async function listRefunds(actor: AuthUser, filters: RefundFilters): Prom
       });
     }
     const years = [...new Set(all.map((row) => Number((row.date ?? "").slice(0, 4))).filter((year) => year > 2000))].sort((a, b) => b - a);
-    const rows = all.filter((row) => (!filters.annee || (row.date ?? "").startsWith(String(filters.annee))) && (!filters.compagnie || row.compagnie === filters.compagnie));
-    return ok({ rows, years, incomplete });
+    const byCompany = all.filter((row) => (!filters.annee || (row.date ?? "").startsWith(String(filters.annee))) && (!filters.compagnie || row.compagnie === filters.compagnie));
+    const succursales = [...new Set(byCompany.map((row) => row.succursale).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+    const rows = filters.succursale ? byCompany.filter((row) => row.succursale === filters.succursale) : byCompany;
+    return ok({ rows, years, incomplete, succursales });
   } catch (error) {
     console.error("[remboursements] liste :", error);
     return fail("Les remboursements n'ont pas pu être chargés.", "DATABASE");
@@ -101,7 +105,7 @@ export async function refundsWorkbook(actor: AuthUser, filters: RefundFilters): 
   if (!listed.success) return listed;
   const rows = listed.data.rows;
   const summary = summarizeRefunds(rows);
-  const scope = `${filters.compagnie || "Toutes les compagnies"}${filters.annee ? ` · ${filters.annee}` : ""}`;
+  const scope = `${filters.compagnie || "Toutes les compagnies"}${filters.succursale ? ` · ${filters.succursale}` : ""}${filters.annee ? ` · ${filters.annee}` : ""}`;
   const signature = `Établi par ${actor.name}, le ${formatDate(todayIso())}`;
   const total = rows.reduce((sum, row) => sum + row.montant, 0);
   const sheets: SheetToWrite[] = [];
@@ -120,7 +124,7 @@ export async function refundsWorkbook(actor: AuthUser, filters: RefundFilters): 
       [signature],
     ],
   });
-  for (const group of summary.bySuccursale) {
+  for (const group of filters.succursale ? [] : summary.bySuccursale) {
     sheets.push({
       name: `${group.compagnie} par succursale`,
       widths: [30, 12, 20],
@@ -145,6 +149,6 @@ export async function refundsWorkbook(actor: AuthUser, filters: RefundFilters): 
   }
   if (sheets.length === 1) sheets.push({ name: "Détail", rows: [detailHeader, ...detail(rows)] });
   const bytes = writeWorkbook(sheets, { author: actor.name, title: "Remboursements clients" });
-  await logAction(actor, "Export Excel des remboursements", `${scope} – ${rows.length} remboursement(s) – ${formatDA(total)}`, true);
-  return ok({ name: `Remboursements_${filters.compagnie || "toutes_compagnies"}_${filters.annee ?? "toutes_annees"}.xlsx`.replace(/\s+/g, "_"), bytes });
+  await logAction(actor, filters.succursale ? "Export Excel des remboursements d'une succursale" : "Export Excel des remboursements", `${scope} – ${rows.length} remboursement(s) – ${formatDA(total)}`, true);
+  return ok({ name: `Remboursements_${filters.compagnie || "toutes_compagnies"}${filters.succursale ? `_${filters.succursale}` : ""}_${filters.annee ?? "toutes_annees"}.xlsx`.replace(/\s+/g, "_"), bytes });
 }

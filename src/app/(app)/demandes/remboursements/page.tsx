@@ -21,20 +21,21 @@ export default async function RefundsPage({
   const one = (value: string | string[] | undefined): string => (Array.isArray(value) ? value[0] : value) ?? "";
   const annee = Number(one(raw.annee)) || null;
   const compagnie = one(raw.compagnie);
-  const result = await listRefunds(user, { annee, compagnie });
+  const succursale = compagnie ? one(raw.succursale) : "";
+  const result = await listRefunds(user, { annee, compagnie, succursale });
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Remboursements indisponibles" message={result.error} />;
   const companies = await getRefundCompanies();
-  const { rows, years, incomplete } = result.data;
+  const { rows, years, incomplete, succursales } = result.data;
   const summary = summarizeRefunds(rows);
   const total = rows.reduce((sum, row) => sum + row.montant, 0);
   const link = (patch: Record<string, string>): string => {
-    const params = new URLSearchParams({ ...(annee ? { annee: String(annee) } : {}), ...(compagnie ? { compagnie } : {}), ...patch });
+    const params = new URLSearchParams({ ...(annee ? { annee: String(annee) } : {}), ...(compagnie ? { compagnie } : {}), ...(succursale ? { succursale } : {}), ...patch });
     for (const [key, value] of [...params.entries()]) if (!value) params.delete(key);
     const query = params.toString();
     return `/demandes/remboursements${query ? `?${query}` : ""}`;
   };
   const chip = (active: boolean): string => buttonVariants({ size: "sm", variant: active ? "default" : "outline" });
-  const exportHref = `/api/demandes/remboursements?${new URLSearchParams({ ...(annee ? { annee: String(annee) } : {}), ...(compagnie ? { compagnie } : {}) }).toString()}`;
+  const exportHref = `/api/demandes/remboursements?${new URLSearchParams({ ...(annee ? { annee: String(annee) } : {}), ...(compagnie ? { compagnie } : {}), ...(succursale ? { succursale } : {}) }).toString()}`;
   return (
     <>
       <PageHeader
@@ -48,7 +49,7 @@ export default async function RefundsPage({
             </Link>
             <a href={exportHref} className={buttonVariants()}>
               <Download />
-              Exporter en Excel
+              {succursale ? `Exporter ${compagnie} · ${succursale}` : "Exporter en Excel"}
             </a>
           </>
         }
@@ -74,15 +75,28 @@ export default async function RefundsPage({
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-1">
         <span className="mr-1 text-xs text-muted-foreground">Compagnie</span>
-        <Link href={link({ compagnie: "" })} className={chip(!compagnie)}>
+        <Link href={link({ compagnie: "", succursale: "" })} className={chip(!compagnie)}>
           Toutes
         </Link>
         {companies.map((company) => (
-          <Link key={company.nom} href={link({ compagnie: company.nom })} className={chip(compagnie === company.nom)}>
+          <Link key={company.nom} href={link({ compagnie: company.nom, succursale: "" })} className={chip(compagnie === company.nom)}>
             {company.nom}
           </Link>
         ))}
       </div>
+      {compagnie && succursales.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-1">
+          <span className="mr-1 text-xs text-muted-foreground">Succursale</span>
+          <Link href={link({ succursale: "" })} className={chip(!succursale)}>
+            Toutes
+          </Link>
+          {succursales.map((name) => (
+            <Link key={name} href={link({ succursale: name })} className={chip(succursale === name)}>
+              {name}
+            </Link>
+          ))}
+        </div>
+      ) : null}
       {rows.length === 0 ? (
         <StateMessage kind="empty" title="Aucun remboursement" message="Les remboursements apparaissent ici quand une demande de paiement a pour nature « Remboursement client » avec une compagnie." />
       ) : (
