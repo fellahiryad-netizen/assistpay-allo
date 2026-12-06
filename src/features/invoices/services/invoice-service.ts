@@ -273,7 +273,10 @@ export async function listInvoices(actor: AuthUser, query: InvoiceQuery): Promis
       db.invoice.aggregate({ where, _sum: { montant: true } }),
       db.invoice.findMany({
         where,
-        orderBy: [{ dateFacture: { sort: "desc", nulls: "last" } }, { dateOperation: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
+        orderBy: (() => {
+          const dir = query.tri === "ancien" ? "asc" : "desc";
+          return [{ dateFacture: { sort: dir, nulls: "last" } }, { dateOperation: { sort: dir, nulls: "last" } }, { createdAt: dir }, { id: dir }] satisfies Prisma.InvoiceOrderByWithRelationInput[];
+        })(),
         skip: (query.page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
       }),
