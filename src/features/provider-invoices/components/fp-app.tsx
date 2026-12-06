@@ -38,6 +38,19 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [pNom, setPNom] = useState("");
   const [pMail, setPMail] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+
+  function saveAmount(r: FpRequest): void {
+    const value = Number(draft.replace(/\s/g, "").replace(",", "."));
+    if (!Number.isFinite(value) || value <= 0) {
+      setError("Indiquez un montant valide.");
+      return;
+    }
+    setEditingId(null);
+    if (value === r.mt) return;
+    run(() => fpAmountAction({ id: r.id, mt: value }), `Montant de ${r.num} corrigé : ${formatDA(value)}.`);
+  }
 
   const info = data.info[p];
   const mine = useMemo(() => data.reqs.filter((r) => r.p === p), [data.reqs, p]);
@@ -92,19 +105,17 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
       <td className="px-2 py-1.5">{fullName(r)}{mail ? <span className="block text-xs text-muted-foreground">{mail}</span> : null}</td>
       <td className="px-2 py-1.5">{demandePar(r)?.par ?? "—"}<span className="block text-xs text-muted-foreground">{formatDate(r.date)}</span></td>
       <td className="px-2 py-1.5 text-right tabular-nums">
-                          {canEdit && r.st !== "ANNULEE" && r.st !== "PAYEE" && r.st !== "A_ETABLIR" ? (
+                          {editingId === r.id ? (
                             <Input
-                              key={`${r.id}-${r.mt ?? 0}`}
+                              autoFocus
                               className="h-8 w-32 text-right"
                               inputMode="decimal"
-                              defaultValue={r.mt ? String(r.mt).replace(".", ",") : ""}
-                              title="Corriger le montant : Entrée ou clic ailleurs pour enregistrer"
-                              aria-label={`Montant de ${r.num}`}
-                              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-                              onBlur={(e) => {
-                                const value = Number(e.target.value.replace(/\s/g, "").replace(",", "."));
-                                if (!Number.isFinite(value) || value <= 0 || value === r.mt) return;
-                                run(() => fpAmountAction({ id: r.id, mt: value }), `Montant de ${r.num} corrigé : ${formatDA(value)}.`);
+                              value={draft}
+                              aria-label={`Nouveau montant de ${r.num}`}
+                              onChange={(e) => setDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveAmount(r);
+                                if (e.key === "Escape") setEditingId(null);
                               }}
                             />
                           ) : r.mt ? formatDA(r.mt) : "—"}
@@ -123,6 +134,16 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
             <a className={cn("inline-flex h-8 items-center rounded-md border px-2 text-xs font-medium hover:bg-muted", late1 && "border-destructive text-destructive")} href={`mailto:${mail}?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.body)}`}>
               Relancer
             </a>
+          ) : null}
+          {canEdit && r.st !== "ANNULEE" && r.st !== "PAYEE" && r.st !== "A_ETABLIR" ? (
+            editingId === r.id ? (
+              <>
+                <Button type="button" size="sm" disabled={pending} onClick={() => saveAmount(r)}>Enregistrer</Button>
+                <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setEditingId(null)}>Annuler la saisie</Button>
+              </>
+            ) : (
+              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => { setError(null); setDraft(r.mt ? String(r.mt).replace(".", ",") : ""); setEditingId(r.id); }}>Modifier le montant</Button>
+            )
           ) : null}
           {canEdit ? <Button type="button" size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => { if (window.confirm(`Supprimer définitivement la ligne ${r.num} (${fullName(r)}) du suivi ?${r.invoiceLegacyId ? " La facture fournisseur déjà créée reste dans Factures fournisseurs." : ""}`)) run(() => fpDeleteAction({ id: r.id }), "Ligne supprimée."); }}>Supprimer</Button> : null}
           {canEdit && r.st !== "ANNULEE" && r.st !== "PAYEE" ? <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => { if (window.confirm(`Annuler la facture ${r.num} ?`)) run(() => fpMoveAction({ id: r.id, to: "ANNULEE" })); }}>Annuler</Button> : null}
