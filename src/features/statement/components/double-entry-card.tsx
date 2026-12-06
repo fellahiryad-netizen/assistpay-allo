@@ -95,6 +95,12 @@ export function DoubleEntryCard({ item, canEdit }: Readonly<DoubleEntryCardProps
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        {item.unmatched.length > 0 ? (
+          <Notice tone="warning">
+            Prestataires de l&apos;envoi « {item.transferRef} » sans ligne au même montant : {item.unmatched.slice(0, 6).map((entry) => `${entry.nom} (${formatDA(entry.montant)})`).join(", ")}
+            {item.unmatched.length > 6 ? "…" : ""}. C&apos;est ce qui explique la différence.
+          </Notice>
+        ) : null}
         {canEdit ? (
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="ghost" onClick={() => setChosen(new Set(item.candidates.map((row) => row.id)))}>

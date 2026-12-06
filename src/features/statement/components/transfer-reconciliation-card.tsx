@@ -6,6 +6,7 @@ import { applyTransferAction, linkExistingAction, refuseTransferAction } from "@
 import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { explainTransfer } from "@/features/statement/lib/auto-rapprochement";
 import type { TransferReconciliation } from "@/features/statement/types/double-entry";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -42,6 +43,7 @@ export function TransferReconciliationCard({ item, canEdit }: Readonly<TransferR
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        <p className="text-sm font-medium text-warning">Pas rapproché automatiquement : {explainTransfer(item)}</p>
         {item.existing.length ? (
           <Notice tone="warning">
             Ce paiement est peut-être déjà enregistré au Débit :{" "}

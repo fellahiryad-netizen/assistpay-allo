@@ -32,4 +32,4 @@ export interface DoubleEntryRow {
 /** Cas de double emploi détecté au Débit. */
 export type DoubleEntryCase =
   | { kind: "pair"; a: DoubleEntryRow; b: DoubleEntryRow }
-  | { kind: "global"; global: DoubleEntryRow; candidates: DoubleEntryRow[]; preselected: string[]; exact: boolean; transferRef: string | null };
+  | { kind: "global"; global: DoubleEntryRow; candidates: DoubleEntryRow[]; preselected: string[]; exact: boolean; transferRef: string | null; unmatched: Array<{ nom: string; montant: number }> };

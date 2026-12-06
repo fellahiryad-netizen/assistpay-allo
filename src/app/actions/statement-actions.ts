@@ -34,6 +34,8 @@ import {
 } from "@/features/statement/schemas";
 import {
   applyDoubleEntry,
+  autoReconcile,
+  type AutoReconcileResult,
   applyTransferReconciliation,
   linkExistingDebit,
   markNotDouble,
@@ -185,6 +187,13 @@ export async function linkExistingAction(input: LinkExistingInput): Promise<Acti
 /** Validation d'un double emploi. */
 export async function applyDoubleEntryAction(input: DoubleEntryInput): Promise<ActionResult<{ remaining: number }>> {
   const result = await runAction(doubleEntrySchema, input, applyDoubleEntry);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Rapprochement automatique de tout ce qui est sûr (relevé ↔ envois, globaux ↔ lignes par prestataire). */
+export async function autoReconcileAction(): Promise<ActionResult<AutoReconcileResult>> {
+  const result = await runAction(z.object({}), {}, autoReconcile);
   if (result.success) refresh();
   return result;
 }

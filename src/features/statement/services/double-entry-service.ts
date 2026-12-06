@@ -7,6 +7,7 @@ import { writeExtra } from "@/features/invoices/services/invoice-extra";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
 import { allocatePayment } from "@/features/statement/lib/allocate";
+import { canAutoDouble, canAutoTransfer } from "@/features/statement/lib/auto-rapprochement";
 import type { DoubleEntryInput, LinkExistingInput, NotDoubleInput, TransferLinkInput } from "@/features/statement/schemas";
 import { lineRefusals, loadTransfers, transferForLine } from "@/features/statement/services/statement-service";
 import type { DoubleEntryCase, DoubleEntryRow, TransferReconciliation } from "@/features/statement/types/double-entry";
@@ -314,14 +315,17 @@ export async function listDoubleEntries(actor: AuthUser): Promise<ActionResult<D
       const exact = subsetSum(candidates, global.montant);
       const transfer = transfers.find((batch) => batch.debit > 0 && Math.abs(batch.debit - (global.montantGlobal ?? global.montant)) <= 1) ?? null;
       let preselected = (exact ?? []).map((row) => row.id);
+      let unmatched: Array<{ nom: string; montant: number }> = [];
       if (transfer) {
         const batch = await db.transferBatch.findUnique({ where: { id: transfer.id } });
         if (batch) {
-          const fromTransfer = matchBeneficiaries(transferBeneficiaries(readTransferLines(batch.lines)), candidates).flatMap((match) => match.rows.map((row) => row.id));
+          const matched = matchBeneficiaries(transferBeneficiaries(readTransferLines(batch.lines)), candidates);
+          const fromTransfer = matched.flatMap((match) => match.rows.map((row) => row.id));
           if (fromTransfer.length) preselected = fromTransfer;
+          unmatched = matched.filter((match) => match.rows.length === 0).map((match) => ({ nom: match.beneficiary.nom, montant: match.beneficiary.montant }));
         }
       }
-      out.push({ kind: "global", global: rowOf(global), candidates: candidates.map(rowOf), preselected, exact: Boolean(exact), transferRef: transfer?.ref ?? null });
+      out.push({ kind: "global", global: rowOf(global), candidates: candidates.map(rowOf), preselected, exact: Boolean(exact), transferRef: transfer?.ref ?? null, unmatched });
     }
     return ok(out);
   } catch (error) {
@@ -390,4 +394,56 @@ export async function countDoubleEntryWork(actor: AuthUser): Promise<number> {
     can(actor, "FFOUR") ? listDoubleEntries(actor) : Promise.resolve(ok<DoubleEntryCase[]>([])),
   ]);
   return (transfers.success ? transfers.data.length : 0) + (doubles.success ? doubles.data.length : 0);
+}
+
+/** Résultat du rapprochement automatique. */
+export interface AutoReconcileResult {
+  transfers: number;
+  doubles: number;
+  remainingTransfers: number;
+  remainingDoubles: number;
+  failed: number;
+}
+
+/**
+ * Rapproche d'un seul clic tout ce qui est sûr : les débits du relevé dont l'envoi de virements est reconnu et entièrement retrouvé au Débit,
+ * puis les virements globaux saisis au Débit dont les lignes par prestataire sont retrouvées grâce à l'envoi. Le reste est laissé à l'examen.
+ */
+export async function autoReconcile(actor: AuthUser): Promise<ActionResult<AutoReconcileResult>> {
+  const edit = requireAccess(actor, "FFOUR", "EDIT");
+  if (!edit.success) return edit;
+  let transfers = 0;
+  let doubles = 0;
+  let failed = 0;
+  if (can(actor, "RELEVE", "EDIT")) {
+    const listed = await listTransferReconciliations(actor);
+    if (listed.success) {
+      for (const item of listed.data.filter(canAutoTransfer)) {
+        const done = await applyTransferReconciliation(actor, { lineId: item.lineId, batchId: item.batch.id });
+        if (done.success) transfers += 1;
+        else failed += 1;
+      }
+    }
+  }
+  const pending = await listDoubleEntries(actor);
+  if (pending.success) {
+    for (const item of pending.data) {
+      if (item.kind !== "global" || !canAutoDouble(item)) continue;
+      const done = await applyDoubleEntry(actor, { globalId: item.global.id, detailIds: item.preselected });
+      if (done.success) doubles += 1;
+      else failed += 1;
+    }
+  }
+  const [afterTransfers, afterDoubles] = await Promise.all([
+    can(actor, "RELEVE") ? listTransferReconciliations(actor) : Promise.resolve(ok<TransferReconciliation[]>([])),
+    listDoubleEntries(actor),
+  ]);
+  await logAction(actor, "Rapprochement automatique des virements", `${transfers} débit(s) du relevé et ${doubles} virement(s) global(aux) rapprochés ; ${failed} échec(s)`);
+  return ok({
+    transfers,
+    doubles,
+    remainingTransfers: afterTransfers.success ? afterTransfers.data.length : 0,
+    remainingDoubles: afterDoubles.success ? afterDoubles.data.length : 0,
+    failed,
+  });
 }
