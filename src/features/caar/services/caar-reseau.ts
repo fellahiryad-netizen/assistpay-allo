@@ -109,7 +109,7 @@ export async function archiveAgenceCaar(actor: AuthUser, input: { code: string; 
     const next = [...edits.filter((e) => reseauKey(e.code) !== reseauKey(edit.code)), edit];
     const value = JSON.parse(JSON.stringify(next)) as never;
     await db.setting.upsert({ where: { key: EDITS_KEY }, create: { key: EDITS_KEY, value }, update: { value } });
-    await logAction(actor, input.archive ? "Réseau CAAR : agence retirée" : "Réseau CAAR : agence réactivée", `${current.code} – ${RESEAU_LABELS[current.succ]}${current.directeur ? ` – ${current.directeur}` : ""}`);
+    await logAction(actor, input.archive ? "Réseau CAAR : agence fermée" : "Réseau CAAR : agence rouverte", `${current.code} – ${RESEAU_LABELS[current.succ]}${current.directeur ? ` – ${current.directeur}` : ""}`);
     const row = mergeCaarReseau(ajouts, next).find((r) => reseauKey(r.code) === reseauKey(edit.code));
     return row ? ok(row) : fail("Opération impossible.", "DATABASE");
   } catch (error) {

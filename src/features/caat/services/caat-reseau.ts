@@ -74,7 +74,7 @@ export async function archiveAgenceCaat(actor: AuthUser, input: CaatArchiveInput
     const edit: Edit = { code: current.code, succ: current.succ, type: current.type, nom: current.nom, email: current.email, archive: input.archive, origine: current.origine === "ajout" ? "ajout" : "modifiee", majPar: actor.name, majLe: new Date().toISOString() };
     const next = [...edits.filter((e) => caatKey(e.succ, e.code) !== caatKey(edit.succ, edit.code)), edit];
     await saveEdits(next);
-    await logAction(actor, input.archive ? "Réseau CAAT : agence archivée" : "Réseau CAAT : agence réactivée", describe(edit));
+    await logAction(actor, input.archive ? "Réseau CAAT : agence fermée" : "Réseau CAAT : agence rouverte", describe(edit));
     const row = mergeReseau(next).find((r) => caatKey(r.succ, r.code) === caatKey(edit.succ, edit.code));
     return row ? ok(row) : fail("Opération impossible.", "DATABASE");
   } catch (error) {
