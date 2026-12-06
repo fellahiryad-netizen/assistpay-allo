@@ -28,6 +28,8 @@ export const CAAR_FLAGS = {
   AG_AUTRE_SUCC: { label: "Agence d'une autre succursale", severity: "warn", ask: null },
   AG_INCONNUE: { label: "Code agence absent du réseau CAAR", severity: "warn", ask: null },
   IMPAYE: { label: "Quittance impayée (hors avance 90 %)", severity: "info", ask: null },
+  // Fichier partagé avec ses propres colonnes « part 47 % » / « 90 % » : l'une d'elles est à 0 alors que la prime est positive. Signalée sans effet sur nos calculs.
+  PART_ZERO: { label: "Part ALLO 47 % ou avance 90 % à 0 dans le fichier", severity: "warn", ask: null },
 } as const;
 export type CaarFlag = keyof typeof CAAR_FLAGS;
 
@@ -134,6 +136,9 @@ const ROLE_TESTS: ReadonlyArray<[string, (header: string) => boolean]> = [
   ["etat", (h) => /^etat|^statut|^sort$/.test(h)],
   // Colonne « Prime impayée » / « Impayé » : renseignée = la quittance n'est pas payée.
   ["impaye", (h) => /impay/.test(h) && !/total|nb|nombre/.test(h)],
+  // Colonnes de calcul du fichier de la succursale (quand le tableau est partagé avec elles) : part ALLO 47 % et avance 90 %.
+  ["part47", (h) => /\b47\b/.test(h) && !/tva|ttc|\bht\b/.test(h)],
+  ["part90", (h) => /\b90\b/.test(h) && !/tva|ttc|\bht\b|\b10\b/.test(h)],
 ];
 /** Cellule d'une colonne « Prime impayée » : un montant non nul, ou un texte autre que « non », « payée », « néant »… signifie impayé. */
 function isUnpaidCell(value: SheetCell | undefined): boolean {
@@ -365,7 +370,12 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
       if (/impay/.test(etat) || isUnpaidCell(col(row, "impaye"))) {
         flags.push("IMPAYE");
         record.include = false;
-      } else if (/annul|non encaiss/.test(etat)) flags.push("ETAT_KO");
+      } else {
+        if (/annul|non encaiss/.test(etat)) flags.push("ETAT_KO");
+        const v47 = parseNumber(col(row, "part47"));
+        const v90 = parseNumber(col(row, "part90"));
+        if (prime !== null && prime > 0 && (((header.cols.part47 ?? -1) >= 0 && !((v47 ?? 0) > 0)) || ((header.cols.part90 ?? -1) >= 0 && !((v90 ?? 0) > 0)))) flags.push("PART_ZERO");
+      }
       if (product === "TUNISIE") {
         flags.push("TUNISIE");
         if (prime !== null && prime !== 0) flags.push("TUNISIE_NZ");

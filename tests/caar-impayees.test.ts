@@ -67,3 +67,15 @@ describe("colonne « Prime impayée »", () => {
     expect(result?.records.find((r) => r.police === "P1")?.prime).toBe(2400);
   });
 });
+
+describe("part 47 % / 90 % à zéro dans le fichier partagé", () => {
+  const header = ["AGENCE", "POLICE", "RAISSON SOCIAL", "IMMATRICULATION", "DATE EFFET", "DATE ECHEANCE", "LIBEGARA", "PRIME NETT", "ASSUREUR 47%", "PART_ASSUREUR_90", "PART_ASSUREUR_10"];
+  const row = (police: string, p47: number, p90: number) => [301, police, "A", "111-16-16", "2026-09-01", "2027-08-31", "Formule 1", 2400, p47, p90, 0];
+  const result = analyseCaarWorkbook([{ name: "S", rows: [header, row("P1", 1128, 1015.2), row("P2", 0, 0), row("P3", 1128, 0)] }], "caar_sept_annaba.xlsx", DEFAULT_BAREME, 2026);
+  it("signale les polices dont la part ALLO ou l'avance est à 0, sans changer les totaux", () => {
+    expect(result?.stats.kinds.PART_ZERO).toBe(2);
+    expect(result?.records.filter((r) => r.flags.includes("PART_ZERO")).map((r) => r.police)).toEqual(["P2", "P3"]);
+    expect(result?.totals.n).toBe(3);
+    expect(result?.totals.prime).toBe(7200);
+  });
+});

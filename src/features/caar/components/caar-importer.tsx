@@ -127,6 +127,11 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
               ))}
             </div>
           ) : null}
+          {(preview.stats.kinds.PART_ZERO ?? 0) > 0 ? (
+            <Notice tone="warning">
+              {preview.stats.kinds.PART_ZERO} police(s) dont la part ALLO 47 % ou l&apos;avance 90 % est à 0 dans leur fichier alors que la prime n&apos;est pas nulle : à vérifier avec la succursale (quittance non payée ?). Nos totaux restent calculés à partir de la prime nette.
+            </Notice>
+          ) : null}
           {preview.impayees.n > 0 ? (
             <Notice tone="warning">
               {preview.impayees.n} police(s) impayée(s) (colonne « SORT » ou « Prime impayée ») pour {formatDA(preview.impayees.prime)} de prime nette : elles sont écartées de l&apos;avance 90 % et conservées à l&apos;enregistrement dans l&apos;onglet « Impayées (suivi des 10 %) » pour être retrouvées dans la régularisation.
