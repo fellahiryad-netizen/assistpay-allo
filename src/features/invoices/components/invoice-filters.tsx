@@ -73,9 +73,11 @@ export function InvoiceFilters({ query, options }: Readonly<InvoiceFiltersProps>
           ))}
         </NativeSelect>
       ) : null}
-      <NativeSelect name="tri" defaultValue={query.tri ?? "recent"} aria-label="Classement par date">
-        <option value="recent">Date : du plus récent au plus ancien</option>
-        <option value="ancien">Date : du plus ancien au plus récent</option>
+      <NativeSelect name="tri" defaultValue={query.tri ?? "recent"} aria-label="Classement">
+        <option value="recent">Date de facture : récente d'abord</option>
+        <option value="ancien">Date de facture : ancienne d'abord</option>
+        <option value="creation">Date de création : récente d'abord</option>
+        <option value="creation-ancien">Date de création : ancienne d'abord</option>
       </NativeSelect>
       {options.branches.length > 0 ? (
         <NativeSelect name="succursale" defaultValue={query.succursale ?? ""} aria-label="Succursale">

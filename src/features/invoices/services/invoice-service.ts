@@ -231,6 +231,14 @@ export function buildInvoiceWhere(actor: AuthUser, query: Omit<InvoiceQuery, "pa
   };
 }
 
+/** Ordre de la liste : par date de facture (défaut) ou par date de création dans l'application, du plus récent ou du plus ancien. */
+export function invoiceOrderBy(tri: InvoiceQuery["tri"]): Prisma.InvoiceOrderByWithRelationInput[] {
+  if (tri === "creation") return [{ createdAt: "desc" }, { ordre: "desc" }, { id: "desc" }];
+  if (tri === "creation-ancien") return [{ createdAt: "asc" }, { ordre: "asc" }, { id: "asc" }];
+  const dir = tri === "ancien" ? "asc" : "desc";
+  return [{ dateFacture: { sort: dir, nulls: "last" } }, { dateOperation: { sort: dir, nulls: "last" } }, { createdAt: dir }, { id: dir }];
+}
+
 /** Id de la facture émise (imprimable) correspondant à chaque ligne, pour les utilisateurs ayant accès à la facturation. */
 async function printableIds(actor: AuthUser, rows: ReadonlyArray<{ id: string; legacyId: string }>): Promise<Record<string, string>> {
   if (!can(actor, "FACT", "VIEW") || rows.length === 0) return {};
@@ -273,10 +281,7 @@ export async function listInvoices(actor: AuthUser, query: InvoiceQuery): Promis
       db.invoice.aggregate({ where, _sum: { montant: true } }),
       db.invoice.findMany({
         where,
-        orderBy: (() => {
-          const dir = query.tri === "ancien" ? "asc" : "desc";
-          return [{ dateFacture: { sort: dir, nulls: "last" } }, { dateOperation: { sort: dir, nulls: "last" } }, { createdAt: dir }, { id: dir }] satisfies Prisma.InvoiceOrderByWithRelationInput[];
-        })(),
+        orderBy: invoiceOrderBy(query.tri),
         skip: (query.page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
       }),
