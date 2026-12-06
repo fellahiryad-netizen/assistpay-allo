@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
-import { mlaEstablishAction, mlaPrepareAction, mlaSaveParamsAction, mlaStoreFilesAction } from "@/app/actions/mla-actions";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { mlaEstablishAction, mlaKeepCurrentAction, mlaPrepareAction, mlaSaveParamsAction, mlaStoreFilesAction } from "@/app/actions/mla-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { readWorkbook } from "@/lib/spreadsheet";
 import { formatDA, formatDate } from "@/utils/format";
 
 /** Onglet « Facture MLA » : flotte du mois + activité → mensualité et retraits sinistrés → facture au modèle MLA. */
-export function MlaCalc({ canEdit, isAdmin, paramsByYear }: Readonly<{ canEdit: boolean; isAdmin: boolean; paramsByYear: MlaParamsByYear }>): React.JSX.Element {
+export function MlaCalc({ canEdit, isAdmin, paramsByYear, current }: Readonly<{ canEdit: boolean; isAdmin: boolean; paramsByYear: MlaParamsByYear; current: ReadonlyArray<{ id: string; kind: "flotte" | "activite"; name: string }> }>): React.JSX.Element {
   const router = useRouter();
   const fleetInput = useRef<HTMLInputElement>(null);
   const actInput = useRef<HTMLInputElement>(null);
@@ -30,7 +30,29 @@ export function MlaCalc({ canEdit, isAdmin, paramsByYear }: Readonly<{ canEdit: 
   const [message, setMessage] = useState<{ tone: "error" | "info"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  async function readFile(file: File | undefined, kind: "fleet" | "activity"): Promise<void> {
+  /** Rouvre les fichiers gardés lors de la dernière visite : ils restent jusqu'au prochain dépôt. */
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (const item of current) {
+        try {
+          const response = await fetch(`/api/mla/fichiers/${item.id}`);
+          if (!response.ok || cancelled) continue;
+          const file = new File([await response.blob()], item.name);
+          if (!cancelled) await readFile(file, item.kind === "flotte" ? "fleet" : "activity", false);
+        } catch {
+          // Le fichier gardé est illisible : il suffit de le redéposer.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Une seule fois à l'ouverture de la page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function readFile(file: File | undefined, kind: "fleet" | "activity", keep = true): Promise<void> {
     if (!file) return;
     setMessage(null);
     try {
@@ -42,6 +64,7 @@ export function MlaCalc({ canEdit, isAdmin, paramsByYear }: Readonly<{ canEdit: 
         setFleetName(file.name);
         setFleetFile(file);
         setOff(new Set());
+        if (keep) void keepCurrent(file, kind);
         if (monthSel && !parsed.months.some((entry) => `${entry.year}-${String(entry.month).padStart(2, "0")}` === monthSel)) {
           setMessage({ tone: "error", text: `Le classeur « ${file.name} » n'a pas d'onglet pour ce mois (onglets trouvés : ${parsed.months.map((entry) => entry.sheet).join(", ")}).` });
         }
@@ -51,10 +74,21 @@ export function MlaCalc({ canEdit, isAdmin, paramsByYear }: Readonly<{ canEdit: 
         setActivity(parsed);
         setActName(file.name);
         setActFile(file);
+        if (keep) void keepCurrent(file, kind);
       }
     } catch (error) {
       setMessage({ tone: "error", text: `« ${file.name} » : ${error instanceof Error ? error.message : "fichier illisible"}` });
     }
+  }
+
+  /** Garde le fichier déposé pour la prochaine visite (il remplace le précédent de la même sorte). */
+  async function keepCurrent(file: File, kind: "fleet" | "activity"): Promise<void> {
+    if (!canEdit) return;
+    const body = new FormData();
+    body.set("kind", kind);
+    body.set("file", file);
+    const stored = await mlaKeepCurrentAction(body);
+    if (!stored.success) setMessage({ tone: "info", text: `Fichier lu mais non gardé pour la prochaine visite : ${stored.error}` });
   }
 
   const sheet = fleet && monthSel ? (fleet.months.find((entry) => `${entry.year}-${String(entry.month).padStart(2, "0")}` === monthSel)?.sheet ?? "") : "";
@@ -182,7 +216,7 @@ export function MlaCalc({ canEdit, isAdmin, paramsByYear }: Readonly<{ canEdit: 
               setMessage(null);
             }}
           />
-          <p className="mt-1 text-xs text-muted-foreground">Choisissez d'abord le mois : l'onglet de la flotte et les retraits de ce mois sont utilisés, et les fichiers sont conservés sous ce mois.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Choisissez d'abord le mois : l'onglet de la flotte et les retraits de ce mois sont utilisés, et les fichiers sont conservés sous ce mois. Les fichiers déposés restent ici, même si vous changez d'onglet ou fermez la session, jusqu'à ce que vous en déposiez de nouveaux.</p>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>

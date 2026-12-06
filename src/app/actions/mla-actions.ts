@@ -5,7 +5,7 @@ import { runAction } from "@/app/actions/action-helpers";
 import { prepareDraft, saveDraft } from "@/features/billing/services/billing-service";
 import { logAction } from "@/features/journal/services/journal-service";
 import { getCurrentUser } from "@/lib/auth";
-import { saveMlaDraft, saveMlaFiles, saveMlaParams } from "@/features/mla/services/mla-store";
+import { saveMlaCurrent, saveMlaDraft, saveMlaFiles, saveMlaParams } from "@/features/mla/services/mla-store";
 import { fail, ok } from "@/types";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/types";
@@ -75,5 +75,23 @@ export async function mlaStoreFilesAction(formData: FormData): Promise<ActionRes
   } catch (error) {
     console.error("[action] fichiers MLA :", error);
     return fail("Les fichiers n'ont pas pu être conservés.");
+  }
+}
+
+/** Garde le fichier déposé (flotte ou activités) pour la prochaine visite : il remplace le précédent. Champs : kind (fleet | activity), file. */
+export async function mlaKeepCurrentAction(formData: FormData): Promise<ActionResult<true>> {
+  try {
+    const actor = await getCurrentUser();
+    if (!actor) return fail("Votre session a expiré, reconnectez-vous.", "UNAUTHENTICATED");
+    const kind = formData.get("kind") === "activity" ? "activite" : "flotte";
+    const entry = formData.get("file");
+    if (!(entry instanceof File) || entry.size === 0) return fail("Aucun fichier reçu.", "VALIDATION");
+    if (!/\.(xlsx|xlsm|xls)$/i.test(entry.name)) return fail(`« ${entry.name} » n'est pas un fichier Excel.`, "VALIDATION");
+    const result = await saveMlaCurrent(actor, { kind, name: entry.name.slice(0, 160), data: new Uint8Array(await entry.arrayBuffer()) });
+    if (result.success) revalidatePath("/mla");
+    return result;
+  } catch (error) {
+    console.error("[action] fichier de travail MLA :", error);
+    return fail("Le fichier n'a pas pu être gardé.");
   }
 }

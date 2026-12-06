@@ -190,6 +190,56 @@ export interface MlaFileInfo {
 
 const MAX_FILE = 3_500_000;
 
+/** Mois réservé aux fichiers de travail : le dernier fichier déposé de chaque sorte, conservé jusqu'au prochain dépôt. */
+export const MLA_CURRENT = "courant";
+
+/** Dernier fichier de travail déposé (flotte ou activités), pour le rouvrir à la prochaine visite. */
+export interface MlaCurrentFile {
+  id: string;
+  kind: "flotte" | "activite";
+  name: string;
+  uploadedBy: string;
+  createdAt: string;
+}
+
+/** Garde le fichier déposé comme fichier de travail : il remplace le précédent de la même sorte et reste jusqu'au prochain dépôt. */
+export async function saveMlaCurrent(actor: AuthUser, input: { kind: "flotte" | "activite"; name: string; data: Uint8Array }): Promise<ActionResult<true>> {
+  const guard = requireAccess(actor, "FACT", "EDIT");
+  if (!guard.success) return guard;
+  if (input.data.byteLength > MAX_FILE) return fail(`« ${input.name} » dépasse 3,5 Mo : il ne peut pas être gardé pour la prochaine visite.`, "VALIDATION");
+  try {
+    await db.$transaction([
+      db.mlaFile.deleteMany({ where: { month: MLA_CURRENT, kind: input.kind } }),
+      db.mlaFile.create({ data: { kind: input.kind, month: MLA_CURRENT, name: input.name, size: input.data.byteLength, data: input.data, uploadedBy: actor.name } }),
+    ]);
+    return ok(true);
+  } catch (error) {
+    console.error("[mla] fichier de travail non conservé :", error);
+    return fail("Le fichier n'a pas pu être gardé pour la prochaine visite.", "DATABASE");
+  }
+}
+
+/** Fichiers de travail actuellement gardés (flotte et activités). */
+export async function listMlaCurrent(actor: AuthUser): Promise<MlaCurrentFile[]> {
+  const guard = requireAccess(actor, "FACT");
+  if (!guard.success) return [];
+  try {
+    const rows = await db.mlaFile.findMany({ where: { month: MLA_CURRENT }, select: { id: true, kind: true, name: true, uploadedBy: true, createdAt: true }, orderBy: { createdAt: "desc" } });
+    const seen = new Set<string>();
+    const out: MlaCurrentFile[] = [];
+    for (const row of rows as Array<{ id: string; kind: string; name: string; uploadedBy: string; createdAt: Date }>) {
+      const kind = row.kind === "activite" ? "activite" : "flotte";
+      if (seen.has(kind)) continue;
+      seen.add(kind);
+      out.push({ id: row.id, kind, name: row.name, uploadedBy: row.uploadedBy, createdAt: row.createdAt.toISOString() });
+    }
+    return out;
+  } catch (error) {
+    console.error("[mla] fichiers de travail illisibles :", error);
+    return [];
+  }
+}
+
 /**
  * Conserve les fichiers de production du mois traité (flotte et/ou activités). Rien n'est jamais écrasé : un nouveau dépôt crée une nouvelle version.
  * Un fichier identique (même nom et même taille) déjà conservé pour ce mois n'est pas dupliqué.
@@ -220,7 +270,7 @@ export async function listMlaFiles(actor: AuthUser): Promise<ActionResult<MlaFil
   const guard = requireAccess(actor, "FACT");
   if (!guard.success) return guard;
   try {
-    const rows = await db.mlaFile.findMany({ select: { id: true, kind: true, month: true, name: true, size: true, uploadedBy: true, createdAt: true }, orderBy: [{ month: "desc" }, { createdAt: "desc" }], take: 200 });
+    const rows = await db.mlaFile.findMany({ where: { month: { not: MLA_CURRENT } }, select: { id: true, kind: true, month: true, name: true, size: true, uploadedBy: true, createdAt: true }, orderBy: [{ month: "desc" }, { createdAt: "desc" }], take: 200 });
     return ok(rows.map((row: { id: string; kind: string; month: string; name: string; size: number; uploadedBy: string; createdAt: Date }) => ({ id: row.id, kind: row.kind === "activite" ? "activite" : "flotte", month: row.month, name: row.name, size: row.size, uploadedBy: row.uploadedBy, createdAt: row.createdAt.toISOString() })));
   } catch (error) {
     console.error("[mla] liste des fichiers impossible :", error);
