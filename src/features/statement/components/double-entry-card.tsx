@@ -95,6 +95,11 @@ export function DoubleEntryCard({ item, canEdit }: Readonly<DoubleEntryCardProps
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        {!item.transferRef ? (
+          <Notice tone="warning">
+            Motif : aucun envoi de virements enregistré ne correspond à ce montant ({formatDA(item.global.montantGlobal ?? item.global.montant)}). Les lignes proposées ci-dessous sont seulement celles des 40 jours précédents ; à rapprocher à la main, ou à ajouter dans l&apos;onglet Virements.
+          </Notice>
+        ) : null}
         {item.unmatched.length > 0 ? (
           <Notice tone="warning">
             Prestataires de l&apos;envoi « {item.transferRef} » sans ligne au même montant : {item.unmatched.slice(0, 6).map((entry) => `${entry.nom} (${formatDA(entry.montant)})`).join(", ")}
