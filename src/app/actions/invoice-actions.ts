@@ -12,6 +12,8 @@ import {
   type BulkDeleteInput,
   type BulkPaidInput,
   setStatusSchema,
+  gestureSchema,
+  type GestureInput,
   type MarkPaidInput,
   type SetStatusInput,
 } from "@/features/invoices/schemas";
@@ -19,6 +21,7 @@ import {
   createInvoice,
   markInvoicePaid,
   setInvoiceStatus,
+  markCommercialGesture,
   updateInvoice,
 } from "@/features/invoices/services/invoice-service";
 import { transferInvoicesToHr } from "@/features/hr/services/hr-service";
@@ -63,6 +66,13 @@ export async function markInvoicePaidAction(input: MarkPaidInput): Promise<Actio
 /** Remise en attente ou annulation. */
 export async function setInvoiceStatusAction(input: SetStatusInput): Promise<ActionResult<InvoiceDTO>> {
   const result = await runAction(setStatusSchema, input, setInvoiceStatus);
+  if (result.success) refresh(input.id);
+  return result;
+}
+
+/** Geste commercial : la créance de la facture partenaire est abandonnée. */
+export async function markCommercialGestureAction(input: GestureInput): Promise<ActionResult<InvoiceDTO>> {
+  const result = await runAction(gestureSchema, input, markCommercialGesture);
   if (result.success) refresh(input.id);
   return result;
 }

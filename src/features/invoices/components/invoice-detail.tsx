@@ -59,6 +59,7 @@ export function InvoiceDetail({
   if (invoice.montantGlobal !== null)
     rows.push(["Montant global du règlement", formatDA(invoice.montantGlobal)]);
   if (invoice.origine) rows.push(["Origine", invoice.origine]);
+  if (invoice.geste) rows.push(["Geste commercial (créance abandonnée)", invoice.geste]);
 
   return (
     <Card>

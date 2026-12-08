@@ -99,6 +99,10 @@ export type MarkPaidInput = z.infer<typeof markPaidSchema>;
 export const setStatusSchema = z.object({ id: invoiceIdSchema, status: z.enum(["EN_ATTENTE", "ANNULE"]) });
 export type SetStatusInput = z.infer<typeof setStatusSchema>;
 
+/** Geste commercial : la créance d'une facture partenaire est abandonnée, avec un motif. */
+export const gestureSchema = z.object({ id: invoiceIdSchema, motif: z.string().trim().min(3, "Indiquez le motif du geste commercial (3 caractères au moins).").max(300) });
+export type GestureInput = z.infer<typeof gestureSchema>;
+
 /** Règlement groupé de plusieurs factures. */
 export const bulkPaidSchema = z.object({
   ids: z.array(invoiceIdSchema).min(1, "Sélectionnez au moins une facture.").max(200, "200 factures au maximum à la fois."),

@@ -44,6 +44,8 @@ export const invoiceExtraSchema = z
     dblOkWith: loose(z.array(z.string())),
     /** Activité d'une facture fournisseur : assistance, bdg ou autre (voir `activityOf`). */
     activite: loose(z.string()),
+    /** Geste commercial : la créance est abandonnée (facture annulée) avec son motif, l'auteur et la date. */
+    geste: loose(z.object({ motif: z.string(), par: z.string().optional().catch(undefined), le: z.string().optional().catch(undefined) }).passthrough()),
   })
   .passthrough();
 

@@ -58,6 +58,8 @@ export interface InvoiceDTO {
   par: string;
   /** Règlement partiel en cours (acomptes reçus, facture encore en attente). */
   partiel: boolean;
+  /** Motif du geste commercial (créance abandonnée) ; vide si la facture n'est pas un geste commercial. */
+  geste?: string;
   archived: boolean;
   payroll: boolean;
   updatedAt: string;

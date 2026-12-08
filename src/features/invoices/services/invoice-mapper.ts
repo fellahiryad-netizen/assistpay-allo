@@ -47,6 +47,7 @@ export function toInvoiceDTO(row: Invoice, hints?: ActivityHints): InvoiceDTO {
     activiteExplicite: row.sens === "DEBIT" && explicitActivityOf(row.extra) !== null,
     par: authorOf(extra),
     partiel: row.status === "EN_ATTENTE" && acomptes > 0,
+    geste: row.status === "ANNULE" ? (extra.geste?.motif ?? "") : "",
     archived: row.archived,
     payroll: row.payroll,
     updatedAt: row.updatedAt.toISOString(),

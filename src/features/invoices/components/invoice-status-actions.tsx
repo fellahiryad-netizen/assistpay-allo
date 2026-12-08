@@ -1,10 +1,10 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { Ban, Trash2, Undo2 } from "lucide-react";
+import { Ban, Gift, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { requestDeletionAction } from "@/app/actions/deletion-actions";
-import { markInvoicePaidAction, setInvoiceStatusAction } from "@/app/actions/invoice-actions";
+import { markCommercialGestureAction, markInvoicePaidAction, setInvoiceStatusAction } from "@/app/actions/invoice-actions";
 import { Button } from "@/components/ui/button";
 import { MarkPaidDialog } from "@/features/invoices/components/mark-paid-dialog";
 import type { MarkPaidInput } from "@/features/invoices/schemas";
@@ -32,6 +32,18 @@ export function InvoiceStatusActions({ invoice, today, deleteMode = "none" }: Re
       setOptimisticStatus(next);
       const result = await setInvoiceStatusAction({ id: invoice.id, status: next });
       if (!result.success) setError(result.error);
+    });
+  }
+
+  function gesture(): void {
+    const motif = window.prompt("Geste commercial : la créance de cette facture sera abandonnée (la facture passe « Annulé » et sort des créances).\n\nMotif :");
+    if (motif === null) return;
+    setError(null);
+    startTransition(async () => {
+      setOptimisticStatus("ANNULE");
+      const result = await markCommercialGestureAction({ id: invoice.id, motif });
+      if (!result.success) setError(result.error);
+      else setNotice("Facture classée en geste commercial : elle n'est plus dans les créances.");
     });
   }
 
@@ -77,6 +89,12 @@ export function InvoiceStatusActions({ invoice, today, deleteMode = "none" }: Re
         <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => change("ANNULE")}>
           <Ban />
           Annuler la facture
+        </Button>
+      ) : null}
+      {status === "EN_ATTENTE" && invoice.sens === "CREDIT" ? (
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={gesture}>
+          <Gift />
+          Geste commercial
         </Button>
       ) : null}
       {status !== "REGLE" && deleteMode !== "none" ? (

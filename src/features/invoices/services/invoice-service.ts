@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import type { Invoice, Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import type { InvoiceInput, InvoiceQuery, MarkPaidInput, SetStatusInput } from "@/features/invoices/schemas";
+import type { GestureInput, InvoiceInput, InvoiceQuery, MarkPaidInput, SetStatusInput } from "@/features/invoices/schemas";
 import { activityOf, activityToStore, explicitActivityOf, ACTIVITY_LABELS, type Activity } from "@/features/invoices/lib/activity";
 import { activityHintsFor, loadActivityHints } from "@/features/invoices/services/activity-hints";
 import { bdgSplitAmounts, bdgSplitProblem } from "@/features/invoices/lib/bdg-split";
@@ -552,7 +552,10 @@ export async function setInvoiceStatus(actor: AuthUser, input: SetStatusInput): 
     const current = await db.invoice.findUnique({ where: { id: input.id } });
     if (!current) return fail("Facture introuvable.", "NOT_FOUND");
     if (!canOnInvoice(actor, current, "EDIT")) return fail("Vous ne pouvez pas modifier cette facture.", "FORBIDDEN");
-    const row = await guardedUpdate(current, { status: input.status, updatedById: actor.id });
+    // Remise en attente : le geste commercial éventuel est retiré (la créance redevient due).
+    const { geste: _geste, ...withoutGesture } = (current.extra && typeof current.extra === "object" && !Array.isArray(current.extra) ? current.extra : {}) as Record<string, Prisma.InputJsonValue>;
+    const extraPatch = input.status === "EN_ATTENTE" && _geste !== undefined ? { extra: withoutGesture as Prisma.InputJsonObject } : {};
+    const row = await guardedUpdate(current, { status: input.status, ...extraPatch, updatedById: actor.id });
     if (!row) return fail(CONCURRENT_MESSAGE, "CONFLICT");
     const dto = toInvoiceDTO(row);
     await logAction(actor, `Facture passée « ${STATUS_LABELS[input.status]} »`, describe(dto), false, { entity: "Invoice", entityId: row.legacyId, avant: snapshot(current), apres: snapshot(row) });
@@ -560,6 +563,30 @@ export async function setInvoiceStatus(actor: AuthUser, input: SetStatusInput): 
   } catch (error) {
     console.error("[invoices] changement d'état impossible :", error);
     return fail("L'état n'a pas pu être modifié.", "DATABASE");
+  }
+}
+
+/**
+ * Geste commercial : classe une facture partenaire en attente comme abandonnée (créance annulée, hors des créances).
+ * La facture passe « Annulé » ; le motif, l'auteur et la date sont gardés sur la facture et dans le journal.
+ */
+export async function markCommercialGesture(actor: AuthUser, input: GestureInput): Promise<ActionResult<InvoiceDTO>> {
+  try {
+    const current = await db.invoice.findUnique({ where: { id: input.id } });
+    if (!current) return fail("Facture introuvable.", "NOT_FOUND");
+    if (!canOnInvoice(actor, current, "EDIT")) return fail("Vous ne pouvez pas modifier cette facture.", "FORBIDDEN");
+    if (current.sens !== "CREDIT") return fail("Le geste commercial concerne les factures partenaires.", "VALIDATION");
+    if (current.status !== "EN_ATTENTE") return fail("Seule une facture en attente peut devenir un geste commercial.", "CONFLICT");
+    const base = current.extra && typeof current.extra === "object" && !Array.isArray(current.extra) ? (current.extra as Record<string, Prisma.InputJsonValue>) : {};
+    const extra = { ...base, geste: { motif: input.motif, par: actor.name, le: new Date().toISOString() } } as Prisma.InputJsonObject;
+    const row = await guardedUpdate(current, { status: "ANNULE", extra, updatedById: actor.id });
+    if (!row) return fail(CONCURRENT_MESSAGE, "CONFLICT");
+    const dto = toInvoiceDTO(row);
+    await logAction(actor, "Facture classée « geste commercial » (créance annulée)", `${describe(dto)} – ${input.motif}`, false, { entity: "Invoice", entityId: row.legacyId, avant: snapshot(current), apres: snapshot(row) });
+    return ok(dto);
+  } catch (error) {
+    console.error("[invoices] geste commercial impossible :", error);
+    return fail("Le geste commercial n'a pas pu être enregistré.", "DATABASE");
   }
 }
 
