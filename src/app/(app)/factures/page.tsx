@@ -15,7 +15,8 @@ import { InvoiceFilters } from "@/features/invoices/components/invoice-filters";
 import { InvoiceTable } from "@/features/invoices/components/invoice-table";
 import { invoiceQuerySchema, type InvoiceQuery } from "@/features/invoices/schemas";
 import { getInvoiceClassification } from "@/features/invoices/services/invoice-classification";
-import { getInvoiceFilterOptions, listInvoices } from "@/features/invoices/services/invoice-service";
+import { familyCounts, getInvoiceFilterOptions, listInvoices } from "@/features/invoices/services/invoice-service";
+import { FAMILY_LABELS, SUPPLIER_FAMILIES } from "@/features/invoices/lib/families";
 import { monthLabel } from "@/features/invoices/lib/classification";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
@@ -44,6 +45,7 @@ function exportHref(query: InvoiceQuery, format?: "suivi"): string {
   if (query.p) params.set("p", query.p);
   if (query.mois) params.set("mois", query.mois);
   if (query.tri) params.set("tri", query.tri);
+  if (query.fam) params.set("fam", query.fam);
   return `/api/factures/export?${params.toString()}`;
 }
 
@@ -61,6 +63,7 @@ function toSearch(query: InvoiceQuery, page: number): string {
   if (query.p) params.set("p", query.p);
   if (query.mois) params.set("mois", query.mois);
   if (query.tri) params.set("tri", query.tri);
+  if (query.fam) params.set("fam", query.fam);
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search ? `/factures?${search}` : "/factures";
@@ -80,6 +83,7 @@ function hiddenFields(query: InvoiceQuery, omit: "p" | "mois"): Record<string, s
     p: omit === "p" ? undefined : query.p,
     mois: omit === "mois" ? undefined : query.mois,
     tri: query.tri,
+    fam: query.fam,
   };
   return Object.fromEntries(Object.entries(fields).filter((entry): entry is [string, string] => Boolean(entry[1])));
 }
@@ -118,6 +122,7 @@ export default async function InvoicesPage({ searchParams }: Readonly<{ searchPa
     p: first(raw.p),
     mois: first(raw.mois),
     tri: first(raw.tri),
+    fam: first(raw.fam),
     page: first(raw.page),
   });
   // Si le sens a été changé dans le formulaire de filtres, le partenaire / fournisseur choisi n'a plus de sens : on l'abandonne.
@@ -127,11 +132,11 @@ export default async function InvoicesPage({ searchParams }: Readonly<{ searchPa
   const classified = Boolean(parsed.sens) && !parsed.m;
   // Le mois courant est proposé seulement à l'arrivée sur la vue : dès qu'une recherche ou un filtre est posé, on cherche partout.
   // L'onglet « À régler » ne reçoit jamais de mois par défaut (il masquerait des impayés) ; `!parsed.status` l'exclut déjà.
-  const fresh = !parsed.mois && !parsed.p && !parsed.q && !parsed.d && !parsed.annee && !parsed.categorie && !parsed.activite && !parsed.succursale && !parsed.status;
+  const fresh = !parsed.mois && !parsed.p && !parsed.q && !parsed.d && !parsed.annee && !parsed.categorie && !parsed.activite && !parsed.fam && !parsed.succursale && !parsed.status;
   const classification = classified ? await getInvoiceClassification(user, parsed, fresh) : null;
   const flat = { ...parsed, p: undefined, mois: undefined };
   const query: InvoiceQuery = classification?.success ? { ...parsed, p: classification.data.p || undefined, mois: classification.data.mois } : classified ? parsed : flat;
-  const [result, options] = await Promise.all([listInvoices(user, query), getInvoiceFilterOptions(user)]);
+  const [result, options, families] = await Promise.all([listInvoices(user, query), getInvoiceFilterOptions(user), query.sens === "DEBIT" ? familyCounts(user, query) : Promise.resolve(null)]);
   const title = query.sens ? TITLES[query.sens] : "Factures";
 
   if (!result.success || !options.success) {
@@ -180,6 +185,19 @@ export default async function InvoicesPage({ searchParams }: Readonly<{ searchPa
           </div>
         }
       />
+      {families ? (
+        <TabsNav
+          tabs={[
+            { href: toSearch({ ...query, fam: undefined, p: undefined, mois: undefined }, 1), label: "Toutes les familles", active: !query.fam, count: SUPPLIER_FAMILIES.reduce((sum, family) => sum + families[family].total, 0) },
+            ...SUPPLIER_FAMILIES.map((family) => ({
+              href: toSearch({ ...query, fam: family, p: undefined, mois: undefined }, 1),
+              label: families[family].aRegler > 0 ? `${FAMILY_LABELS[family]} (${families[family].aRegler} à régler)` : FAMILY_LABELS[family],
+              active: query.fam === family,
+              count: families[family].total,
+            })),
+          ]}
+        />
+      ) : null}
       <TabsNav
         tabs={[
           { href: toSearch({ ...query, status: undefined }, 1), label: "Toutes", active: !query.status, count: classification?.success ? classification.data.tabs.TOUTES : undefined },

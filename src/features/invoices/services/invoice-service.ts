@@ -13,6 +13,7 @@ import type { GestureInput, InvoiceInput, InvoiceQuery, MarkPaidInput, SetStatus
 import { activityOf, activityToStore, explicitActivityOf, ACTIVITY_LABELS, type Activity } from "@/features/invoices/lib/activity";
 import { activityHintsFor, loadActivityHints } from "@/features/invoices/services/activity-hints";
 import { bdgSplitAmounts, bdgSplitProblem } from "@/features/invoices/lib/bdg-split";
+import { familyWhere, SUPPLIER_FAMILIES, type SupplierFamily } from "@/features/invoices/lib/families";
 import { extraWithActivity } from "@/features/invoices/services/invoice-extra";
 import { toInvoiceDTO, decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { canOnInvoice, invoiceYear, isPayrollInvoice, moduleForSens, visibleSens } from "@/features/invoices/services/invoice-rules";
@@ -211,6 +212,7 @@ export function buildInvoiceWhere(actor: AuthUser, query: Omit<InvoiceQuery, "pa
       query.status ? { status: query.status } : {},
       query.annee ? { annee: query.annee } : {},
       query.categorie ? { categorie: query.categorie } : {},
+      query.fam && query.sens === "DEBIT" ? familyWhere(query.fam) : {},
       branchIds ? { id: { in: branchIds } } : {},
       ...amountFieldConditions(query.m),
       query.d ? { dateOperation: fromIsoDate(query.d) } : {},
@@ -237,6 +239,25 @@ export function invoiceOrderBy(tri: InvoiceQuery["tri"]): Prisma.InvoiceOrderByW
   if (tri !== "recent" && tri !== "ancien") return [{ createdAt: "desc" }, { dateFacture: { sort: "desc", nulls: "last" } }, { id: "desc" }];
   const dir = tri === "ancien" ? "asc" : "desc";
   return [{ dateFacture: { sort: dir, nulls: "last" } }, { dateOperation: { sort: dir, nulls: "last" } }, { createdAt: dir }, { id: dir }];
+}
+
+/** Nombre de factures fournisseurs (et de celles à régler) par famille, pour les onglets de la liste. */
+export async function familyCounts(actor: AuthUser, query: InvoiceQuery): Promise<Record<SupplierFamily, { total: number; aRegler: number }> | null> {
+  const base = await buildInvoiceWhereWithBranch(actor, { ...query, sens: "DEBIT", fam: undefined, p: undefined, mois: undefined, status: undefined, d: undefined, m: undefined });
+  if (!base) return null;
+  const where: Prisma.InvoiceWhereInput = { AND: [base, { origine: { not: "rh" } }, { status: { not: "ANNULE" } }] };
+  try {
+    const entries = await Promise.all(
+      SUPPLIER_FAMILIES.map(async (family) => {
+        const [total, aRegler] = await Promise.all([db.invoice.count({ where: { AND: [where, familyWhere(family)] } }), db.invoice.count({ where: { AND: [where, familyWhere(family), { status: "EN_ATTENTE" }] } })]);
+        return [family, { total, aRegler }] as const;
+      }),
+    );
+    return Object.fromEntries(entries) as Record<SupplierFamily, { total: number; aRegler: number }>;
+  } catch (error) {
+    console.error("[invoices] familles indisponibles :", error);
+    return null;
+  }
 }
 
 /** Id de la facture émise (imprimable) correspondant à chaque ligne, pour les utilisateurs ayant accès à la facturation. */
