@@ -122,6 +122,8 @@ export const envoiUpdateSchema = z.object({
   ramasseLe: optionalIsoDate,
   ramasseur: text(80, "Nom du ramasseur trop long (80 caractères au plus)."),
   remarque: text(300, "Remarque trop longue (300 caractères au plus)."),
+  /** Quantité de plis et observation de chaque ligne, dans l'ordre des lignes du bordereau (absent : lignes inchangées). */
+  lignes: z.array(z.object({ qnt: envoiLineSchema.shape.qnt, observation: envoiLineSchema.shape.observation })).max(MAX_BORDEREAU_LINES).optional(),
 });
 /** Modification validée. */
 export type EnvoiUpdateInput = z.infer<typeof envoiUpdateSchema>;
@@ -133,6 +135,11 @@ export const envoiCancelSchema = z.object({
 });
 /** Annulation validée. */
 export type EnvoiCancelInput = z.infer<typeof envoiCancelSchema>;
+
+/** Suppression définitive d'un bordereau (administrateur). */
+export const envoiDeleteSchema = z.object({ numero: numeroSchema });
+/** Suppression validée. */
+export type EnvoiDeleteInput = z.infer<typeof envoiDeleteSchema>;
 
 /** Numéro seul (consultation, réimpression). */
 export const envoiNumeroSchema = z.object({ numero: numeroSchema });

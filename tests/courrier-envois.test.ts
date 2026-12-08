@@ -4,6 +4,7 @@ import {
   algiersDay,
   cancelEnvoiIn,
   createEnvoiIn,
+  deleteEnvoiIn,
   ENVOI_EXPORT_HEADER,
   EMPTY_FILTERS,
   envoisToRows,
@@ -280,5 +281,56 @@ describe("validation des saisies", () => {
   it("filtres d'adresse : valeurs illisibles ignorées", () => {
     expect(envoiFiltersSchema.parse({ q: " setif ", du: "2026-11-01", au: "n'importe quoi", ramasse: "peut-être", statut: "ANNULE", compagnie: "GAM" })).toEqual({ q: "setif", du: "2026-11-01", au: "", ramasse: "", statut: "ANNULE", compagnie: "" });
     expect(envoiFiltersSchema.parse({})).toEqual({ q: "", du: "", au: "", ramasse: "", statut: "", compagnie: "" });
+  });
+});
+
+describe("modification des plis et suppression", () => {
+  const twoLines = draft({ lignes: [line({ qnt: 2 }), line({ designation: "SUCCURSALE CAAT ALGER 3", qnt: 3, observation: "A" })] });
+  const withTwo = (): EnvoiYear => {
+    const created = createEnvoiIn(empty, twoLines);
+    if (!created.ok) throw new Error("création");
+    return created.doc;
+  };
+
+  it("modifie le nombre de plis et le commentaire de chaque ligne et recalcule le total", () => {
+    const doc = withTwo();
+    const changed = updateEnvoiIn(doc, "BE-2026-001", { ramasseLe: "", ramasseur: "Hichem", remarque: "", lignes: [{ qnt: 5, observation: "URGENT" }, { qnt: 1, observation: "" }] }, "2026-11-30");
+    expect(changed.ok).toBe(true);
+    if (!changed.ok) return;
+    expect(changed.value.after.total).toBe(6);
+    expect(changed.value.after.lignes.map((item) => item.qnt)).toEqual([5, 1]);
+    expect(changed.value.after.lignes[0]?.observation).toBe("URGENT");
+    expect(changed.value.after.lignes[0]?.designation).toBe("SUCCURSALE CAAR ORAN 400");
+  });
+
+  it("refuse un nombre de lignes différent et laisse les lignes inchangées sans `lignes`", () => {
+    const doc = withTwo();
+    const refused = updateEnvoiIn(doc, "BE-2026-001", { ramasseLe: "", ramasseur: "", remarque: "", lignes: [{ qnt: 1, observation: "" }] }, "2026-11-30");
+    expect(refused.ok).toBe(false);
+    const same = updateEnvoiIn(doc, "BE-2026-001", { ramasseLe: "", ramasseur: "", remarque: "x" }, "2026-11-30");
+    expect(same.ok && same.value.after.total).toBe(5);
+  });
+
+  it("validation : quantité entière d'au moins 1", () => {
+    const base = { numero: "BE-2026-001", ramasseLe: "", ramasseur: "", remarque: "" };
+    expect(envoiUpdateSchema.safeParse({ ...base, lignes: [{ qnt: 0, observation: "" }] }).success).toBe(false);
+    expect(envoiUpdateSchema.safeParse({ ...base, lignes: [{ qnt: 1.5, observation: "" }] }).success).toBe(false);
+    expect(envoiUpdateSchema.safeParse({ ...base, lignes: [{ qnt: 3, observation: "ok" }] }).success).toBe(true);
+  });
+
+  it("suppression : le bordereau disparaît et son numéro n'est jamais réattribué", () => {
+    let doc = empty;
+    for (let i = 0; i < 3; i += 1) {
+      const created = createEnvoiIn(doc, draft());
+      if (!created.ok) throw new Error("création");
+      doc = created.doc;
+    }
+    const removed = deleteEnvoiIn(doc, "BE-2026-003");
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    expect(removed.doc.items.map((item) => item.numero)).toEqual(["BE-2026-001", "BE-2026-002"]);
+    const next = createEnvoiIn(removed.doc, draft());
+    expect(next.ok && next.value.numero).toBe("BE-2026-004");
+    expect(deleteEnvoiIn(doc, "BE-2026-099").ok).toBe(false);
   });
 });

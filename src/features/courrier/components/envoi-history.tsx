@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { ChevronLeft, ChevronRight, Download, Eye } from "lucide-react";
-import { updateEnvoiAction } from "@/app/actions/envoi-actions";
+import { ChevronLeft, ChevronRight, Download, Eye, Pencil, Trash2 } from "lucide-react";
+import { deleteEnvoiAction, updateEnvoiAction } from "@/app/actions/envoi-actions";
 import { Notice } from "@/components/common/notice";
 import { StateMessage } from "@/components/common/state-message";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,8 @@ import { formatDate } from "@/utils/format";
 export interface EnvoiHistoryProps {
   envois: Envoi[];
   canEdit: boolean;
+  /** Administrateur : peut supprimer un bordereau. */
+  isAdmin: boolean;
   /** Droit d'export Excel (bouton affiché seulement s'il est accordé). */
   canExport: boolean;
   /** Date du jour `AAAA-MM-JJ` (fuseau d'Alger). */
@@ -44,7 +46,7 @@ function shortDestinations(envoi: Envoi): string {
 }
 
 /** Historique des bordereaux : recherche, filtres, tri, pagination, date de ramassage modifiable en ligne, détail, export Excel. */
-export function EnvoiHistory({ envois, canEdit, canExport, today, initialFilters }: Readonly<EnvoiHistoryProps>): React.JSX.Element {
+export function EnvoiHistory({ envois, canEdit, isAdmin, canExport, today, initialFilters }: Readonly<EnvoiHistoryProps>): React.JSX.Element {
   const [filters, setFilters] = useState<EnvoiFilters>(initialFilters);
   const [sort, setSort] = useState<EnvoiSort>("numero-desc");
   const [page, setPage] = useState(1);
@@ -71,6 +73,15 @@ export function EnvoiHistory({ envois, canEdit, canExport, today, initialFilters
         setEditing(null);
         setFeedback({ tone: "success", text: ramasseLe ? `Ramassage du ${formatDate(ramasseLe)} enregistré pour ${envoi.numero}.` : `Date de ramassage effacée pour ${envoi.numero}.` });
       } else setFeedback({ tone: "error", text: result.error });
+    });
+  }
+
+  function removeEnvoi(envoi: Envoi): void {
+    if (!window.confirm(`Supprimer définitivement le bordereau ${envoi.numero} ?\n\nIl disparaît de l'historique et son numéro ne sera pas réutilisé. Pour le garder barré avec un motif, utilisez plutôt « Annuler le bordereau » (bouton Modifier).`)) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const result = await deleteEnvoiAction({ numero: envoi.numero });
+      setFeedback(result.success ? { tone: "success", text: `Bordereau ${envoi.numero} supprimé.` } : { tone: "error", text: result.error });
     });
   }
 
@@ -150,7 +161,7 @@ export function EnvoiHistory({ envois, canEdit, canExport, today, initialFilters
                 <TableHead>Destinations</TableHead>
                 <TableHead>Créé par</TableHead>
                 <TableHead>Statut</TableHead>
-                <TableHead className="text-right">Détail</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -206,10 +217,24 @@ export function EnvoiHistory({ envois, canEdit, canExport, today, initialFilters
                       <Badge variant={STATUT_VARIANT[item.statut]}>{ENVOI_STATUT_LABELS[item.statut]}</Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline" onClick={() => setDetail(item.numero)} aria-label={`Détail du bordereau ${item.numero}`}>
-                        <Eye className="size-3.5" aria-hidden />
-                        Détail
-                      </button>
+                      <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setDetail(item.numero)} aria-label={`Détail du bordereau ${item.numero}`}>
+                          <Eye aria-hidden />
+                          Détail
+                        </Button>
+                        {canEdit && !cancelled ? (
+                          <Button type="button" variant="outline" size="sm" onClick={() => setDetail(item.numero)} aria-label={`Modifier le bordereau ${item.numero} (plis et commentaires)`}>
+                            <Pencil aria-hidden />
+                            Modifier
+                          </Button>
+                        ) : null}
+                        {isAdmin ? (
+                          <Button type="button" variant="outline" size="sm" className="text-destructive" onClick={() => removeEnvoi(item)} disabled={pending} aria-label={`Supprimer le bordereau ${item.numero}`}>
+                            <Trash2 aria-hidden />
+                            Supprimer
+                          </Button>
+                        ) : null}
+                      </span>
                     </TableCell>
                   </TableRow>
                 );
@@ -231,7 +256,7 @@ export function EnvoiHistory({ envois, canEdit, canExport, today, initialFilters
           </Button>
         </nav>
       ) : null}
-      <EnvoiDetailDialog envoi={opened} canEdit={canEdit} today={today} onClose={() => setDetail(null)} onDone={(text) => setFeedback({ tone: "success", text })} />
+      <EnvoiDetailDialog envoi={opened} canEdit={canEdit} isAdmin={isAdmin} today={today} onClose={() => setDetail(null)} onDone={(text) => setFeedback({ tone: "success", text })} />
     </>
   );
 }

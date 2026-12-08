@@ -34,7 +34,7 @@ export default async function EnvoiHistoryPage({
           {late} bordereau{late > 1 ? "x" : ""} sans date de ramassage depuis plus de 2 jours.
         </Notice>
       ) : null}
-      <EnvoiHistory envois={result.data.envois} canEdit={result.data.canEdit} canExport={can(user, "A_EXPORT", "EDIT")} today={today} initialFilters={filters} />
+      <EnvoiHistory envois={result.data.envois} canEdit={result.data.canEdit} isAdmin={user.isAdmin} canExport={can(user, "A_EXPORT", "EDIT")} today={today} initialFilters={filters} />
     </>
   );
 }

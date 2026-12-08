@@ -3,7 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { Printer } from "lucide-react";
-import { cancelEnvoiAction, updateEnvoiAction } from "@/app/actions/envoi-actions";
+import { cancelEnvoiAction, deleteEnvoiAction, updateEnvoiAction } from "@/app/actions/envoi-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,32 +23,35 @@ export interface EnvoiDetailDialogProps {
   /** Bordereau affiché, null pour fermer le panneau. */
   envoi: Envoi | null;
   canEdit: boolean;
+  /** Administrateur : peut supprimer définitivement un bordereau. */
+  isAdmin: boolean;
   today: string;
   onClose: () => void;
   onDone: (message: string) => void;
 }
 
 /** Détail d'un bordereau : toutes les lignes, modification (date de ramassage, ramasseur, remarque), réimpression à l'identique et annulation avec motif. */
-export function EnvoiDetailDialog({ envoi, canEdit, today, onClose, onDone }: Readonly<EnvoiDetailDialogProps>): React.JSX.Element {
+export function EnvoiDetailDialog({ envoi, canEdit, isAdmin, today, onClose, onDone }: Readonly<EnvoiDetailDialogProps>): React.JSX.Element {
   return (
     <Dialog open={envoi !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-w-3xl">{envoi !== null ? <DetailBody key={envoi.numero} envoi={envoi} canEdit={canEdit} today={today} onClose={onClose} onDone={onDone} /> : null}</DialogContent>
+      <DialogContent className="max-w-3xl">{envoi !== null ? <DetailBody key={envoi.numero} envoi={envoi} canEdit={canEdit} isAdmin={isAdmin} today={today} onClose={onClose} onDone={onDone} /> : null}</DialogContent>
     </Dialog>
   );
 }
 
-function DetailBody({ envoi, canEdit, today, onClose, onDone }: Readonly<Omit<EnvoiDetailDialogProps, "envoi"> & { envoi: Envoi }>): React.JSX.Element {
+function DetailBody({ envoi, canEdit, isAdmin, today, onClose, onDone }: Readonly<Omit<EnvoiDetailDialogProps, "envoi"> & { envoi: Envoi }>): React.JSX.Element {
   const locked = envoi.statut === "ANNULE";
   const [ramasseLe, setRamasseLe] = useState(envoi.ramasseLe);
   const [ramasseur, setRamasseur] = useState(envoi.ramasseur);
   const [remarque, setRemarque] = useState(envoi.remarque);
+  const [lignes, setLignes] = useState(() => envoi.lignes.map((line) => ({ qnt: String(line.qnt), observation: line.observation })));
   const [motif, setMotif] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function save(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const payload = { numero: envoi.numero, ramasseLe, ramasseur, remarque };
+    const payload = { numero: envoi.numero, ramasseLe, ramasseur, remarque, lignes: lignes.map((line) => ({ qnt: Number(line.qnt), observation: line.observation })) };
     const parsed = envoiUpdateSchema.safeParse(payload);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Données invalides.");
@@ -59,6 +62,18 @@ function DetailBody({ envoi, canEdit, today, onClose, onDone }: Readonly<Omit<En
       const result = await updateEnvoiAction(payload);
       if (result.success) {
         onDone(`Bordereau ${envoi.numero} mis à jour.`);
+        onClose();
+      } else setError(result.error);
+    });
+  }
+
+  function remove(): void {
+    if (!window.confirm(`Supprimer définitivement le bordereau ${envoi.numero} ?\n\nIl disparaît de l'historique et son numéro ne sera pas réutilisé. Pour le garder barré avec un motif, utilisez plutôt « Annuler le bordereau ».`)) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteEnvoiAction({ numero: envoi.numero });
+      if (result.success) {
+        onDone(`Bordereau ${envoi.numero} supprimé.`);
         onClose();
       } else setError(result.error);
     });
@@ -107,9 +122,21 @@ function DetailBody({ envoi, canEdit, today, onClose, onDone }: Readonly<Omit<En
             {envoi.lignes.map((line, index) => (
               <tr key={`${index}-${line.designation}`} className="border-b last:border-b-0">
                 <td className="p-2 font-medium">{line.designation}</td>
-                <td className="p-2 text-right tabular-nums">{line.qnt}</td>
+                <td className="p-2 text-right tabular-nums">
+                  {canEdit && !locked ? (
+                    <Input type="number" min={1} max={9999} value={lignes[index]?.qnt ?? String(line.qnt)} onChange={(event) => setLignes((current) => current.map((item, position) => (position === index ? { ...item, qnt: event.target.value } : item)))} className="h-8 w-20 text-right" aria-label={`Nombre de plis : ${line.designation}`} disabled={pending} />
+                  ) : (
+                    line.qnt
+                  )}
+                </td>
                 <td className="p-2">{line.destination || "—"}</td>
-                <td className="p-2">{line.observation || "—"}</td>
+                <td className="p-2">
+                  {canEdit && !locked ? (
+                    <Input value={lignes[index]?.observation ?? line.observation} maxLength={160} onChange={(event) => setLignes((current) => current.map((item, position) => (position === index ? { ...item, observation: event.target.value } : item)))} className="h-8 min-w-48" aria-label={`Commentaire : ${line.designation}`} disabled={pending} autoComplete="off" />
+                  ) : (
+                    line.observation || "—"
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -159,6 +186,11 @@ function DetailBody({ envoi, canEdit, today, onClose, onDone }: Readonly<Omit<En
           <Printer />
           Réimprimer (duplicata)
         </Link>
+        {isAdmin ? (
+          <Button type="button" variant="destructive" onClick={remove} disabled={pending}>
+            Supprimer
+          </Button>
+        ) : null}
         <Button type="button" variant="outline" onClick={onClose}>
           Fermer
         </Button>

@@ -1,9 +1,9 @@
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
-import { requireAccess } from "@/features/access/services/access-rules";
+import { requireAccess, requireAdmin } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { algiersDay, cancelEnvoiIn, createEnvoiIn, ENVOI_EXPORT_HEADER, envoiKey, envoisToRows, filterEnvois, parseEnvoiYear, parseNumero, sortByNumeroDesc, updateEnvoiIn, type EnvoiChange } from "@/features/courrier/lib/envois";
-import type { EnvoiCancelInput, EnvoiCreateInput, EnvoiUpdateInput } from "@/features/courrier/schemas";
+import { algiersDay, cancelEnvoiIn, createEnvoiIn, deleteEnvoiIn, ENVOI_EXPORT_HEADER, envoiKey, envoisToRows, filterEnvois, parseEnvoiYear, parseNumero, sortByNumeroDesc, updateEnvoiIn, type EnvoiChange } from "@/features/courrier/lib/envois";
+import type { EnvoiCancelInput, EnvoiCreateInput, EnvoiDeleteInput, EnvoiUpdateInput } from "@/features/courrier/schemas";
 import { ENVOI_KEY_PREFIX, type Envoi, type EnvoiFilters, type EnvoiYear } from "@/features/courrier/types";
 import { logAction, type JournalTrace } from "@/features/journal/services/journal-service";
 import { writeTableWorkbook } from "@/lib/spreadsheet";
@@ -35,7 +35,7 @@ async function mutateYear<T>(year: number, compute: (doc: EnvoiYear) => EnvoiCha
 
 const values = (item: Envoi | null): JournalTrace["avant"] =>
   item
-    ? { numero: item.numero, date: item.date, ramasseur: item.ramasseur, ramasseLe: item.ramasseLe, plis: item.total, lignes: item.lignes.length, remarque: item.remarque, statut: item.statut, motif: item.motifAnnulation }
+    ? { numero: item.numero, date: item.date, ramasseur: item.ramasseur, ramasseLe: item.ramasseLe, plis: item.total, lignes: item.lignes.length, détail: item.lignes.map((line) => `${line.qnt} pli(s)${line.observation ? ` – ${line.observation}` : ""}`).join(" | "), remarque: item.remarque, statut: item.statut, motif: item.motifAnnulation }
     : {};
 
 /** Tous les bordereaux de toutes les années, du plus récent au plus ancien. */
@@ -107,7 +107,7 @@ export async function updateEnvoi(actor: AuthUser, input: EnvoiUpdateInput): Pro
   if (!parts) return fail("Numéro de bordereau invalide.", "VALIDATION");
   try {
     const today = todayIso();
-    const result = await mutateYear(parts.year, (doc) => updateEnvoiIn(doc, input.numero, { ramasseLe: input.ramasseLe, ramasseur: input.ramasseur, remarque: input.remarque }, today));
+    const result = await mutateYear(parts.year, (doc) => updateEnvoiIn(doc, input.numero, { ramasseLe: input.ramasseLe, ramasseur: input.ramasseur, remarque: input.remarque, lignes: input.lignes }, today));
     if (!result.success) return result;
     const { before, after } = result.data;
     await logAction(actor, "Bordereau d'envoi modifié", `${after.numero} – ramassage ${after.ramasseLe || "non renseigné"}`, false, { entity: "courrier-bordereau", entityId: after.numero, avant: values(before), apres: values(after) });
@@ -134,6 +134,26 @@ export async function cancelEnvoi(actor: AuthUser, input: EnvoiCancelInput): Pro
   } catch (error) {
     console.error("[courrier] annulation du bordereau impossible :", error);
     return fail("Le bordereau n'a pas pu être annulé.", "DATABASE");
+  }
+}
+
+/**
+ * Supprime définitivement un bordereau de l'historique. Réservé à l'administrateur ; écrit dans le journal (contenu complet avant suppression).
+ * Le numéro supprimé n'est jamais réattribué : le prochain bordereau garde la suite normale de la série.
+ */
+export async function deleteEnvoi(actor: AuthUser, input: EnvoiDeleteInput): Promise<ActionResult<{ numero: string }>> {
+  const guard = requireAdmin(actor);
+  if (!guard.success) return guard;
+  const parts = parseNumero(input.numero);
+  if (!parts) return fail("Numéro de bordereau invalide.", "VALIDATION");
+  try {
+    const result = await mutateYear(parts.year, (doc) => deleteEnvoiIn(doc, input.numero));
+    if (!result.success) return result;
+    await logAction(actor, "Bordereau d'envoi supprimé", `${result.data.numero} – ${result.data.total} pli(s), ${result.data.lignes.length} ligne(s)`, true, { entity: "courrier-bordereau", entityId: result.data.numero, avant: values(result.data), apres: {} });
+    return ok({ numero: result.data.numero });
+  } catch (error) {
+    console.error("[courrier] suppression du bordereau impossible :", error);
+    return fail("Le bordereau n'a pas pu être supprimé.", "DATABASE");
   }
 }
 

@@ -142,6 +142,8 @@ export interface EnvoiPatch {
   ramasseLe: string;
   ramasseur: string;
   remarque: string;
+  /** Quantité de plis et observation de chaque ligne (même ordre que les lignes enregistrées) ; absent : lignes inchangées. */
+  lignes?: ReadonlyArray<{ qnt: number; observation: string }>;
 }
 
 /** Modifie la date de ramassage, le ramasseur et la remarque. Un bordereau annulé ne se modifie plus ; la date de ramassage ne peut précéder la date du bordereau ni être future. */
@@ -151,7 +153,9 @@ export function updateEnvoiIn(doc: EnvoiYear, numero: string, patch: EnvoiPatch,
   if (before.statut === "ANNULE") return refuse("Ce bordereau est annulé : il ne peut plus être modifié.", "CONFLICT");
   if (patch.ramasseLe && patch.ramasseLe > today) return refuse("La date de ramassage ne peut pas être dans le futur.", "VALIDATION");
   if (patch.ramasseLe && before.date && patch.ramasseLe < before.date) return refuse("La date de ramassage ne peut pas précéder la date du bordereau.", "VALIDATION");
-  const after: Envoi = { ...before, ramasseLe: patch.ramasseLe, ramasseur: patch.ramasseur, remarque: patch.remarque, statut: statutOf(false, patch.ramasseLe) };
+  if (patch.lignes && patch.lignes.length !== before.lignes.length) return refuse("Le nombre de lignes du bordereau a changé. Rechargez la page.", "CONFLICT");
+  const lignes = patch.lignes ? before.lignes.map((line, index) => ({ ...line, qnt: patch.lignes?.[index]?.qnt ?? line.qnt, observation: patch.lignes?.[index]?.observation ?? line.observation })) : before.lignes;
+  const after: Envoi = { ...before, lignes, total: lignes.reduce((sum, line) => sum + line.qnt, 0), ramasseLe: patch.ramasseLe, ramasseur: patch.ramasseur, remarque: patch.remarque, statut: statutOf(false, patch.ramasseLe) };
   return { ok: true, doc: { ...doc, items: doc.items.map((item) => (item.numero === numero ? after : item)) }, value: { before, after } };
 }
 
@@ -162,6 +166,14 @@ export function cancelEnvoiIn(doc: EnvoiYear, numero: string, motif: string, par
   if (before.statut === "ANNULE") return refuse("Ce bordereau est déjà annulé.", "CONFLICT");
   const after: Envoi = { ...before, statut: "ANNULE", motifAnnulation: motif, annuleLe: instant, annulePar: par };
   return { ok: true, doc: { ...doc, items: doc.items.map((item) => (item.numero === numero ? after : item)) }, value: { before, after } };
+}
+
+/** Supprime définitivement un bordereau. Le compteur de l'année ne baisse pas : le numéro supprimé n'est jamais réattribué (un trou reste dans la série). */
+export function deleteEnvoiIn(doc: EnvoiYear, numero: string): EnvoiChange<Envoi> {
+  const before = doc.items.find((item) => item.numero === numero);
+  if (!before) return refuse("Ce bordereau n'existe plus. Rechargez la page.", "NOT_FOUND");
+  const sequence = Math.max(doc.seq, ...doc.items.map((item) => parseNumero(item.numero)?.sequence ?? 0));
+  return { ok: true, doc: { seq: sequence, items: doc.items.filter((item) => item.numero !== numero) }, value: before };
 }
 
 /** Tous les bordereaux de plusieurs années, du plus récent au plus ancien (numéro décroissant). */
