@@ -1,8 +1,15 @@
+import { Fragment } from "react";
 import { ISSUER, num, presetById, r2, type BillingColumn, type ComputedRow } from "@/features/billing/config";
 import { columnLabel, computeBilling, modelOf } from "@/features/billing/services/billing-calc";
 import type { BillingDraft } from "@/features/billing/types";
 import { amountInWords } from "@/utils/amounts";
 import { formatDate } from "@/utils/format";
+
+/** Date d'une ligne de refacturation : « 2026-12-05 » s'imprime « 05/12/2026 », un texte libre reste tel quel. */
+export function refactDate(value: string): string {
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+}
 
 const money = (value: number): string => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 const integer = (value: number): string => new Intl.NumberFormat("fr-FR").format(value);
@@ -34,13 +41,16 @@ interface PageProps {
 function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<PageProps>): React.JSX.Element {
   const preset = presetById(presetId);
   const model = modelOf(preset);
-  const columns = model.cols;
+  const refact = preset.m === "refact";
+  // Refacturation : le n° de dossier et l'observation s'impriment sous la ligne, pas dans des colonnes.
+  const columns = refact ? model.cols.filter((col) => col.k !== "dos" && col.k !== "obs") : model.cols;
   const meta: Array<[string, string]> = [
     ["Facture N°", number],
     [`${ISSUER.ville} le`, formatDate(draft.date)],
     [preset.objLbl ?? "Honoraire", draft.objet],
   ];
-  if (preset.succ && draft.succ) meta.push(["Succursale", draft.succ]);
+  if ((preset.succ || refact) && draft.succ) meta.push(["Succursale", draft.succ]);
+  if (refact && draft.details.agence?.trim()) meta.push(["Agence N°", draft.details.agence.trim()]);
   if (preset.bc && draft.bc) meta.push(["Bon de commande N°", draft.bc]);
   const perTitle = preset.perTitle ?? (preset.m === "caar" ? "Mois de" : "Période");
   const party = (title: string, data: { nom: string; adresse: string; tel: string; rc: string; nif: string; nis: string; ai?: string }): React.JSX.Element => (
@@ -90,7 +100,13 @@ function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<P
         {party("Émetteur", { ...ISSUER, ai: draft.emAi ?? "" })}
         {party("Client", draft.cli)}
       </div>
-      {draft.perTxt ? (
+      {refact ? (
+        <div className="fx-per">
+          <b>REFACTURATION</b>
+          {draft.perTxt ? ` — ${draft.perTxt}` : ""}
+        </div>
+      ) : null}
+      {draft.perTxt && !refact ? (
         <div className="fx-per">
           {perTitle ? <b>{perTitle} </b> : null}
           {draft.perTxt}
@@ -137,14 +153,33 @@ function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<P
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={index} className={row.info ? "info" : undefined}>
-              {model.numbered ? <td>{index + 1}</td> : null}
-              {columns.map((col) => (
-                <td key={col.k} className={col.t ? "n" : undefined}>
-                  {cell(col, row)}
-                </td>
-              ))}
-            </tr>
+            <Fragment key={index}>
+              <tr className={row.info ? "info" : undefined}>
+                {model.numbered ? <td>{index + 1}</td> : null}
+                {columns.map((col) => (
+                  <td key={col.k} className={col.t ? "n" : undefined}>
+                    {refact && col.k === "dt" ? refactDate(String(row.dt ?? "")) : cell(col, row)}
+                  </td>
+                ))}
+              </tr>
+              {refact && (String(row.dos ?? "").trim() || String(row.obs ?? "").trim()) ? (
+                <tr className="fx-sub">
+                  <td colSpan={columns.length} style={{ textAlign: "left" }}>
+                    {String(row.dos ?? "").trim() ? (
+                      <>
+                        <b>Dossier :</b> {String(row.dos).trim()}
+                      </>
+                    ) : null}
+                    {String(row.dos ?? "").trim() && String(row.obs ?? "").trim() ? " — " : null}
+                    {String(row.obs ?? "").trim() ? (
+                      <>
+                        <b>OBS :</b> {String(row.obs).trim()}
+                      </>
+                    ) : null}
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
           ))}
           {model.sumRow ? (
             <tr className="sum">

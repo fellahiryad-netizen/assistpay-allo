@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { BDG_OVERRIDE_KEYS, bdgBases, BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, type BillingRow } from "@/features/billing/config";
+import { BDG_OVERRIDE_KEYS, bdgBases, BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, presetFits, type BillingRow } from "@/features/billing/config";
 import { InvoiceDocument } from "@/features/billing/components/invoice-document";
 import { bdgWarnings, columnLabel, computeBilling, periodLabel, visibleColumns } from "@/features/billing/services/billing-calc";
 import type { BillingDraft } from "@/features/billing/types";
@@ -58,7 +58,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
   }, [draft.rows, draft.details]);
   const editable = canEdit;
   const clientKeys = Object.keys(CLIENTS);
-  const presetChoices = PRESETS.filter((entry) => entry.c === draft.client && (scope === "bdg" ? entry.m === "bdgpair" : scope === "gam" ? entry.m === "bdggam" : true));
+  const presetChoices = PRESETS.filter((entry) => presetFits(entry, draft.client) && (scope === "bdg" ? entry.m === "bdgpair" : scope === "gam" ? entry.m === "bdggam" : true));
 
   function set<K extends keyof BillingDraft>(key: K, value: BillingDraft[K]): void {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -136,7 +136,8 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                     value={draft.client}
                     disabled={!editable || Boolean(issuedId)}
                     onChange={(event) => {
-                      const first = PRESETS.find((entry) => entry.c === event.target.value);
+                      // Une refacturation reste une refacturation quand on change de partenaire.
+                      const first = preset.m === "refact" ? preset : PRESETS.find((entry) => entry.c === event.target.value);
                       if (first) reload(first.id, event.target.value);
                     }}
                   >
@@ -207,6 +208,38 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
               />
             </Field>
             {text("perTxt", preset.perTitle || (preset.m === "caar" ? "Mois de" : "Période (texte affiché)"))}
+            {preset.m === "refact" ? (
+              <>
+                <Field id="fx-refact-cie" label="Compagnie à refacturer" className="sm:col-span-2">
+                  <NativeSelect id="fx-refact-cie" value={draft.client} disabled={!editable || Boolean(issuedId)} onChange={(event) => reload(preset.id, event.target.value)}>
+                    {clientKeys
+                      .filter((key) => key !== "AUTRE")
+                      .map((key) => (
+                        <option key={key} value={key}>
+                          {CLIENT_LABELS[key] ?? key}
+                        </option>
+                      ))}
+                  </NativeSelect>
+                </Field>
+                <Field id="fx-succ" label="Succursale">
+                  {BRANCHES[draft.client] ? (
+                    <NativeSelect id="fx-succ" value={draft.succ} disabled={!editable} onChange={(event) => set("succ", event.target.value)}>
+                      <option value="">—</option>
+                      {(BRANCHES[draft.client] ?? []).map((branch) => (
+                        <option key={branch} value={branch}>
+                          {branch}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  ) : (
+                    <Input id="fx-succ" value={draft.succ} disabled={!editable} onChange={(event) => set("succ", event.target.value)} />
+                  )}
+                </Field>
+                <Field id="fx-agence" label="Agence N°">
+                  <Input id="fx-agence" value={draft.details.agence ?? ""} disabled={!editable} onChange={(event) => set("details", { ...draft.details, agence: event.target.value })} />
+                </Field>
+              </>
+            ) : null}
             {preset.succ ? (
               <Field id="fx-succ" label="Succursale">
                 <NativeSelect id="fx-succ" value={draft.succ} disabled={!editable} onChange={(event) => set("succ", event.target.value)}>

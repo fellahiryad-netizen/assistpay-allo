@@ -296,6 +296,23 @@ export const MODELS: Readonly<Record<string, BillingModel>> = {
     cols: [{ k: "nb", l: "Nombre de dossiers", t: "num" }, { k: "des", l: "Désignation", w: "38%" }, { k: "qte", l: "Quantité", t: "num" }, { k: "ht", l: "Montant HT", t: "money" }],
     ht: "ht",
   },
+  refact: {
+    lbl: "Refacturation – dossiers (police, immatriculation, lieu, destination, km)",
+    cols: [
+      { k: "police", l: "POLICE N°" },
+      { k: "immat", l: "Immatriculation" },
+      { k: "lieu", l: "Lieu de panne" },
+      { k: "dest", l: "Destination" },
+      { k: "km", l: "Km", t: "num" },
+      { k: "dt", l: "Date" },
+      { k: "pres", l: "Produit" },
+      { k: "ht", l: "Montant (DA)", t: "money" },
+      { k: "dos", l: "N° dossier" },
+      { k: "obs", l: "Observation" },
+    ],
+    ht: "ht",
+    note: "Le n° de dossier et l'observation s'impriment sous chaque ligne.",
+  },
   transport: {
     lbl: "Transport de véhicules (châssis, poids, quantité)",
     cols: [
@@ -427,6 +444,18 @@ export const PRESETS: readonly BillingPreset[] = [
     lib: "Refacturation assistance routière passif {P}",
     nature: "Production Refacturation",
   },
+  {
+    id: "x_refact",
+    c: "*",
+    lbl: "Refacturation (liste de dossiers : police, immatriculation, lieu, destination, km…)",
+    m: "refact",
+    objet: "Assistance Routière",
+    objLbl: "Produit",
+    perTitle: "",
+    row: { police: "", immat: "", lieu: "", dest: "", km: "", dt: "", pres: "", ht: "", dos: "", obs: "" },
+    lib: "Refacturation assistance routière {S} {P}",
+    nature: "Production Refacturation",
+  },
   { id: "x_transport", c: "TDA", lbl: "Transport de véhicules", m: "transport", objet: "Transport de véhicules", objLbl: "Objet", route: true, row: { des: "", chassis: "", poids: "", qte: "1", pu: "" }, lib: "Transport de véhicules {P}" },
   { id: "_bdgdeb", c: "_", lbl: "BDG débours", m: "bdgdeb", objet: "BDG", objLbl: "Produit", perTitle: "Période facturation", succ: true },
   { id: "_bdgfra", c: "_", lbl: "BDG frais de gestion", m: "bdgfra", objet: "BDG", objLbl: "Produit", perTitle: "Période facturation", succ: true },
@@ -434,6 +463,17 @@ export const PRESETS: readonly BillingPreset[] = [
   { id: "a_hono", c: "AUTRE", lbl: "Facture simple (désignation / période / montant)", m: "hono", objet: "Assistance Routière", row: { des: "" }, lib: "{O} {P}" },
   { id: "a_qte", c: "AUTRE", lbl: "Facture quantité × prix unitaire", m: "qte", objet: "Prestation", row: { des: "", qte: "1", pu: "" }, lib: "{O} {P}" },
 ];
+
+/** Identifiant « tous les partenaires » : un préréglage de ce client est proposé pour chaque partenaire (ex. la refacturation). */
+export const ALL_CLIENTS = "*";
+
+/** Partenaire proposé par défaut quand le préréglage vaut pour tous (refacturation). */
+export const DEFAULT_REFACT_CLIENT = "CAAT";
+
+/** Le préréglage est-il proposé pour ce partenaire ? */
+export function presetFits(preset: BillingPreset, client: string): boolean {
+  return preset.c === client || preset.c === ALL_CLIENTS;
+}
 
 /** Succursales proposées par client. */
 export const BRANCHES: Readonly<Record<string, string[]>> = {

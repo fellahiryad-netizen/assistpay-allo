@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { BillingRow } from "@/features/billing/config";
 import { nextCaatBdgNumbers, nextClientNumber, nextGamAbNumber, nextTrustBdgNumbers, periodLabel } from "@/features/billing/services/billing-calc";
 
 describe("numérotation des factures", () => {
@@ -78,5 +79,30 @@ describe("modification d'une facture BDG scindée", () => {
   it("refuse des frais supérieurs aux débours", async () => {
     const { bdgSplitAmounts, bdgSplitProblem } = await import("@/features/invoices/lib/bdg-split");
     expect(bdgSplitProblem(bdgSplitAmounts(1000, 55))).toMatch(/ne peuvent pas dépasser/);
+  });
+});
+
+describe("refacturation (liste de dossiers)", () => {
+  it("le modèle est proposé pour chaque compagnie et se calcule en HT, TVA 19 %, TTC", async () => {
+    const { computeBilling } = await import("@/features/billing/services/billing-calc");
+    const { presetFits, presetById } = await import("@/features/billing/config");
+    const preset = presetById("x_refact");
+    expect(preset.m).toBe("refact");
+    for (const client of ["CAAT", "CAAR", "GAM", "TRUST", "MLA"]) expect(presetFits(preset, client)).toBe(true);
+    const rows: BillingRow[] = [
+      { police: "383/vf/50/0/0", immat: "001579-823-06", lieu: "Relizane", dest: "Bejaia", km: "430", dt: "2026-12-05", pres: "ASSISTANCE LOURD", ht: "85000", dos: "A182412", obs: "SANS ASSISTANCE" },
+      { ht: "15000" },
+    ];
+    const draft = { preset: "x_refact", bdgType: "pair" as const, rows };
+    const { totals } = computeBilling(draft);
+    expect(totals.ht).toBe(100000);
+    expect(totals.tva).toBe(19000);
+    expect(totals.ttc).toBe(119000);
+  });
+
+  it("la date ISO s'imprime jj/mm/aaaa, le texte libre reste tel quel", async () => {
+    const { refactDate } = await import("@/features/billing/components/invoice-document");
+    expect(refactDate("2026-12-05")).toBe("05/12/2026");
+    expect(refactDate("5 déc.")).toBe("5 déc.");
   });
 });

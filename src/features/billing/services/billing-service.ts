@@ -4,7 +4,7 @@ import { getControlSettings } from "@/features/settings/services/settings-servic
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { BRANCHES, CLIENTS, CLIENT_LABELS, MODELS, PRESETS, presetById, r2, num, type BillingRow } from "@/features/billing/config";
+import { ALL_CLIENTS, BRANCHES, CLIENTS, CLIENT_LABELS, DEFAULT_REFACT_CLIENT, MODELS, PRESETS, presetById, presetFits, r2, num, type BillingRow } from "@/features/billing/config";
 import type { PrepareBillingInput, SaveBillingInput } from "@/features/billing/schemas";
 import {
   computeBilling,
@@ -155,7 +155,7 @@ async function prepareDraftBase(actor: AuthUser, input: PrepareBillingInput): Pr
     });
   }
   const preset = presetById(input.preset);
-  const client = input.client && CLIENTS[input.client] ? input.client : preset.c;
+  const client = input.client && CLIENTS[input.client] ? input.client : preset.c === ALL_CLIENTS ? DEFAULT_REFACT_CLIENT : preset.c;
   const bdgType = input.bdgType ?? "pair";
   const numbers = await proposeNumbers(preset.id, client, bdgType, today);
   let rows = presetRows(preset);
@@ -163,7 +163,8 @@ async function prepareDraftBase(actor: AuthUser, input: PrepareBillingInput): Pr
   let succ = "";
   let fromPrev = "";
   let cli = await clientDefaults(client);
-  if (preset.m !== "bdgpair" && preset.m !== "bdggam") {
+  // Une refacturation liste des dossiers propres à chaque facture : on ne reprend pas les lignes de la précédente.
+  if (preset.m !== "bdgpair" && preset.m !== "bdggam" && preset.m !== "refact") {
     const previous = await db.issuedInvoice.findFirst({ where: { payload: { path: ["preset"], equals: preset.id } }, orderBy: { date: "desc" } });
     if (previous) {
       const draft = draftFromPayload(previous.payload);
@@ -506,7 +507,7 @@ export async function saveDraft(actor: AuthUser, input: SaveBillingInput): Promi
 
 /** Liste des préréglages d'un client (pour l'éditeur). */
 export function presetsOf(client: string): Array<{ id: string; lbl: string }> {
-  return PRESETS.filter((preset) => preset.c === client).map((preset) => ({ id: preset.id, lbl: preset.lbl }));
+  return PRESETS.filter((preset) => presetFits(preset, client)).map((preset) => ({ id: preset.id, lbl: preset.lbl }));
 }
 
 /**
