@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { readRefund } from "@/features/refunds/lib/refunds";
 import type { Prisma, PaymentRequest } from "@/generated/prisma/client";
 import { requireAdmin } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
@@ -146,7 +147,8 @@ async function runCreate(actor: AuthUser): Promise<ActionResult<{ created: numbe
             legacyId,
             sens: "DEBIT",
             status: paid ? "REGLE" : "EN_ATTENTE",
-            categorie: CATEGORY[request.produit] ?? "Fournisseur",
+            // Une demande de remboursement client est classée « Remboursement Client », pas parmi les fournisseurs.
+            categorie: readRefund(request.extra) ? "Remboursement Client" : (CATEGORY[request.produit] ?? "Fournisseur"),
             tiers: request.beneficiaire,
             numero: typeof first?.n === "string" ? first.n : "",
             libelle: request.pieces.join(" ; ") || request.nature,
