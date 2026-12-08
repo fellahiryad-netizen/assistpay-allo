@@ -59,20 +59,6 @@ export function writeRegulWorkbook(a: Analysis, periode: string, year: number, i
   for (const x of a.onlyFile) ec.push(["Dans le fichier, absente du consolidé", monthUp(x.m), x.police, x.immat, x.code, x.produit, x.prime, x.pa]);
   for (const x of a.onlyBase) ec.push(["Dans le consolidé, absente du fichier", monthUp(x.m), x.police, x.immat, x.code, x.produit, x.prime, x.pa]);
 
-  const plus = a.annul.filter((x) => x.plus).length;
-  const me: Row[] = [
-    [`MÉTHODOLOGIE — RÉGULARISATION 10 % + TVA — SUCCURSALE ${a.s} (${per})`],
-    [],
-    [`• Fichiers déposés : ${a.files.map((f) => f.name).join(" ; ")} — ${a.L.length} lignes → ${a.valid.length} valides / ${a.annul.length + a.garan.length} lignes négatives → ${a.garan.length} changements de garantie exclus → ${a.annul.length} vraies annulations.`],
-    [`• Plus et moins : ${plus} annulations sur ${a.annul.length} ont leur ligne positive dans la période ; ${a.annul.length - plus} n'ont que la ligne négative (contrat souscrit avant la période).`],
-    [`• Sinistres : ${sin ? `${alerte.length} annulation(s) avec sinistre associé (base arrêtée au ${dateFr(sin.jusqua)})` : "base sinistres non chargée"}.`],
-    [`• Agences manquantes par rapport au consolidé : ${a.manquantes.length ? a.manquantes.map((x) => `${x.code} (${(REGUL_MOIS[x.m - 1] ?? "").toLowerCase()})`).join(", ") : "aucune"}.`],
-    [`• Écart ligne à ligne avec le consolidé : ${a.onlyFile.length} ligne(s) seulement dans les fichiers, ${a.onlyBase.length} ligne(s) seulement dans le consolidé.`],
-    [`• Flottes décalées (même police sur deux mois) : ${a.flottes.length || "aucune"}.`],
-    [],
-    ["MÉTHODE"],
-    ["• Montant Régule = somme PART_ASSISTEUR ; ECARTS 10% HT = Régule − Avance ; TVA = 19% × Régule ; Part Assisteur = ECARTS + TVA. Annulée = PRIME < 0 ; changement de garantie = plusieurs produits pour une même immatriculation ; sinistre = clé Police (sans avenant) + immatriculation."],
-  ];
   return writeWorkbook([
     { name: "Feuil1", widths: [18, 26, 16, 16, 16, 16, 16, 16], rows: f1 },
     { name: "Polices Valides", widths: WIDTHS, rows: [HEAD, ...a.valid.map(line)] },
@@ -88,6 +74,5 @@ export function writeRegulWorkbook(a: Analysis, periode: string, year: number, i
     { name: "ALERTE Annulée+Sinistre", widths: [11, 20, 18, 26, 22, 14, 14, 16, 16, 18], rows: alerteRows },
     { name: "Contrôle Agences", widths: [8, 30], rows: ca },
     { name: "Écarts ligne à ligne", widths: [36, 11, 20, 18, 10, 14, 12, 14], rows: ec },
-    { name: "Méthodologie", widths: [150], rows: me },
   ]);
 }
