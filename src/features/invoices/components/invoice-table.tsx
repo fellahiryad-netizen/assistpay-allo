@@ -120,11 +120,18 @@ export function InvoiceTable({ items, canEdit, today, showSens, printable = {}, 
   const action = (invoice: InvoiceDTO): React.JSX.Element | null => {
     const printId = printable[invoice.id];
     const pay = invoice.status === "EN_ATTENTE" && canEdit[invoice.sens] ? <MarkPaidDialog invoice={invoice} today={today} onConfirm={confirmPaid} compact /> : null;
-    if (!printId && !pay) return null;
+    // Facture partenaire sans document conservé : récapitulatif imprimable depuis la ligne du suivi.
+    const recap = !printId && invoice.sens === "CREDIT";
+    if (!printId && !recap && !pay) return null;
     return (
       <div className="flex items-center justify-end gap-2">
         {printId ? (
           <Link href={`/imprimer/factures?ids=${printId}`} target="_blank" className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted" title="Imprimer la facture">
+            <Printer className="size-3.5" aria-hidden />
+            Imprimer
+          </Link>
+        ) : recap ? (
+          <Link href={`/imprimer/recapitulatif?id=${invoice.id}`} target="_blank" className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted" title="Imprimer une copie de la facture (récapitulatif établi depuis le suivi)">
             <Printer className="size-3.5" aria-hidden />
             Imprimer
           </Link>

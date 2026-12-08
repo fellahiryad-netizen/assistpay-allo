@@ -249,6 +249,19 @@ export function invoiceOrderBy(tri: InvoiceQuery["tri"]): Prisma.InvoiceOrderByW
   return [{ dateFacture: { sort: dir, nulls: "last" } }, { dateOperation: { sort: dir, nulls: "last" } }, { createdAt: dir }, { id: dir }];
 }
 
+/** Facture partenaire à imprimer en récapitulatif (copie établie depuis le suivi), si l'utilisateur a le droit de la voir. */
+export async function getInvoiceForRecap(actor: AuthUser, id: string): Promise<ActionResult<InvoiceDTO>> {
+  try {
+    const row = await db.invoice.findUnique({ where: { id } });
+    if (!row || row.origine === "rh" || row.sens !== "CREDIT") return fail("Facture introuvable.", "NOT_FOUND");
+    if (!canOnInvoice(actor, row, "VIEW")) return fail(NO_ACCESS, "FORBIDDEN");
+    return ok(toInvoiceDTO(row));
+  } catch (error) {
+    console.error("[invoices] récapitulatif impossible :", error);
+    return fail("Le récapitulatif n'a pas pu être préparé.", "DATABASE");
+  }
+}
+
 /** Nombre de factures fournisseurs (et de celles à régler) par famille, pour les onglets de la liste. */
 export async function familyCounts(actor: AuthUser, query: InvoiceQuery): Promise<Record<SupplierFamily, { total: number; aRegler: number }> | null> {
   const base = await buildInvoiceWhereWithBranch(actor, { ...query, sens: "DEBIT", fam: undefined, p: undefined, mois: undefined, status: undefined, d: undefined, m: undefined });
