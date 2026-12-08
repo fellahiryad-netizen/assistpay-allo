@@ -38,6 +38,8 @@ export const invoiceQuerySchema = z.object({
     .catch(undefined),
   /** Famille de factures fournisseurs (onglets : assistance, bdg, remboursements, autres). */
   fam: z.enum(["assistance", "bdg", "remboursements", "autres"]).optional().catch(undefined),
+  /** Nombre de lignes par page : 50, 100 (défaut), 200 ou « tout » (jusqu'à 1 000). */
+  n: z.enum(["50", "100", "200", "tout"]).optional().catch(undefined),
   /** Ordre d'affichage : par date de création dans l'application (défaut : du plus récent) ou par date de facture. */
   tri: z.enum(["recent", "ancien", "creation", "creation-ancien"]).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).default(1).catch(1),

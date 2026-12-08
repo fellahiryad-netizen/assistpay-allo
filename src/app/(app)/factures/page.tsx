@@ -46,6 +46,7 @@ function exportHref(query: InvoiceQuery, format?: "suivi"): string {
   if (query.mois) params.set("mois", query.mois);
   if (query.tri) params.set("tri", query.tri);
   if (query.fam) params.set("fam", query.fam);
+  if (query.n) params.set("n", query.n);
   return `/api/factures/export?${params.toString()}`;
 }
 
@@ -64,6 +65,7 @@ function toSearch(query: InvoiceQuery, page: number): string {
   if (query.mois) params.set("mois", query.mois);
   if (query.tri) params.set("tri", query.tri);
   if (query.fam) params.set("fam", query.fam);
+  if (query.n) params.set("n", query.n);
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search ? `/factures?${search}` : "/factures";
@@ -84,6 +86,7 @@ function hiddenFields(query: InvoiceQuery, omit: "p" | "mois"): Record<string, s
     mois: omit === "mois" ? undefined : query.mois,
     tri: query.tri,
     fam: query.fam,
+    n: query.n,
   };
   return Object.fromEntries(Object.entries(fields).filter((entry): entry is [string, string] => Boolean(entry[1])));
 }
@@ -123,6 +126,7 @@ export default async function InvoicesPage({ searchParams }: Readonly<{ searchPa
     mois: first(raw.mois),
     tri: first(raw.tri),
     fam: first(raw.fam),
+    n: first(raw.n),
     page: first(raw.page),
   });
   // Si le sens a été changé dans le formulaire de filtres, le partenaire / fournisseur choisi n'a plus de sens : on l'abandonne.

@@ -38,7 +38,15 @@ import { classificationConditions, matchesSupplier } from "@/features/invoices/l
 import { checkSingleAdvance } from "@/features/invoices/services/advance-guard";
 import { PARTNER_GROUPS } from "@/features/partners/services/partner-service";
 
-const PAGE_SIZE = 50;
+/** Taille de page par défaut de la liste des factures. */
+const DEFAULT_PAGE_SIZE = 100;
+/** Plafond du choix « tout afficher ». */
+const MAX_PAGE_SIZE = 1000;
+
+/** Nombre de lignes par page choisi dans la liste. */
+function pageSizeOf(n: InvoiceQuery["n"]): number {
+  return n === "tout" ? MAX_PAGE_SIZE : n ? Number(n) : DEFAULT_PAGE_SIZE;
+}
 const NO_ACCESS = "Vous n'avez accès à aucune facture.";
 
 /** Filtre de visibilité commun : sens autorisés et lignes de paie seulement avec l'accès RH. */
@@ -303,8 +311,8 @@ export async function listInvoices(actor: AuthUser, query: InvoiceQuery): Promis
       db.invoice.findMany({
         where,
         orderBy: invoiceOrderBy(query.tri),
-        skip: (query.page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
+        skip: (query.page - 1) * pageSizeOf(query.n),
+        take: pageSizeOf(query.n),
       }),
     ]);
     const hints = await activityHintsFor(rows);
@@ -319,8 +327,8 @@ export async function listInvoices(actor: AuthUser, query: InvoiceQuery): Promis
       printable,
       total,
       page: query.page,
-      pageSize: PAGE_SIZE,
-      pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+      pageSize: pageSizeOf(query.n),
+      pageCount: Math.max(1, Math.ceil(total / pageSizeOf(query.n))),
       sumMontant: decimalToNumber(sum._sum.montant) ?? 0,
       cumul,
       cumulPaid,

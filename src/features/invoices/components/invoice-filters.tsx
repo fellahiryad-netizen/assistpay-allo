@@ -80,6 +80,12 @@ export function InvoiceFilters({ query, options }: Readonly<InvoiceFiltersProps>
         <option value="recent">Date de facture : récente d'abord</option>
         <option value="ancien">Date de facture : ancienne d'abord</option>
       </NativeSelect>
+      <NativeSelect name="n" defaultValue={query.n ?? "100"} aria-label="Nombre de lignes affichées">
+        <option value="50">Afficher 50 lignes</option>
+        <option value="100">Afficher 100 lignes</option>
+        <option value="200">Afficher 200 lignes</option>
+        <option value="tout">Tout afficher (jusqu'à 1 000)</option>
+      </NativeSelect>
       {options.branches.length > 0 ? (
         <NativeSelect name="succursale" defaultValue={query.succursale ?? ""} aria-label="Succursale">
           <option value="">Toutes les succursales</option>
