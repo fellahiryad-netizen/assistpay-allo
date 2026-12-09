@@ -23,7 +23,7 @@ export async function checkTwins(subjects: readonly TwinSubject[]): Promise<stri
     numero: row.numero,
     montant: decimalToNumber(row.montant) ?? 0,
     status: row.status,
-    dateOperation: toIsoDate(row.dateOperation),
+    dateOperation: toIsoDate(row.dateOperation) ?? "",
     paymentRefs: row.paymentRefs,
   }));
   const requests: TwinRequest[] = requestRows.map((row) => ({
