@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { regulWorkDataAction, saveFichierAction, saveResultsAction, saveSaisieAction } from "@/app/actions/regul-actions";
-import { keepRegulFiles } from "@/features/regul-files/lib/keep-files";
+import { keepExtraction, keepRegulFiles } from "@/features/regul-files/lib/keep-files";
 import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -188,7 +188,15 @@ export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, res
   function exportXlsx(): void {
     if (!A) return;
     try {
-      downloadBytes(`Regule_10_TVA_${succ.replace(/ /g, "")}_${per}_${YEAR}.xlsx`, writeRegulWorkbook(A, per, YEAR, index, saisies, sinForExport));
+      const name = `Regule_10_TVA_${succ.replace(/ /g, "")}_${per}_${YEAR}.xlsx`;
+      const bytes = writeRegulWorkbook(A, per, YEAR, index, saisies, sinForExport);
+      downloadBytes(name, bytes);
+      // L'extraction est conservée automatiquement : on la retrouve dans « Fichiers conservés ».
+      void keepExtraction({ produit: "CAAT", succursale: REGUL_LABELS[A.s] ?? A.s, periode: `${per} ${YEAR}`, name, bytes }).then((note) => {
+        if (!note) return;
+        setMsg({ tone: note.includes("à noter") ? "warning" : "success", text: note });
+        onFilesKept?.();
+      });
     } catch {
       setMsg({ tone: "error", text: "Le fichier n'a pas pu être créé." });
     }

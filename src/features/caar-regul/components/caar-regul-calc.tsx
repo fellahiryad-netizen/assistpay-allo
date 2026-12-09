@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { caarRegulWorkDataAction, saveCaarAvanceAction, saveCaarResultsAction } from "@/app/actions/caar-regul-actions";
 import { saveCaarFichierAction } from "@/app/actions/caar-polices-actions";
 import { buildCaarFichiers, decouperCaarFichier } from "@/features/caar-controles/services/caar-polices";
-import { keepRegulFiles } from "@/features/regul-files/lib/keep-files";
+import { keepExtraction, keepRegulFiles } from "@/features/regul-files/lib/keep-files";
 import { Notice } from "@/components/common/notice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -202,7 +202,15 @@ export function CaarRegulCalc({ index, sinMeta, canEdit, canExport, initialSucc,
   function exportXlsx(): void {
     if (!A) return;
     try {
-      downloadBytes(exportName(A), writeCaarRegulWorkbook(A, index, saisies, sinMeta && sinKeys ? sinMeta.jusqua : null, suivi));
+      const name = exportName(A);
+      const bytes = writeCaarRegulWorkbook(A, index, saisies, sinMeta && sinKeys ? sinMeta.jusqua : null, suivi);
+      downloadBytes(name, bytes);
+      // L'extraction est conservée automatiquement : on la retrouve dans « Fichiers conservés ».
+      void keepExtraction({ produit: "CAAR", succursale: CAAR_LABELS[A.s], periode: periodeText(A.months), name, bytes }).then((note) => {
+        if (!note) return;
+        setMsg({ tone: note.includes("à noter") ? "warning" : "success", text: note });
+        onFilesKept?.();
+      });
     } catch {
       setMsg({ tone: "error", text: "Le fichier n'a pas pu être créé." });
     }

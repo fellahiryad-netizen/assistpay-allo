@@ -24,7 +24,7 @@ export const REGUL_FILE_MAX = 3_500_000;
 
 /**
  * Conserve un fichier de production utilisé pour une régularisation 10 %.
- * Un fichier identique (même produit, succursale, nom et taille) déjà conservé n'est pas dupliqué.
+ * Un fichier identique (même produit, succursale, nom et contenu) déjà conservé n'est pas dupliqué.
  */
 export async function saveRegulFile(actor: AuthUser, input: { produit: RegulProduit; succursale: string; periode: string; name: string; data: Uint8Array }): Promise<ActionResult<{ saved: boolean }>> {
   const guard = requireAccess(actor, "FCLI", "EDIT");
@@ -32,8 +32,9 @@ export async function saveRegulFile(actor: AuthUser, input: { produit: RegulProd
   if (input.data.byteLength === 0) return fail(`« ${input.name} » est vide.`, "VALIDATION");
   if (input.data.byteLength > REGUL_FILE_MAX) return fail(`« ${input.name} » dépasse 3,5 Mo : il ne peut pas être conservé dans le CRM.`, "VALIDATION");
   try {
-    const same = await db.regulFile.findFirst({ where: { produit: input.produit, succursale: input.succursale, name: input.name, size: input.data.byteLength }, select: { id: true } });
-    if (same) return ok({ saved: false });
+    // Même nom et même taille : on compare le contenu, pour ne pas ignorer une extraction régénérée après une modification.
+    const candidates = await db.regulFile.findMany({ where: { produit: input.produit, succursale: input.succursale, name: input.name, size: input.data.byteLength }, select: { data: true } });
+    if (candidates.some((row: { data: Uint8Array }) => Buffer.compare(Buffer.from(row.data), Buffer.from(input.data)) === 0)) return ok({ saved: false });
     await db.regulFile.create({ data: { produit: input.produit, succursale: input.succursale, periode: input.periode, name: input.name, size: input.data.byteLength, data: input.data, uploadedBy: actor.name } });
     await logAction(actor, "Fichier de régularisation conservé", `${input.produit} – ${input.succursale} – ${input.periode} – ${input.name} (${Math.round(input.data.byteLength / 1024)} Ko)`);
     return ok({ saved: true });

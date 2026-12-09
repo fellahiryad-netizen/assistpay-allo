@@ -33,3 +33,18 @@ export async function keepRegulFiles(input: { produit: "CAAT" | "CAAR"; succursa
   if (problems.length) parts.push(`à noter : ${problems.join(" ; ")}`);
   return parts.length ? `${parts.join(", ")}.` : "";
 }
+
+/** Préfixe de la période des extractions Excel générées par le CRM (les distingue des fichiers de production déposés). */
+export const EXTRACTION_PREFIX = "Extraction · ";
+
+/**
+ * Conserve l'extraction Excel que le CRM vient de générer (régul 10 %), pour la retélécharger plus tard.
+ * Renvoie une phrase prête à afficher (vide si rien à signaler).
+ */
+export async function keepExtraction(input: { produit: "CAAT" | "CAAR"; succursale: string; periode: string; name: string; bytes: Uint8Array }): Promise<string> {
+  const file = new File([input.bytes as BlobPart], input.name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const note = await keepRegulFiles({ produit: input.produit, succursale: input.succursale, periode: `${EXTRACTION_PREFIX}${input.periode}`, files: [file] });
+  if (note.startsWith("1 fichier(s) conservé(s)")) return "Extraction conservée dans l'onglet « Fichiers conservés ».";
+  if (note.startsWith("1 déjà conservé(s)")) return "Cette extraction est déjà conservée (fichier identique).";
+  return note;
+}

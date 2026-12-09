@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { listRegulFilesAction } from "@/app/actions/regul-file-actions";
+import { EXTRACTION_PREFIX } from "@/features/regul-files/lib/keep-files";
 import { dateFr } from "@/features/regul/components/regul-format";
 import type { RegulFileInfo } from "@/features/regul-files/services/regul-file-store";
 
@@ -33,7 +34,7 @@ export function RegulFilesPanel({ produit, refreshKey }: Readonly<{ produit: "CA
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Les fichiers déposés sont conservés automatiquement quand vous enregistrez une régularisation dans le suivi.</p>
+        <p className="text-sm text-muted-foreground">Chaque extraction Excel est conservée automatiquement dès que vous la téléchargez. Les fichiers de production déposés sont conservés quand vous enregistrez une régularisation dans le suivi.</p>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher (succursale, période, nom…)" className="w-72 rounded-md border bg-background px-3 py-1.5 text-sm" />
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -58,7 +59,16 @@ export function RegulFilesPanel({ produit, refreshKey }: Readonly<{ produit: "CA
                 <tr key={r.id} className="border-t">
                   <td className="px-3 py-2 whitespace-nowrap">{dateFr(r.createdAt)}</td>
                   <td className="px-3 py-2">{r.succursale}</td>
-                  <td className="px-3 py-2">{r.periode}</td>
+                  <td className="px-3 py-2">
+                    {r.periode.startsWith(EXTRACTION_PREFIX) ? (
+                      <>
+                        <span className="mr-1 rounded border px-1.5 py-0.5 text-xs font-semibold">Extraction</span>
+                        {r.periode.slice(EXTRACTION_PREFIX.length)}
+                      </>
+                    ) : (
+                      r.periode
+                    )}
+                  </td>
                   <td className="px-3 py-2 break-all">{r.name}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{size(r.size)}</td>
                   <td className="px-3 py-2">{r.uploadedBy}</td>
