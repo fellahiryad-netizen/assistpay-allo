@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { autoRequestForInvoice } from "@/features/payment-requests/services/payment-request-service";
+import { checkTwins } from "@/features/payment-requests/services/twin-check";
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { logAction, snapshotOf } from "@/features/journal/services/journal-service";
@@ -141,6 +142,9 @@ export async function fpMove(actor: AuthUser, input: FpMoveInput): Promise<Actio
       const existing = await db.invoice.findFirst({ where: { sens: "DEBIT", numero: { equals: req.num, mode: "insensitive" }, status: { not: "ANNULE" } }, select: { legacyId: true } });
       if (existing) next.invoiceLegacyId = existing.legacyId;
       else {
+        // Verrou : même prestataire, même numéro et même montant qu'une facture déjà réglée ou demandée.
+        const blocked = await checkTwins([{ tiers, numero: req.num, montant: next.mt ?? 0 }]);
+        if (blocked) return fail(blocked, "CONFLICT");
         const legacyId = `fp-${req.id}`;
         const created = await db.invoice.create({
           data: {

@@ -5,6 +5,7 @@ import { fpInvoiceDeleted, fpSyncAmount } from "@/features/provider-invoices/ser
 import { notifyAdmins } from "@/features/system/services/admin-notices";
 import { syncTransferAmount } from "@/features/transfers/services/transfer-service";
 import { autoRequestForInvoice, detachDeletedInvoice, syncRequestsAmount } from "@/features/payment-requests/services/payment-request-service";
+import { checkTwins } from "@/features/payment-requests/services/twin-check";
 import { db } from "@/lib/db";
 import type { Invoice, Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
@@ -439,6 +440,11 @@ export async function createInvoice(actor: AuthUser, input: InvoiceInput): Promi
         select: { id: true },
       });
       if (duplicate) return fail(`La facture ${input.numero} existe déjà pour ${input.tiers}.`, "CONFLICT");
+    }
+    if (input.sens === "DEBIT" && input.numero) {
+      // Verrou : même prestataire, même numéro et même montant qu'une facture déjà réglée ou demandée.
+      const blocked = await checkTwins([{ tiers: input.tiers, numero: input.numero, montant: input.montant }]);
+      if (blocked) return fail(blocked, "CONFLICT");
     }
     const single = await checkSingleAdvance(input);
     if (!single.success) return single;

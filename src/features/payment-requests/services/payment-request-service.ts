@@ -9,6 +9,7 @@ import { logAction, snapshotOf } from "@/features/journal/services/journal-servi
 import type { DpCreateInput, DpLinkInput, DpPrintListInput, DpQuery, DpUpdateInput } from "@/features/payment-requests/schemas";
 import { readRetenue, retenueTotal } from "@/features/payment-requests/lib/retenue";
 import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/features/payment-requests/services/dp-import-parser";
+import { checkTwins, settledInvoiceMessage } from "@/features/payment-requests/services/twin-check";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { getRefundCompanies } from "@/features/refunds/services/refund-service";
 import { normalizeCompany, readRefund, requestDate, refundNature, refundStatus } from "@/features/refunds/lib/refunds";
@@ -386,6 +387,11 @@ async function buildFromInvoices(actor: AuthUser, input: DpCreateInput): Promise
     if (invoices.some((invoice) => invoice.payroll)) return fail("Les salaires, CNAS et G50 ne passent pas par les demandes de paiement.", "VALIDATION");
     const first = invoices[0];
     if (!first) return fail("Choisissez au moins une facture.", "VALIDATION");
+    // Verrou : une facture déjà réglée, ou déjà présente ailleurs avec le même numéro et le même montant, ne repart pas en demande.
+    const settled = invoices.find((invoice) => invoice.status === "REGLE");
+    if (settled) return fail(settledInvoiceMessage({ tiers: settled.tiers, numero: settled.numero, montant: settled.montant }, settled.dateOperation ?? ""), "CONFLICT");
+    const blocked = await checkTwins(invoices.map((invoice) => ({ tiers: invoice.tiers, numero: invoice.numero, montant: invoice.montant, ownId: invoice.id, ownRefs: invoice.paymentRefs })));
+    if (blocked) return fail(blocked, "CONFLICT");
     const total = round2(invoices.reduce((sum, invoice) => sum + (remaining(invoice) || invoice.montant), 0));
     const created = await createWithNextNumber({
       date: fromIsoDate(todayIso()),
@@ -563,6 +569,12 @@ export async function applyRequestImport(actor: AuthUser, file: DpFile): Promise
   const built = await buildPlan(file);
   if (!built.success) return built;
   const { plan, existing } = built.data;
+  // Verrou : une nouvelle demande qui reprend une facture déjà réglée ou déjà demandée (même prestataire, même numéro, même montant) bloque l'import.
+  for (const item of plan.add) {
+    if (item.factures.length !== 1 || !item.factures[0]?.n) continue;
+    const blocked = await checkTwins([{ tiers: item.beneficiaire, numero: item.factures[0].n, montant: item.montant }]);
+    if (blocked) return fail(`Demande ${item.ref} : ${blocked} Rien n'a été importé.`, "CONFLICT");
+  }
   const created: string[] = [];
   try {
     for (const item of plan.add) {
