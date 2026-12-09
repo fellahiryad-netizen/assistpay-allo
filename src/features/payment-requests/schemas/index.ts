@@ -28,6 +28,23 @@ export const dpUpdateSchema = z.object({
     .object({ compagnie: z.string().trim().min(1, "Choisissez la compagnie d'assurance.").max(60), succursale: z.string().trim().max(60).default("") })
     .nullable()
     .default(null),
+  /** Trop-versé à déduire : dossiers à tort et motif. `montant` ci-dessus est alors le net à payer. Absent : aucune retenue. */
+  retenue: z
+    .object({
+      lignes: z
+        .array(
+          z.object({
+            dossier: z.string().trim().min(1, "Indiquez le numéro du dossier à tort.").max(60),
+            date: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]).default(""),
+            montant: z.coerce.number().positive("Montant de dossier invalide.").max(1e12),
+          }),
+        )
+        .min(1)
+        .max(60),
+      motif: z.string().trim().max(300).default(""),
+    })
+    .nullable()
+    .default(null),
 });
 export type DpUpdateInput = z.infer<typeof dpUpdateSchema>;
 

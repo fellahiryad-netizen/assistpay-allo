@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { CheckCircle2, Link2, Printer, Save, Trash2 } from "lucide-react";
+import { CheckCircle2, Link2, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { addRefundCompanyAction } from "@/app/actions/refund-actions";
 import { deleteRequestAction, linkRequestAction, updateRequestAction } from "@/app/actions/payment-request-actions";
 import { Notice } from "@/components/common/notice";
@@ -15,10 +15,12 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DpSheet } from "@/features/payment-requests/components/dp-sheet";
 import { InvoicePickerDialog } from "@/features/payment-requests/components/invoice-picker-dialog";
+import { grossAmount, netAmount, retenueTotal } from "@/features/payment-requests/lib/retenue";
 import { dpUpdateSchema } from "@/features/payment-requests/schemas";
 import { DP_PRODUCTS, type DpMode, type DpProduct, type PaymentRequestDTO } from "@/features/payment-requests/types";
 import { REFUND_NATURE, refundNature, type RefundCompany } from "@/features/refunds/lib/refunds";
 import { parseLooseAmount } from "@/utils/amounts";
+import { formatDA } from "@/utils/format";
 
 /** Propriétés de l'éditeur de demande. */
 export interface DpEditorProps {
@@ -40,7 +42,8 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     date: request.date ?? "",
     beneficiaire: request.beneficiaire,
     adresse: request.adresse,
-    montant: String(request.montant),
+    // Avec une retenue, le champ montre le brut ; le net à payer (montant de la demande) est calculé.
+    montant: String(grossAmount(request.montant, request.retenue)),
     nature: request.nature,
     mode: (request.mode === "CHEQUE" ? "CHEQUE" : "VIRMT") as DpMode,
     produit: (isProduct(request.produit) ? request.produit : "Autre") as DpProduct,
@@ -51,13 +54,22 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     compagnie: request.remboursement?.compagnie ?? "",
     succursale: request.remboursement?.succursale ?? "",
   });
+  const [retenue, setRetenue] = useState<{ on: boolean; lignes: Array<{ dossier: string; date: string; montant: string }>; motif: string }>({
+    on: Boolean(request.retenue),
+    lignes: request.retenue?.lignes.map((line) => ({ dossier: line.dossier, date: line.date, montant: String(line.montant) })) ?? [{ dossier: "", date: "", montant: "" }],
+    motif: request.retenue?.motif ?? "",
+  });
   const [companies, setCompanies] = useState(initialCompanies);
   const [newCompany, setNewCompany] = useState<{ open: boolean; nom: string; succursales: string }>({ open: false, nom: "", succursales: "" });
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [picker, setPicker] = useState(false);
   const chosen = companies.find((company) => company.nom === refund.compagnie);
   const [pending, startTransition] = useTransition();
-  const amount = parseLooseAmount(values.montant);
+  const gross = parseLooseAmount(values.montant);
+  const retenueLines = retenue.on ? retenue.lignes.map((line) => ({ ...line, montant: parseLooseAmount(line.montant) })) : [];
+  const deduction = retenueTotal(retenueLines.filter((line) => Number.isFinite(line.montant)));
+  // `amount` = montant net à payer (celui de la demande) ; sans retenue, c'est le montant saisi.
+  const amount = retenue.on && Number.isFinite(gross) ? netAmount(gross, retenueLines.filter((line) => Number.isFinite(line.montant))) : gross;
 
   function save(validate: boolean): void {
     const parsed = dpUpdateSchema.safeParse({
@@ -66,10 +78,15 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
       montant: Number.isFinite(amount) ? amount : values.montant,
       pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),
       validate,
+      retenue: retenue.on ? { lignes: retenueLines.map((line) => ({ dossier: line.dossier, date: line.date, montant: Number.isFinite(line.montant) ? line.montant : 0 })), motif: retenue.motif } : null,
       remboursement: refund.on ? { compagnie: refund.compagnie, succursale: refund.succursale } : null,
     });
     if (!parsed.success) {
       setMessage({ tone: "error", text: parsed.error.issues[0]?.message ?? "Formulaire incomplet." });
+      return;
+    }
+    if (retenue.on && deduction >= gross) {
+      setMessage({ tone: "error", text: "La retenue doit rester inférieure au montant brut." });
       return;
     }
     startTransition(async () => {
@@ -125,7 +142,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {field("date", "Date", "date")}
-            {field("montant", "Montant (DA)")}
+            {field("montant", retenue.on ? "Montant brut (DA)" : "Montant (DA)")}
             <div className="sm:col-span-2">{field("beneficiaire", "Bénéficiaire (nom et prénom ou raison sociale)")}</div>
             <div className="sm:col-span-2">{field("adresse", "Adresse")}</div>
             <Field id="dp-nature-type" label="Nature de la dépense" className="sm:col-span-2">
@@ -215,6 +232,73 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
                 ))}
               </NativeSelect>
             </Field>
+            <div className="sm:col-span-2 rounded-md border p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={retenue.on}
+                  disabled={!canEdit}
+                  onChange={(event) => setRetenue((current) => ({ ...current, on: event.target.checked }))}
+                />
+                Retenue : montant versé en trop à ce prestataire (dossiers à tort)
+              </label>
+              {retenue.on ? (
+                <div className="mt-3 flex flex-col gap-2">
+                  {retenue.lignes.map((line, index) => (
+                    <div key={index} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_9rem_9rem_auto]">
+                      <Field id={`dp-ret-dossier-${index}`} label={index === 0 ? "Dossier" : ""}>
+                        <Input
+                          id={`dp-ret-dossier-${index}`}
+                          value={line.dossier}
+                          placeholder="N° de dossier"
+                          disabled={!canEdit}
+                          onChange={(event) => setRetenue((current) => ({ ...current, lignes: current.lignes.map((item, i) => (i === index ? { ...item, dossier: event.target.value } : item)) }))}
+                        />
+                      </Field>
+                      <Field id={`dp-ret-date-${index}`} label={index === 0 ? "Date" : ""}>
+                        <Input
+                          id={`dp-ret-date-${index}`}
+                          type="date"
+                          value={line.date}
+                          disabled={!canEdit}
+                          onChange={(event) => setRetenue((current) => ({ ...current, lignes: current.lignes.map((item, i) => (i === index ? { ...item, date: event.target.value } : item)) }))}
+                        />
+                      </Field>
+                      <Field id={`dp-ret-montant-${index}`} label={index === 0 ? "Montant versé à tort" : ""}>
+                        <Input
+                          id={`dp-ret-montant-${index}`}
+                          value={line.montant}
+                          inputMode="decimal"
+                          disabled={!canEdit}
+                          onChange={(event) => setRetenue((current) => ({ ...current, lignes: current.lignes.map((item, i) => (i === index ? { ...item, montant: event.target.value } : item)) }))}
+                        />
+                      </Field>
+                      {canEdit && retenue.lignes.length > 1 ? (
+                        <Button type="button" size="sm" variant="ghost" aria-label="Retirer ce dossier" onClick={() => setRetenue((current) => ({ ...current, lignes: current.lignes.filter((_, i) => i !== index) }))}>
+                          <X />
+                        </Button>
+                      ) : (
+                        <span />
+                      )}
+                    </div>
+                  ))}
+                  {canEdit ? (
+                    <div>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setRetenue((current) => ({ ...current, lignes: [...current.lignes, { dossier: "", date: "", montant: "" }] }))}>
+                        <Plus />
+                        Ajouter un dossier
+                      </Button>
+                    </div>
+                  ) : null}
+                  <Field id="dp-ret-motif" label="Motif (facultatif, imprimé sous la liste)">
+                    <Input id="dp-ret-motif" value={retenue.motif} disabled={!canEdit} onChange={(event) => setRetenue((current) => ({ ...current, motif: event.target.value }))} />
+                  </Field>
+                  <p className="text-sm font-medium">
+                    Brut {Number.isFinite(gross) ? formatDA(gross) : "—"} − retenue {formatDA(deduction)} = net à payer {Number.isFinite(amount) ? formatDA(amount) : "—"}
+                  </p>
+                </div>
+              ) : null}
+            </div>
             <Field id="dp-pieces" label="Pièces jointes (une par ligne)" className="sm:col-span-2">
               <textarea
                 id="dp-pieces"
@@ -277,6 +361,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
               mode: values.mode,
               produit: values.produit,
               pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),
+              retenue: retenue.on && deduction > 0 ? { lignes: retenueLines.filter((line) => Number.isFinite(line.montant) && line.montant > 0), motif: retenue.motif, total: deduction } : null,
             }}
           />
         </div>

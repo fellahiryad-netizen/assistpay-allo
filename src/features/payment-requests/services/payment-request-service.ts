@@ -7,6 +7,7 @@ import { remaining, toPayable } from "@/features/invoices/services/invoice-balan
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction, snapshotOf } from "@/features/journal/services/journal-service";
 import type { DpCreateInput, DpLinkInput, DpPrintListInput, DpQuery, DpUpdateInput } from "@/features/payment-requests/schemas";
+import { readRetenue, retenueTotal } from "@/features/payment-requests/lib/retenue";
 import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/features/payment-requests/services/dp-import-parser";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { getRefundCompanies } from "@/features/refunds/services/refund-service";
@@ -133,6 +134,7 @@ function toDTO(request: PaymentRequest, invoices: InvoiceLite[]): PaymentRequest
     createdBy,
     remboursement: readRefund(request.extra),
     remboursementIncomplet: refundStatus(request.extra, request.nature) === "incomplet",
+    retenue: readRetenue(request.extra),
   };
 }
 
@@ -229,6 +231,8 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
     } else {
       delete extra.remboursement;
     }
+    if (input.retenue) extra.retenue = { lignes: input.retenue.lignes.map((line) => ({ dossier: line.dossier, date: line.date, montant: round2(line.montant) })), motif: input.retenue.motif };
+    else delete extra.retenue;
     if (input.validate) extra.valideeLe = new Date().toISOString();
     const updated = await db.paymentRequest.update({
       where: { id: input.id },
@@ -246,7 +250,7 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
         ...(input.validate ? { status: "emise" } : {}),
       },
     });
-    await logAction(actor, input.validate ? "Validation demande de paiement" : "Modification demande de paiement", `${updated.ref} – ${updated.beneficiaire} – ${formatDA(input.montant)}`);
+    await logAction(actor, input.validate ? "Validation demande de paiement" : "Modification demande de paiement", `${updated.ref} – ${updated.beneficiaire} – ${formatDA(input.montant)}${input.retenue ? ` (net après retenue de ${formatDA(retenueTotal(input.retenue.lignes))} sur ${input.retenue.lignes.length} dossier(s))` : ""}`);
     const maps = await invoiceMaps([updated]);
     return ok(toDTO(updated, linkedInvoices(updated, maps.byLegacy, maps.debitByNumber)));
   } catch (error) {
@@ -327,7 +331,8 @@ export async function syncRequestsAmount(actor: AuthUser, invoice: { legacyId: s
     for (const request of requests) {
       const rows = await db.invoice.findMany({ where: { legacyId: { in: request.invoiceIds } } });
       if (rows.length === 0) continue;
-      const total = round2(rows.map(toPayable).reduce((sum, item) => sum + (remaining(item) || item.montant), 0));
+      const retenue = readRetenue(request.extra);
+      const total = Math.max(0, round2(rows.map(toPayable).reduce((sum, item) => sum + (remaining(item) || item.montant), 0) - (retenue?.total ?? 0)));
       const before = decimalToNumber(request.montant);
       if (total === before) continue;
       await db.paymentRequest.update({ where: { id: request.id }, data: { montant: total } });
@@ -358,7 +363,7 @@ export async function detachDeletedInvoice(actor: AuthUser, invoice: { legacyId:
         notes.push(`${request.ref} supprimée`);
       } else if (others.length > 0 && !locked) {
         const rows = await db.invoice.findMany({ where: { legacyId: { in: others } } });
-        const total = round2(rows.map(toPayable).reduce((sum, item) => sum + (remaining(item) || item.montant), 0));
+        const total = Math.max(0, round2(rows.map(toPayable).reduce((sum, item) => sum + (remaining(item) || item.montant), 0) - (readRetenue(request.extra)?.total ?? 0)));
         await db.paymentRequest.update({ where: { id: request.id }, data: { invoiceIds: others, montant: total } });
         await logAction(actor, "Demande de paiement mise à jour", `${request.ref} : facture retirée, nouveau montant ${formatDA(total)}`);
         notes.push(`${request.ref} mise à jour`);

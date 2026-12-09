@@ -1,3 +1,5 @@
+import type { Retenue } from "@/features/payment-requests/lib/retenue";
+
 /** Produits d'une demande de paiement (cases du modèle papier). */
 export const DP_PRODUCTS = ["Assistance routière", "BDG", "Tiers payant", "Autre"] as const;
 export type DpProduct = (typeof DP_PRODUCTS)[number];
@@ -37,6 +39,8 @@ export interface PaymentRequestDTO {
   remboursement: { compagnie: string; succursale: string } | null;
   /** Remboursement dont la compagnie (ou la succursale) reste à choisir : à signaler en rouge. */
   remboursementIncomplet: boolean;
+  /** Trop-versé déduit du prestataire (dossiers à tort) ; `montant` est alors le net à payer. Null sans retenue. */
+  retenue: Retenue | null;
 }
 
 /** Facture fournisseur proposée pour une demande. */
