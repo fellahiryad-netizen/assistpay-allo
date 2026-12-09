@@ -4,8 +4,8 @@ import { grossAmount, netAmount, readRetenue, retenueTotal } from "@/features/pa
 
 describe("retenue sur demande de paiement", () => {
   const lignes = [
-    { dossier: "A147308", date: "2026-10-04", montant: 12000.5 },
-    { dossier: "A149008", date: "", montant: 8000 },
+    { dossier: "A147308", facture: "FACT00650/2026", date: "2026-10-04", montant: 12000.5 },
+    { dossier: "A149008", facture: "", date: "", montant: 8000 },
   ];
 
   it("additionne les dossiers à tort et calcule le net", () => {
@@ -23,8 +23,8 @@ describe("retenue sur demande de paiement", () => {
     expect(readRetenue({})).toBeNull();
     expect(readRetenue({ retenue: "x" })).toBeNull();
     expect(readRetenue({ retenue: { lignes: [{ dossier: "A1", montant: -5 }, null, { montant: "abc" }] } })).toBeNull();
-    const lu = readRetenue({ retenue: { lignes: [{ dossier: "A1", date: "2026-10-01", montant: "1500" }, { montant: 0 }], motif: "Surplus de septembre" } });
-    expect(lu).toEqual({ lignes: [{ dossier: "A1", date: "2026-10-01", montant: 1500 }], motif: "Surplus de septembre", total: 1500 });
+    const lu = readRetenue({ retenue: { lignes: [{ dossier: "A1", facture: "FACT0001/2026", date: "2026-10-01", montant: "1500" }, { montant: 0 }], motif: "Surplus de septembre" } });
+    expect(lu).toEqual({ lignes: [{ dossier: "A1", facture: "FACT0001/2026", date: "2026-10-01", montant: 1500 }], motif: "Surplus de septembre", total: 1500 });
   });
 
   it("valide la retenue dans le formulaire de la demande", () => {
@@ -32,7 +32,7 @@ describe("retenue sur demande de paiement", () => {
     expect(dpUpdateSchema.safeParse(base).success).toBe(true);
     const ok = dpUpdateSchema.safeParse({ ...base, retenue: { lignes, motif: "Surplus" } });
     expect(ok.success).toBe(true);
-    expect(dpUpdateSchema.safeParse({ ...base, retenue: { lignes: [{ dossier: "", date: "", montant: 100 }], motif: "" } }).success).toBe(false);
-    expect(dpUpdateSchema.safeParse({ ...base, retenue: { lignes: [{ dossier: "A1", date: "", montant: 0 }], motif: "" } }).success).toBe(false);
+    expect(dpUpdateSchema.safeParse({ ...base, retenue: { lignes: [{ dossier: "", facture: "", date: "", montant: 100 }], motif: "" } }).success).toBe(false);
+    expect(dpUpdateSchema.safeParse({ ...base, retenue: { lignes: [{ dossier: "A1", facture: "", date: "", montant: 0 }], motif: "" } }).success).toBe(false);
   });
 });

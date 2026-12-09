@@ -74,6 +74,7 @@ export function DpSheet({ data }: Readonly<{ data: DpSheetData }>): React.JSX.El
             <thead>
               <tr style={{ textAlign: "left" }}>
                 <th style={{ borderBottom: "1px solid #000", padding: "0.5mm 0" }}>Dossier</th>
+                <th style={{ borderBottom: "1px solid #000", padding: "0.5mm 0" }}>Facture d&apos;origine</th>
                 <th style={{ borderBottom: "1px solid #000", padding: "0.5mm 0" }}>Date</th>
                 <th style={{ borderBottom: "1px solid #000", padding: "0.5mm 0", textAlign: "right" }}>Montant versé à tort</th>
               </tr>
@@ -82,13 +83,14 @@ export function DpSheet({ data }: Readonly<{ data: DpSheetData }>): React.JSX.El
               {shown.map((line, index) => (
                 <tr key={index}>
                   <td style={{ padding: "0.5mm 0" }}>{line.dossier}</td>
+                  <td style={{ padding: "0.5mm 0" }}>{line.facture}</td>
                   <td style={{ padding: "0.5mm 0" }}>{line.date ? formatDate(line.date) : ""}</td>
                   <td style={{ padding: "0.5mm 0", textAlign: "right" }}>{formatDA(line.montant)}</td>
                 </tr>
               ))}
               {hidden > 0 ? (
                 <tr>
-                  <td colSpan={3} style={{ padding: "0.5mm 0" }}>
+                  <td colSpan={4} style={{ padding: "0.5mm 0" }}>
                     et {hidden} autre{hidden > 1 ? "s" : ""} dossier{hidden > 1 ? "s" : ""} (voir le détail joint)
                   </td>
                 </tr>

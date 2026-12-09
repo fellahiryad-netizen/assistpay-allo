@@ -231,7 +231,7 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
     } else {
       delete extra.remboursement;
     }
-    if (input.retenue) extra.retenue = { lignes: input.retenue.lignes.map((line) => ({ dossier: line.dossier, date: line.date, montant: round2(line.montant) })), motif: input.retenue.motif };
+    if (input.retenue) extra.retenue = { lignes: input.retenue.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: round2(line.montant) })), motif: input.retenue.motif };
     else delete extra.retenue;
     if (input.validate) extra.valideeLe = new Date().toISOString();
     const updated = await db.paymentRequest.update({

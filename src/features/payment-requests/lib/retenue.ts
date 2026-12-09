@@ -4,6 +4,8 @@ import { round2 } from "@/utils/amounts";
 export interface RetenueLine {
   /** Numéro du dossier (ex. « A147308 »). */
   dossier: string;
+  /** Numéro de l'ancienne facture du prestataire dans laquelle figure ce dossier (chaîne vide si inconnu). */
+  facture: string;
   /** Date de l'intervention ou du paiement à tort, `AAAA-MM-JJ`, ou chaîne vide. */
   date: string;
   /** Montant versé en trop pour ce dossier (DA, positif). */
@@ -50,7 +52,7 @@ export function readRetenue(extra: unknown): Retenue | null {
     if (!isRecord(item)) continue;
     const montant = typeof item.montant === "number" ? item.montant : Number(item.montant);
     if (!Number.isFinite(montant) || montant <= 0) continue;
-    lignes.push({ dossier: typeof item.dossier === "string" ? item.dossier : "", date: typeof item.date === "string" ? item.date : "", montant: round2(montant) });
+    lignes.push({ dossier: typeof item.dossier === "string" ? item.dossier : "", facture: typeof item.facture === "string" ? item.facture : "", date: typeof item.date === "string" ? item.date : "", montant: round2(montant) });
   }
   if (lignes.length === 0) return null;
   return { lignes, motif: typeof raw.motif === "string" ? raw.motif : "", total: retenueTotal(lignes) };

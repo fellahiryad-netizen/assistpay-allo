@@ -54,9 +54,9 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     compagnie: request.remboursement?.compagnie ?? "",
     succursale: request.remboursement?.succursale ?? "",
   });
-  const [retenue, setRetenue] = useState<{ on: boolean; lignes: Array<{ dossier: string; date: string; montant: string }>; motif: string }>({
+  const [retenue, setRetenue] = useState<{ on: boolean; lignes: Array<{ dossier: string; facture: string; date: string; montant: string }>; motif: string }>({
     on: Boolean(request.retenue),
-    lignes: request.retenue?.lignes.map((line) => ({ dossier: line.dossier, date: line.date, montant: String(line.montant) })) ?? [{ dossier: "", date: "", montant: "" }],
+    lignes: request.retenue?.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: String(line.montant) })) ?? [{ dossier: "", facture: "", date: "", montant: "" }],
     motif: request.retenue?.motif ?? "",
   });
   const [companies, setCompanies] = useState(initialCompanies);
@@ -78,7 +78,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
       montant: Number.isFinite(amount) ? amount : values.montant,
       pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),
       validate,
-      retenue: retenue.on ? { lignes: retenueLines.map((line) => ({ dossier: line.dossier, date: line.date, montant: Number.isFinite(line.montant) ? line.montant : 0 })), motif: retenue.motif } : null,
+      retenue: retenue.on ? { lignes: retenueLines.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: Number.isFinite(line.montant) ? line.montant : 0 })), motif: retenue.motif } : null,
       remboursement: refund.on ? { compagnie: refund.compagnie, succursale: refund.succursale } : null,
     });
     if (!parsed.success) {
@@ -245,7 +245,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
               {retenue.on ? (
                 <div className="mt-3 flex flex-col gap-2">
                   {retenue.lignes.map((line, index) => (
-                    <div key={index} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_9rem_9rem_auto]">
+                    <div key={index} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_1fr_9rem_9rem_auto]">
                       <Field id={`dp-ret-dossier-${index}`} label={index === 0 ? "Dossier" : ""}>
                         <Input
                           id={`dp-ret-dossier-${index}`}
@@ -253,6 +253,15 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
                           placeholder="N° de dossier"
                           disabled={!canEdit}
                           onChange={(event) => setRetenue((current) => ({ ...current, lignes: current.lignes.map((item, i) => (i === index ? { ...item, dossier: event.target.value } : item)) }))}
+                        />
+                      </Field>
+                      <Field id={`dp-ret-facture-${index}`} label={index === 0 ? "Ancienne facture" : ""}>
+                        <Input
+                          id={`dp-ret-facture-${index}`}
+                          value={line.facture}
+                          placeholder="N° de facture"
+                          disabled={!canEdit}
+                          onChange={(event) => setRetenue((current) => ({ ...current, lignes: current.lignes.map((item, i) => (i === index ? { ...item, facture: event.target.value } : item)) }))}
                         />
                       </Field>
                       <Field id={`dp-ret-date-${index}`} label={index === 0 ? "Date" : ""}>
@@ -284,7 +293,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
                   ))}
                   {canEdit ? (
                     <div>
-                      <Button type="button" size="sm" variant="outline" onClick={() => setRetenue((current) => ({ ...current, lignes: [...current.lignes, { dossier: "", date: "", montant: "" }] }))}>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setRetenue((current) => ({ ...current, lignes: [...current.lignes, { dossier: "", facture: "", date: "", montant: "" }] }))}>
                         <Plus />
                         Ajouter un dossier
                       </Button>

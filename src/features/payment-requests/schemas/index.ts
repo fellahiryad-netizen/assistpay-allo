@@ -35,6 +35,7 @@ export const dpUpdateSchema = z.object({
         .array(
           z.object({
             dossier: z.string().trim().min(1, "Indiquez le numéro du dossier à tort.").max(60),
+            facture: z.string().trim().max(60).default(""),
             date: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]).default(""),
             montant: z.coerce.number().positive("Montant de dossier invalide.").max(1e12),
           }),
