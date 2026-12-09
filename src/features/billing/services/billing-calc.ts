@@ -128,6 +128,7 @@ export function trackingLabel(preset: BillingPreset, draft: BillingDraft): strin
     .replace("{N}", dossiers ? String(dossiers) : "")
     .replace("{P}", draft.perTxt)
     .replace("{S}", draft.succ)
+    .replace("{SIN}", draft.details.sinistre ?? "")
     .replace("{O}", draft.objet)
     .replace(/\s+/g, " ")
     .trim();

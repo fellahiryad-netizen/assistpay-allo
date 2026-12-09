@@ -106,3 +106,28 @@ describe("refacturation (liste de dossiers)", () => {
     expect(refactDate("5 déc.")).toBe("5 déc.");
   });
 });
+
+describe("facture TPA (tiers payant)", () => {
+  it("reprend le calcul de la facture modèle : sinistre + 1 000 DA de frais + commission 1,5 %", async () => {
+    const { computeBilling, trackingLabel } = await import("@/features/billing/services/billing-calc");
+    const { presetFits, presetById } = await import("@/features/billing/config");
+    const preset = presetById("x_tpa");
+    expect(preset.m).toBe("tpa");
+    for (const client of ["CAAT", "CAAR", "GAM", "TRUST", "MLA"]) expect(presetFits(preset, client)).toBe(true);
+    const rows: BillingRow[] = [{ sin: "179483.89", frais: "1000", taux: "1,5" }];
+    const { rows: computed, totals } = computeBilling({ preset: "x_tpa", bdgType: "pair", rows });
+    expect(computed[0]?.com).toBe(2692.26);
+    expect(totals.ht).toBe(183176.15);
+    expect(totals.tva).toBe(34803.47);
+    expect(totals.ttc).toBe(217979.62);
+    const draft = { preset: "x_tpa", details: { sinistre: "2605012471" }, perTxt: "", succ: "", objet: "Tiers payant (TPA)", rows } as unknown as Parameters<typeof trackingLabel>[1];
+    expect(trackingLabel(preset, draft)).toBe("Facture TPA sinistre 2605012471");
+  });
+
+  it("frais et taux restent modifiables", async () => {
+    const { computeBilling } = await import("@/features/billing/services/billing-calc");
+    const { totals } = computeBilling({ preset: "x_tpa", bdgType: "pair", rows: [{ sin: "100000", frais: "1500", taux: "2" }] });
+    expect(totals.ht).toBe(103500);
+    expect(totals.ttc).toBe(123165);
+  });
+});

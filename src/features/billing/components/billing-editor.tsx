@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { BDG_OVERRIDE_KEYS, bdgBases, BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, presetFits, type BillingRow } from "@/features/billing/config";
+import { ALL_CLIENTS, BDG_OVERRIDE_KEYS, bdgBases, BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, presetFits, type BillingRow } from "@/features/billing/config";
 import { InvoiceDocument } from "@/features/billing/components/invoice-document";
 import { bdgWarnings, columnLabel, computeBilling, periodLabel, visibleColumns } from "@/features/billing/services/billing-calc";
 import type { BillingDraft } from "@/features/billing/types";
@@ -27,6 +27,15 @@ export interface BillingEditorProps {
   /** Limite le choix aux factures BDG (onglet BDG) ou BDG GAM. */
   scope?: "all" | "bdg" | "gam";
 }
+
+/** Facture TPA : renseignements du client, imprimés au-dessus du tableau. */
+const TPA_FIELDS: ReadonlyArray<[string, string]> = [
+  ["sinistre", "Sinistre N°"],
+  ["nom", "Nom"],
+  ["prenom", "Prénom"],
+  ["immat", "Immatriculation"],
+  ["modele", "Véhicule (modèle)"],
+];
 
 const DETAIL_FIELDS: ReadonlyArray<[string, string]> = [
   ["date", "Date et heure d'intervention"],
@@ -137,7 +146,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                     disabled={!editable || Boolean(issuedId)}
                     onChange={(event) => {
                       // Une refacturation reste une refacturation quand on change de partenaire.
-                      const first = preset.m === "refact" ? preset : PRESETS.find((entry) => entry.c === event.target.value);
+                      const first = preset.c === ALL_CLIENTS ? preset : PRESETS.find((entry) => entry.c === event.target.value);
                       if (first) reload(first.id, event.target.value);
                     }}
                   >
@@ -208,6 +217,27 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
               />
             </Field>
             {text("perTxt", preset.perTitle || (preset.m === "caar" ? "Mois de" : "Période (texte affiché)"))}
+            {preset.m === "tpa" ? (
+              <>
+                <Field id="fx-tpa-cie" label="Compagnie" className="sm:col-span-2">
+                  <NativeSelect id="fx-tpa-cie" value={draft.client} disabled={!editable || Boolean(issuedId)} onChange={(event) => reload(preset.id, event.target.value)}>
+                    {clientKeys
+                      .filter((key) => key !== "AUTRE")
+                      .map((key) => (
+                        <option key={key} value={key}>
+                          {CLIENT_LABELS[key] ?? key}
+                        </option>
+                      ))}
+                  </NativeSelect>
+                </Field>
+                <p className="text-sm font-semibold sm:col-span-2">Renseignements du client</p>
+                {TPA_FIELDS.map(([key, label]) => (
+                  <Field key={key} id={`fx-tpa-${key}`} label={label}>
+                    <Input id={`fx-tpa-${key}`} value={draft.details[key] ?? ""} disabled={!editable} onChange={(event) => set("details", { ...draft.details, [key]: event.target.value })} />
+                  </Field>
+                ))}
+              </>
+            ) : null}
             {preset.m === "refact" ? (
               <>
                 <Field id="fx-refact-cie" label="Compagnie à refacturer" className="sm:col-span-2">

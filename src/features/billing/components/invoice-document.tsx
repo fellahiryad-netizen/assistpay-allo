@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { ISSUER, num, presetById, r2, type BillingColumn, type ComputedRow } from "@/features/billing/config";
+import { ISSUER, num, presetById, r2, tpaCommission, type BillingColumn, type ComputedRow } from "@/features/billing/config";
 import { columnLabel, computeBilling, modelOf } from "@/features/billing/services/billing-calc";
 import type { BillingDraft } from "@/features/billing/types";
 import { amountInWords } from "@/utils/amounts";
@@ -42,8 +42,23 @@ function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<P
   const preset = presetById(presetId);
   const model = modelOf(preset);
   const refact = preset.m === "refact";
+  const tpa = preset.m === "tpa";
+  // Facture TPA : trois lignes « description / montant » (sinistre, frais de gestion, commission) au lieu des colonnes de saisie.
+  const tpaColumns: BillingColumn[] = [
+    { k: "des", l: "DESCRIPTION" },
+    { k: "ht", l: "MONTANT", t: "money" },
+  ];
+  const tpaRate = String(draft.rows.find((row) => String(row.taux ?? "").trim())?.taux ?? "").trim();
+  const tpaLines: ComputedRow[] = tpa
+    ? [
+        { des: "MONTANT DU SINISTRE", ht: r2(draft.rows.reduce((sum, row) => sum + num(row.sin), 0)) },
+        { des: "FRAIS DE GESTION DE DOSSIER", ht: r2(draft.rows.reduce((sum, row) => sum + num(row.frais), 0)) },
+        { des: `COMMISSION DE DOSSIER (${tpaRate || "0"} % DU MONTANT DU SINISTRE)`, ht: r2(draft.rows.reduce((sum, row) => sum + tpaCommission(row), 0)) },
+      ]
+    : [];
+  const shownRows = tpa ? tpaLines : rows;
   // Refacturation : le n° de dossier et l'observation s'impriment sous la ligne, pas dans des colonnes.
-  const columns = refact ? model.cols.filter((col) => col.k !== "dos" && col.k !== "obs") : model.cols;
+  const columns = tpa ? tpaColumns : refact ? model.cols.filter((col) => col.k !== "dos" && col.k !== "obs") : model.cols;
   const meta: Array<[string, string]> = [
     ["Facture N°", number],
     [`${ISSUER.ville} le`, formatDate(draft.date)],
@@ -100,6 +115,31 @@ function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<P
         {party("Émetteur", { ...ISSUER, ai: draft.emAi ?? "" })}
         {party("Client", draft.cli)}
       </div>
+      {tpa ? (
+        <table className="fx-kv">
+          <tbody>
+            <tr>
+              <th colSpan={2}>RENSEIGNEMENT DE CLIENT</th>
+            </tr>
+            {(
+              [
+                ["sinistre", "SINISTRE N°"],
+                ["nom", "NOM"],
+                ["prenom", "PRÉNOM"],
+                ["immat", "IMMATRICULATION"],
+                ["modele", "VÉHICULE (MODÈLE)"],
+              ] as const
+            ).map(([key, label]) => (
+              <tr key={key}>
+                <td>{label}</td>
+                <td>
+                  <b>{draft.details[key] ?? ""}</b>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
       {refact ? (
         <div className="fx-per">
           <b>REFACTURATION</b>
@@ -152,7 +192,7 @@ function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<P
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
+          {shownRows.map((row, index) => (
             <Fragment key={index}>
               <tr className={row.info ? "info" : undefined}>
                 {model.numbered ? <td>{index + 1}</td> : null}

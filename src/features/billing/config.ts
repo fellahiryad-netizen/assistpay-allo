@@ -115,6 +115,17 @@ function simpleTotals(ht: number): BillingTotals {
   return { lines: [["TOTAL HT", ht], ["TVA 19 %", tva], ["TOTAL TTC", r2(ht + tva), true]], ht, tva, ttc: r2(ht + tva) };
 }
 
+/** Facture TPA (tiers payant) : frais de gestion de dossier, en DA HT, proposés par défaut (modifiables sur la facture). */
+export const TPA_FRAIS_DOSSIER = 1000;
+
+/** Facture TPA : taux de la commission de dossier, en % du montant du sinistre, proposé par défaut (modifiable sur la facture). */
+export const TPA_TAUX_COMMISSION = "1,5";
+
+/** Commission de dossier TPA d'une ligne : montant du sinistre × taux (en %), arrondi au centime. */
+export function tpaCommission(row: BillingRow): number {
+  return r2((num(row.sin) * num(row.taux)) / 100);
+}
+
 /** Frais de gestion BDG : montant fixe par dossier, en DA HT (frais de gestion = nombre de dossiers × 800 DA). */
 export const BDG_FRAIS_DOSSIER = 800;
 
@@ -313,6 +324,17 @@ export const MODELS: Readonly<Record<string, BillingModel>> = {
     ht: "ht",
     note: "Le n° de dossier et l'observation s'impriment sous chaque ligne.",
   },
+  tpa: {
+    lbl: "Facture TPA (tiers payant) : montant du sinistre, frais de gestion, commission de dossier",
+    cols: [
+      { k: "sin", l: "Montant du sinistre (DA)", t: "money" },
+      { k: "frais", l: "Frais de gestion de dossier (DA)", t: "money", keep: true },
+      { k: "taux", l: "Commission de dossier (% du sinistre)", t: "num", keep: true },
+      { k: "com", l: "Commission de dossier (DA)", t: "money", calc: tpaCommission },
+    ],
+    totals: (rows) => simpleTotals(r2(rows.reduce((sum, row) => sum + num(row.sin) + num(row.frais) + tpaCommission(row), 0))),
+    note: "Les renseignements du client (sinistre, nom, prénom, immatriculation, véhicule) s'impriment au-dessus du tableau. Frais et taux sont proposés par défaut et restent modifiables.",
+  },
   transport: {
     lbl: "Transport de véhicules (châssis, poids, quantité)",
     cols: [
@@ -455,6 +477,18 @@ export const PRESETS: readonly BillingPreset[] = [
     row: { police: "", immat: "", lieu: "", dest: "", km: "", dt: "", pres: "", ht: "", dos: "", obs: "" },
     lib: "Refacturation assistance routière {S} {P}",
     nature: "Production Refacturation",
+  },
+  {
+    id: "x_tpa",
+    c: "*",
+    lbl: "Facture TPA (tiers payant) : renseignements du client, montant du sinistre, frais et commission de dossier",
+    m: "tpa",
+    objet: "Tiers payant (TPA)",
+    objLbl: "Objet",
+    perTitle: "",
+    row: { sin: "", frais: String(TPA_FRAIS_DOSSIER), taux: TPA_TAUX_COMMISSION },
+    lib: "Facture TPA sinistre {SIN}",
+    nature: "Production TPA",
   },
   { id: "x_transport", c: "TDA", lbl: "Transport de véhicules", m: "transport", objet: "Transport de véhicules", objLbl: "Objet", route: true, row: { des: "", chassis: "", poids: "", qte: "1", pu: "" }, lib: "Transport de véhicules {P}" },
   { id: "_bdgdeb", c: "_", lbl: "BDG débours", m: "bdgdeb", objet: "BDG", objLbl: "Produit", perTitle: "Période facturation", succ: true },

@@ -164,7 +164,7 @@ async function prepareDraftBase(actor: AuthUser, input: PrepareBillingInput): Pr
   let fromPrev = "";
   let cli = await clientDefaults(client);
   // Une refacturation liste des dossiers propres à chaque facture : on ne reprend pas les lignes de la précédente.
-  if (preset.m !== "bdgpair" && preset.m !== "bdggam" && preset.m !== "refact") {
+  if (preset.m !== "bdgpair" && preset.m !== "bdggam" && preset.m !== "refact" && preset.m !== "tpa") {
     const previous = await db.issuedInvoice.findFirst({ where: { payload: { path: ["preset"], equals: preset.id } }, orderBy: { date: "desc" } });
     if (previous) {
       const draft = draftFromPayload(previous.payload);
