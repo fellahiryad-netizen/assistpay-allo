@@ -361,6 +361,7 @@ export async function sheetRequests(actor: AuthUser, ids: string[] | null): Prom
   const rows = await db.paymentRequest.findMany({ where: ids ? { id: { in: ids } } : { archived: false }, orderBy: { num: "desc" } });
   const limit = shiftIsoDate(todayIso(), -30);
   const batches = await db.transferBatch.findMany({ where: { status: { not: "rejete" } }, select: { ref: true, fichier: true, lines: true, updatedAt: true } });
+  const ribs = await db.providerRib.findMany({ where: { status: { not: "supprime" }, rib: { not: "" } }, select: { noms: true } });
   const requests: SheetRequest[] = [];
   let others = 0;
   for (const row of rows) {
@@ -393,9 +394,15 @@ export async function sheetRequests(actor: AuthUser, ids: string[] | null): Prom
       alreadySent: already,
       old: date < limit,
       selected: ids !== null && !already,
+      ribMissing: ribsOfName(ribs, row.beneficiaire).length === 0,
     });
   }
   return ok({ requests, others });
+}
+
+/** Comptes du référentiel dont l'un des noms est celui du bénéficiaire. */
+function ribsOfName<T extends { noms: string[] }>(ribs: readonly T[], beneficiaire: string): T[] {
+  return ribs.filter((rib) => rib.noms.some((name) => nameSimilarity(name, beneficiaire) >= 0.99 && nameSimilarity(beneficiaire, name) >= 0.99));
 }
 
 /** Nom et prénom tels qu'ils figurent dans les envois déjà faits pour ce compte. */
@@ -434,7 +441,7 @@ export async function computeSheet(actor: AuthUser, input: SheetInput): Promise<
   for (const group of groups.values()) {
     const key = `${productCode}|${upperPlain(group.beneficiaire)}`;
     const override = input.overrides[key] ?? {};
-    const sameName = ribs.filter((rib) => rib.noms.some((name) => nameSimilarity(name, group.beneficiaire) >= 0.99 && nameSimilarity(group.beneficiaire, name) >= 0.99));
+    const sameName = ribsOfName(ribs, group.beneficiaire);
     const preferred = sameName.filter((rib) => rib.types.includes(productCode));
     const candidates = preferred.length ? preferred : sameName;
     const account = override.accountId ? (ribs.find((rib) => rib.id === override.accountId) ?? null) : candidates.length === 1 ? (candidates[0] ?? null) : null;

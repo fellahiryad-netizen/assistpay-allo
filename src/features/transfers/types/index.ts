@@ -99,6 +99,8 @@ export interface SheetRequest {
   alreadySent: string | null;
   old: boolean;
   selected: boolean;
+  /** Aucun RIB connu dans le référentiel pour ce prestataire : le virement ne pourra pas être préparé. */
+  ribMissing: boolean;
 }
 
 /** Ligne de virement calculée (un prestataire). */
