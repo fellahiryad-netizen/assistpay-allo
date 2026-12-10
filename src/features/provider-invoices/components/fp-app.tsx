@@ -223,7 +223,7 @@ export function FpApp({ data, canEdit }: Readonly<{ data: FpOverview; canEdit: b
               <p className="text-lg font-bold">{late.length}</p>
             </Card>
           </div>
-          {info.gaps.length ? <Notice tone="warning">Numéros absents du suivi parmi les 40 derniers : {info.gaps.join(", ")}. Vérifiez qu&apos;ils n&apos;ont pas été oubliés.</Notice> : null}
+          {p === "A" && info.gaps.length ? <Notice tone="warning">Numéros absents du suivi parmi les 40 derniers : {info.gaps.join(", ")}. Vérifiez qu&apos;ils n&apos;ont pas été oubliés.</Notice> : null}
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
             <div className="flex min-w-0 flex-col gap-4">
