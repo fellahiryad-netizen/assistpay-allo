@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Banknote, CheckCircle2, Plus, Undo2 } from "lucide-react";
+import { Banknote, CheckCircle2, ChevronDown, ChevronRight, Plus, Undo2 } from "lucide-react";
 import { cancelChequeRemiseAction, createChequeRemiseAction } from "@/app/actions/cheque-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
@@ -175,9 +175,19 @@ function NewChequeDialog({ candidates, today }: Readonly<DialogProps>): React.JS
 export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Readonly<{ remises: RemiseView[]; candidates: RemiseCandidate[]; canEdit: boolean; today: string }>): React.JSX.Element {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const shown = remises.filter((remise) => remise.state !== "annule");
   const open = shown.filter((remise) => remise.state === "en_remise");
   const openTotal = open.reduce((sum, remise) => sum + remise.montant, 0);
+
+  function toggle(id: string): void {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   function cancel(id: string): void {
     setError(null);
@@ -201,48 +211,74 @@ export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Read
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {shown.length > 0 ? (
-        <ul className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {shown.map((remise) => (
-            <li key={remise.id} className="rounded-md border p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold">
-                    Chèque n° {remise.numero} · {remise.banque || "banque ?"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Remis le {formatDate(remise.dateRemise)} par {remise.by}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold tabular-nums">{formatDA(remise.montant)}</p>
-                  <Badge variant={STATE_LABEL[remise.state].variant}>
-                    {remise.state === "rapproche" ? <CheckCircle2 className="mr-1 inline size-3" /> : null}
-                    {STATE_LABEL[remise.state].label}
-                    {remise.reglesLe ? ` · ${formatDate(remise.reglesLe)}` : ""}
-                  </Badge>
-                </div>
-              </div>
-              <ul className="mt-2 flex flex-col gap-1 text-xs">
-                {remise.invoices.map((invoice) => (
-                  <li key={invoice.id} className="flex justify-between gap-2">
-                    <span className="truncate">
-                      {invoice.tiers} · {invoice.numero || "sans n°"} · {invoice.libelle}
-                    </span>
-                    <span className="tabular-nums">{formatDA(invoice.montant)}</span>
-                  </li>
-                ))}
-              </ul>
-              {canEdit && remise.state === "en_remise" ? (
-                <div className="mt-2 flex justify-end">
-                  <Button size="sm" variant="outline" disabled={pending} onClick={() => cancel(remise.id)}>
-                    <Undo2 />
-                    Retirer (chèque rejeté ou erreur)
-                  </Button>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3 overflow-x-auto rounded-md border">
+          <table className="w-full min-w-max text-sm">
+            <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="w-8 px-2 py-2" aria-label="Détail" />
+                <th className="px-2 py-2 text-left">Chèque n°</th>
+                <th className="px-2 py-2 text-left">Banque</th>
+                <th className="px-2 py-2 text-left">Remis le</th>
+                <th className="px-2 py-2 text-left">Par</th>
+                <th className="px-2 py-2 text-right">Factures</th>
+                <th className="px-2 py-2 text-right">Montant global</th>
+                <th className="px-2 py-2 text-left">État</th>
+              </tr>
+            </thead>
+            {shown.map((remise) => {
+              const isOpen = expanded.has(remise.id);
+              return (
+                <tbody key={remise.id} className="border-t">
+                  <tr className="cursor-pointer hover:bg-muted/40" onClick={() => toggle(remise.id)}>
+                    <td className="px-2 py-2">
+                      <button type="button" className="flex items-center" aria-expanded={isOpen} aria-label={`Détail du chèque ${remise.numero}`} onClick={(event) => { event.stopPropagation(); toggle(remise.id); }}>
+                        {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                      </button>
+                    </td>
+                    <td className="px-2 py-2 font-semibold">{remise.numero}</td>
+                    <td className="px-2 py-2">{remise.banque || "banque ?"}</td>
+                    <td className="whitespace-nowrap px-2 py-2">{formatDate(remise.dateRemise)}</td>
+                    <td className="px-2 py-2">{remise.by}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{remise.invoices.length}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-right font-semibold tabular-nums">{formatDA(remise.montant)}</td>
+                    <td className="px-2 py-2">
+                      <Badge variant={STATE_LABEL[remise.state].variant}>
+                        {remise.state === "rapproche" ? <CheckCircle2 className="mr-1 inline size-3" /> : null}
+                        {STATE_LABEL[remise.state].label}
+                        {remise.reglesLe ? ` · ${formatDate(remise.reglesLe)}` : ""}
+                      </Badge>
+                    </td>
+                  </tr>
+                  {isOpen ? (
+                    <tr className="bg-muted/30">
+                      <td />
+                      <td colSpan={7} className="px-2 py-2">
+                        <ul className="flex flex-col gap-1 text-xs">
+                          {remise.invoices.map((invoice) => (
+                            <li key={invoice.id} className="flex justify-between gap-4">
+                              <span>
+                                {invoice.tiers} · {invoice.numero || "sans n°"} · {invoice.libelle}
+                              </span>
+                              <span className="whitespace-nowrap tabular-nums">{formatDA(invoice.montant)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {canEdit && remise.state === "en_remise" ? (
+                          <div className="mt-2 flex justify-end">
+                            <Button size="sm" variant="outline" disabled={pending} onClick={() => cancel(remise.id)}>
+                              <Undo2 />
+                              Retirer (chèque rejeté ou erreur)
+                            </Button>
+                          </div>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
       ) : null}
     </section>
   );
