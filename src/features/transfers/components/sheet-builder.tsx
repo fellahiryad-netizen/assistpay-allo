@@ -289,7 +289,7 @@ export function SheetBuilder({
         >
           {noRib.length > 0 ? <AlertTriangle aria-hidden /> : null}
           Prestataires sans RIB{" "}
-          <Badge variant={noRib.length > 0 ? "warning" : "muted"}>
+          <Badge variant={tab === "sans-rib" || noRib.length === 0 ? "muted" : "warning"}>
             {noRib.length}
           </Badge>
         </Button>
