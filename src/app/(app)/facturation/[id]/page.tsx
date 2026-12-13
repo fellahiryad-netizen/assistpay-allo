@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Copy, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, Copy, FileSpreadsheet, Pencil, Printer } from "lucide-react";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/features/access/services/access-rules";
@@ -31,6 +31,8 @@ export default async function IssuedPage({
     return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Facture inaccessible" message={result.error} />;
   }
   const { draft } = result.data;
+  // Facture globale BDG GAM : le détail Excel (HT, TVA 19 %, TTC par ligne) se récupère à tout moment.
+  const gamKind = draft.preset === "g_bdgab_c" ? "conv" : draft.preset === "g_bdgab_t" ? "takaful" : null;
   return (
     <>
       <PageHeader
@@ -46,6 +48,12 @@ export default async function IssuedPage({
               <Printer />
               Imprimer (PDF)
             </Link>
+            {gamKind ? (
+              <a href={`/api/bdg/gam-detail?${gamKind}=${encodeURIComponent(result.data.id)}`} className={buttonVariants({ variant: "outline" })}>
+                <FileSpreadsheet />
+                Détail en Excel
+              </a>
+            ) : null}
             {result.data.canEdit ? (
               <Link href={`/facturation/nouvelle?dupliquer=${result.data.id}`} className={buttonVariants({ variant: "outline" })}>
                 <Copy />
