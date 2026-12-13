@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/features/access/services/access-rules";
+import { KeepScroll } from "@/components/common/keep-scroll";
 import { PageHeader } from "@/components/common/page-header";
 import { StateMessage } from "@/components/common/state-message";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -81,7 +82,8 @@ export default async function ProvidersPage({ searchParams }: Readonly<{ searchP
           <ProviderActivityKpi key={target} group={data.activities[target]} href={kpiHref(target)} active={activity === target} />
         ))}
       </div>
-      <form method="get" className="mb-5 grid grid-cols-1 items-center gap-2 sm:grid-cols-5" role="search">
+      <KeepScroll />
+      <form method="get" data-keep-scroll className="mb-5 grid grid-cols-1 items-center gap-2 sm:grid-cols-5" role="search">
         <Input name="q" defaultValue={q ?? ""} placeholder="Nom du prestataire…" aria-label="Recherche" className="sm:col-span-2" />
         <NativeSelect name="annee" defaultValue={year ? String(year) : ""} aria-label="Année">
           <option value="">Toutes les années</option>

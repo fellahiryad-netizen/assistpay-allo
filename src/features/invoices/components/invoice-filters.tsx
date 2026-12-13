@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import { KeepScroll } from "@/components/common/keep-scroll";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -18,7 +19,8 @@ export interface InvoiceFiltersProps {
  */
 export function InvoiceFilters({ query, options }: Readonly<InvoiceFiltersProps>): React.JSX.Element {
   return (
-    <form method="get" className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6" role="search">
+    <form method="get" data-keep-scroll className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6" role="search">
+      <KeepScroll />
       {/* Le classement (partenaire / fournisseur, mois) survit à une recherche ; `sens0` permet à la page d'abandonner le partenaire si le sens change. */}
       {query.p ? <input type="hidden" name="p" value={query.p} /> : null}
       {query.mois ? <input type="hidden" name="mois" value={query.mois} /> : null}
