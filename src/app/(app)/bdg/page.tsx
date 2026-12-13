@@ -15,6 +15,8 @@ import { EtatsAgencesPanel } from "@/features/bdg/components/etats-agences-panel
 import { BdgSettleButton } from "@/features/bdg/components/bdg-settle-button";
 import { bdgQuerySchema } from "@/features/bdg/schemas";
 import { listBdg } from "@/features/bdg/services/bdg-service";
+import { PartnerHistoryPanel } from "@/features/bdg/components/partner-history-panel";
+import { listPartnerHistory } from "@/features/bdg/services/partner-history";
 import { IssuedList } from "@/features/billing/components/issued-list";
 import { listIssued } from "@/features/billing/services/billing-service";
 import { todayIso } from "@/utils/dates";
@@ -31,7 +33,11 @@ export default async function BdgPage({
   const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value) || undefined;
   const tab = one(raw.onglet) ?? "suivi";
   const query = bdgQuerySchema.parse({ etat: one(raw.etat), categorie: one(raw.categorie), m: one(raw.m) });
-  const [result, issued] = await Promise.all([listBdg(user, query), tab === "factures" ? listIssued(user, "bdg") : Promise.resolve(null)]);
+  const [result, issued, history] = await Promise.all([
+    listBdg(user, query),
+    tab === "factures" ? listIssued(user, "bdg") : Promise.resolve(null),
+    tab === "historique" ? listPartnerHistory(user) : Promise.resolve(null),
+  ]);
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Suivi BDG indisponible" message={result.error} />;
   const data = result.data;
   const today = todayIso();
@@ -67,11 +73,14 @@ export default async function BdgPage({
         tabs={[
           { href: "/bdg?onglet=suivi", label: "Suivi des encaissements", active: tab === "suivi" },
           { href: "/bdg?onglet=factures", label: "Factures BDG établies", active: tab === "factures" },
+          { href: "/bdg?onglet=historique", label: "Historique partenaire", active: tab === "historique" },
           ...(can(user, "BDGV") ? [{ href: "/bdg?onglet=etats", label: "États par agence (BDG CAAT)", active: tab === "etats" || tab === "gam" }] : []),
         ]}
       />
       {tab === "etats" || tab === "gam" ? (
         can(user, "BDGV") ? <EtatsAgencesPanel canExport={can(user, "A_EXPORT", "EDIT")} /> : <StateMessage kind="forbidden" title="Accès refusé" message="Le droit « États des factures par agence (BDG CAAT) » ne vous est pas accordé." />
+      ) : tab === "historique" ? (
+        history && history.success ? <PartnerHistoryPanel history={history.data} /> : <StateMessage kind="error" title="Historique indisponible" message={history && !history.success ? history.error : undefined} />
       ) : tab === "factures" ? (
         issued && issued.success && issued.data.length ? <IssuedList items={issued.data} /> : <StateMessage kind="empty" title="Aucune facture BDG établie dans AssistPay" />
       ) : (

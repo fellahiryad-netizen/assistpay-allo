@@ -2,6 +2,7 @@ import { readWorkbook, writeEtatsWorkbook, type SheetCell, type SheetData } from
 import { ETATS_FOOTER_BASE64, ETATS_FOOTER_RATIO, ETATS_LOGO_BASE64, ETATS_LOGO_RATIO } from "@/features/bdg/services/etats-images";
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
+import { savePartnerFile } from "@/features/bdg/services/partner-history";
 import { logAction } from "@/features/journal/services/journal-service";
 import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
@@ -309,5 +310,11 @@ export async function exportEtatsAgences(actor: AuthUser, file: { name: string; 
   await logAction(actor, "États des factures BDG CAAT par agence", `${etats.fichier} · ${etats.agencies.length} agences · ${etats.totals.n} factures · HT ${formatDA(etats.totals.ht)}`);
   const month = MOIS[etats.mois - 1] ?? "";
   const name = only === null ? `ETATS_FACTURES_${month}` : `ETAT_${(only < 0 ? "RECAPITULATIF_GENERAL" : (etats.agencies[only]?.sheet ?? "AGENCE")).replace(/[^\w\- ]/g, "_")}`;
+  // Les états complets d'un mois sont gardés dans l'historique partenaire (onglet BDG), pour les retélécharger à tout moment.
+  if (only === null && etats.mois >= 1 && etats.mois <= 12) {
+    const now = new Date();
+    const year = etats.mois > now.getMonth() + 1 ? now.getFullYear() - 1 : now.getFullYear();
+    await savePartnerFile(actor, { partenaire: "CAAT", libelle: "États des factures par agence", mois: `${year}-${String(etats.mois).padStart(2, "0")}`, name: `${name}_${year}.xlsx`, data: bytes });
+  }
   return ok({ filename: `${name}.xlsx`, base64: Buffer.from(bytes).toString("base64") });
 }

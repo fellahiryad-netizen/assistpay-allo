@@ -391,3 +391,21 @@ model RegulFile {
 
   @@index([produit, createdAt])
 }
+
+/// Fichiers Excel établis pour les partenaires BDG (états par agence CAAT), conservés par mois pour les retélécharger à tout moment.
+model PartnerFile {
+  id         String   @id @default(cuid())
+  /// "CAAT" (les états GAM se régénèrent depuis les factures établies).
+  partenaire String
+  /// Libellé lisible (ex. « États des factures par agence »).
+  libelle    String
+  /// Mois concerné (AAAA-MM).
+  mois       String
+  name       String
+  size       Int
+  data       Bytes
+  uploadedBy String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([partenaire, mois])
+}
