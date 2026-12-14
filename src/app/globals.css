@@ -245,6 +245,12 @@
   .fx-wrap .fx-page {
     page-break-after: auto;
   }
+  /* Pas de page blanche à la fin : la dernière facture n'impose pas de saut de page après elle. */
+  .fx-wrap:last-child,
+  .fx-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
   /* Une ligne du tableau ne se coupe pas entre deux pages, l'en-tête se répète, et le bloc des totaux reste d'un seul tenant. */
   .fx-page .fx-t tr {
     break-inside: avoid;

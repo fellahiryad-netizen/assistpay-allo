@@ -40,7 +40,7 @@ export default async function PrintBillingPage({
           </Link>
         ))}
       </div>
-      <PrintToolbar title={`${drafts.length} facture(s)`} autoPrint={false} />
+      <PrintToolbar title={`${drafts.length} facture(s) : ${drafts.map((entry) => [entry.draft.num, entry.draft.num2].filter(Boolean).join(" / ")).join(" ; ")}${drafts.length === 1 && drafts[0]?.draft.succ ? ` (${drafts[0].draft.succ})` : ""}`} autoPrint={false} />
       <div className="flex flex-col gap-6 print:gap-0">
         {drafts.map((entry) => (
           <InvoiceDocument key={entry.id} draft={entry.draft} entete={entete} />
