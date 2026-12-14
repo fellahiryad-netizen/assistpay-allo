@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import JSZip from "jszip";
 import { Upload } from "lucide-react";
 import { storePartnerFileAction } from "@/app/actions/partner-file-actions";
 import { Notice } from "@/components/common/notice";
@@ -16,6 +17,19 @@ function lastMonth(): string {
 
 /** Succursale lue dans le nom du fichier (« ALGER I.xlsx » → « ALGER I »). */
 const succursaleOf = (name: string): string => name.replace(/\.(xlsx|xlsm|xls)$/i, "").replace(/[_]+/g, " ").trim();
+
+/** Fichiers Excel d'un zip, sans les dossiers système ni le fichier de détail GAM (rangé ailleurs). */
+async function excelFilesOf(zip: File): Promise<File[]> {
+  const archive = await JSZip.loadAsync(await zip.arrayBuffer());
+  const out: File[] = [];
+  for (const entry of Object.values(archive.files)) {
+    const base = entry.name.split("/").pop() ?? "";
+    if (entry.dir || entry.name.startsWith("__MACOSX") || base.startsWith("._") || base.startsWith("~$")) continue;
+    if (!/\.(xlsx|xlsm|xls)$/i.test(base) || /^GAM/i.test(base)) continue;
+    out.push(new File([await entry.async("blob")], base));
+  }
+  return out;
+}
 
 /** Envoi des fichiers Excel des succursales CAAT : un mois, plusieurs fichiers à la fois, la succursale est lue dans le nom du fichier. */
 export function PartnerUpload(): React.JSX.Element {
@@ -33,7 +47,17 @@ export function PartnerUpload(): React.JSX.Element {
       let saved = 0;
       let already = 0;
       const problems: string[] = [];
+      const all: File[] = [];
       for (const file of files) {
+        if (/\.zip$/i.test(file.name)) {
+          try {
+            all.push(...(await excelFilesOf(file)));
+          } catch {
+            problems.push(`« ${file.name} » n'a pas pu être ouvert`);
+          }
+        } else all.push(file);
+      }
+      for (const file of all) {
         const form = new FormData();
         form.set("mois", mois);
         form.set("succursale", succursaleOf(file.name));
@@ -62,8 +86,8 @@ export function PartnerUpload(): React.JSX.Element {
         <input type="month" value={mois} onChange={(event) => setMois(event.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm" />
       </label>
       <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
-        Fichiers Excel des succursales
-        <input ref={input} type="file" multiple accept=".xlsx,.xlsm,.xls" onChange={(event) => setFiles(Array.from(event.target.files ?? []))} className="text-sm" />
+        Fichiers Excel des succursales (ou un zip)
+        <input ref={input} type="file" multiple accept=".xlsx,.xlsm,.xls,.zip" onChange={(event) => setFiles(Array.from(event.target.files ?? []))} className="text-sm" />
       </label>
       <Button type="button" disabled={pending || files.length === 0 || !mois} onClick={send}>
         <Upload />

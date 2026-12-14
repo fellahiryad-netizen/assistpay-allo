@@ -30,6 +30,7 @@
     "jose": "5.9.6",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
+    "jszip": "^3.10.2",
     "lucide-react": "0.460.0",
     "next": "15.5.29",
     "pg": "8.13.1",
