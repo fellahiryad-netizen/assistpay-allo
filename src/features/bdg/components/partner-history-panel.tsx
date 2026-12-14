@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { StateMessage } from "@/components/common/state-message";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PartnerUpload } from "@/features/bdg/components/partner-upload";
 import type { PartnerHistory } from "@/features/bdg/services/partner-history";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -20,9 +21,9 @@ const sizeLabel = (size: number): string => `${Math.max(1, Math.round(size / 102
 
 /**
  * Historique partenaire : les fichiers Excel établis pour GAM (détail HT, TVA, TTC régénéré depuis les factures)
- * et pour la CAAT (états par agence, gardés mois par mois).
+ * et les fichiers Excel des succursales CAAT, gardés mois par mois.
  */
-export function PartnerHistoryPanel({ history }: Readonly<{ history: PartnerHistory }>): React.JSX.Element {
+export function PartnerHistoryPanel({ history, canEdit }: Readonly<{ history: PartnerHistory; canEdit: boolean }>): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6">
       <section>
@@ -80,72 +81,31 @@ export function PartnerHistoryPanel({ history }: Readonly<{ history: PartnerHist
         )}
       </section>
       <section>
-        <h2 className="mb-1 text-base font-semibold">CAAT – factures par succursale, mois par mois</h2>
-        <p className="mb-2 text-sm text-muted-foreground">L&apos;Excel du mois (récapitulatif et une feuille par succursale, débours et frais) est refait à la demande à partir des factures établies.</p>
-        {history.caatFactures.length === 0 ? (
-          <StateMessage kind="empty" title="Aucune facture BDG CAAT établie" />
-        ) : (
-          <div className="rounded-lg border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Période</TableHead>
-                  <TableHead>Succursales</TableHead>
-                  <TableHead className="text-right">Excel</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {history.caatFactures.map((month) => (
-                  <TableRow key={month.periode}>
-                    <TableCell className="font-medium">{month.periode}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1">
-                        {month.items.map((item) => (
-                          <a key={item.id} href={`/api/bdg/caat-detail?ids=${encodeURIComponent(item.id)}`} className="text-sm hover:underline" title={`${item.num}${item.num2 ? ` / ${item.num2}` : ""}`}>
-                            {item.succ || "—"}
-                          </a>
-                        ))}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <a href={`/api/bdg/caat-detail?ids=${month.items.map((item) => encodeURIComponent(item.id)).join(",")}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
-                        <Download />
-                        Tout le mois
-                      </a>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </section>
-      <section>
-        <h2 className="mb-1 text-base font-semibold">CAAT – états par agence conservés</h2>
-        <p className="mb-2 text-sm text-muted-foreground">Chaque fois que l&apos;Excel de tous les états est exporté (BDG, États par agence), une copie est conservée ici.</p>
+        <h2 className="mb-1 text-base font-semibold">CAAT – fichier de chaque succursale, mois par mois</h2>
+        <p className="mb-2 text-sm text-muted-foreground">Dépose ici les Excel des succursales une fois établis : ils sont conservés tels quels, par mois et par succursale.</p>
+        {canEdit ? <PartnerUpload /> : null}
         {history.caat.length === 0 ? (
-          <StateMessage kind="empty" title="Aucun fichier CAAT conservé pour l'instant" message="Le prochain Excel « tous les états » exporté apparaîtra ici." />
+          <StateMessage kind="empty" title="Aucun fichier de succursale conservé pour l'instant" />
         ) : (
           <div className="rounded-lg border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Mois</TableHead>
+                  <TableHead>Succursale</TableHead>
                   <TableHead>Fichier</TableHead>
-                  <TableHead>Établi le</TableHead>
+                  <TableHead>Ajouté le</TableHead>
                   <TableHead>Par</TableHead>
                   <TableHead className="text-right">Excel</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {history.caat.map((file) => (
+                {history.caat.map((file, index) => (
                   <TableRow key={file.id}>
-                    <TableCell className="font-medium">{monthLabel(file.mois)}</TableCell>
-                    <TableCell>
-                      {file.libelle}
-                      <span className="block text-xs text-muted-foreground">
-                        {file.name} · {sizeLabel(file.size)}
-                      </span>
+                    <TableCell className="font-medium">{index === 0 || history.caat[index - 1]?.mois !== file.mois ? monthLabel(file.mois) : ""}</TableCell>
+                    <TableCell>{file.libelle}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {file.name} · {sizeLabel(file.size)}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{formatDate(file.createdAt.slice(0, 10))}</TableCell>
                     <TableCell>{file.uploadedBy || "—"}</TableCell>

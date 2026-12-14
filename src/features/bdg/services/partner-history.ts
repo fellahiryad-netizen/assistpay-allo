@@ -5,7 +5,7 @@ import { logAction } from "@/features/journal/services/journal-service";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
 
-/** Fichier Excel conservé pour un partenaire (sans son contenu). */
+/** Fichier Excel conservé pour un partenaire (sans son contenu) ; `libelle` = succursale. */
 export interface PartnerFileInfo {
   id: string;
   libelle: string;
@@ -25,17 +25,9 @@ export interface GamHistoryItem {
   date: string | null;
 }
 
-/** Factures BDG CAAT d'une période : une par succursale, de quoi retélécharger l'Excel du mois. */
-export interface CaatHistoryItem {
-  periode: string;
-  date: string | null;
-  items: Array<{ id: string; succ: string; num: string; num2: string; ttc: number }>;
-}
-
 /** Historique des fichiers établis pour les partenaires BDG. */
 export interface PartnerHistory {
   gam: GamHistoryItem[];
-  caatFactures: CaatHistoryItem[];
   caat: PartnerFileInfo[];
 }
 
@@ -77,24 +69,11 @@ export async function listPartnerHistory(actor: AuthUser): Promise<ActionResult<
     byPeriod.set(periode, entry);
   }
   const gam = [...byPeriod.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
-  const bdg = await listIssued(actor, "bdg");
-  if (!bdg.success) return bdg;
-  const caatByPeriod = new Map<string, CaatHistoryItem>();
-  for (const doc of bdg.data) {
-    if (doc.client !== "CAAT" || !/CAAT/i.test(doc.presetLabel)) continue;
-    const periode = doc.perTxt || (doc.date ? doc.date.slice(0, 7) : "Sans période");
-    const entry = caatByPeriod.get(periode) ?? { periode, date: doc.date, items: [] };
-    entry.items.push({ id: doc.id, succ: doc.succ, num: doc.num, num2: doc.num2, ttc: doc.ttc });
-    if (doc.date && (!entry.date || doc.date > entry.date)) entry.date = doc.date;
-    caatByPeriod.set(periode, entry);
-  }
-  const caatFactures = [...caatByPeriod.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
-  for (const entry of caatFactures) entry.items.sort((a, b) => a.succ.localeCompare(b.succ, "fr"));
   try {
     const rows = await db.partnerFile.findMany({
       where: { partenaire: "CAAT" },
       select: { id: true, libelle: true, mois: true, name: true, size: true, uploadedBy: true, createdAt: true },
-      orderBy: [{ mois: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ mois: "desc" }, { libelle: "asc" }, { createdAt: "desc" }],
       take: 500,
     });
     const caat = rows.map((row: { id: string; libelle: string; mois: string; name: string; size: number; uploadedBy: string; createdAt: Date }) => ({
@@ -106,7 +85,7 @@ export async function listPartnerHistory(actor: AuthUser): Promise<ActionResult<
       uploadedBy: row.uploadedBy,
       createdAt: row.createdAt.toISOString(),
     }));
-    return ok({ gam, caatFactures, caat });
+    return ok({ gam, caat });
   } catch (error) {
     console.error("[bdg] historique partenaire illisible :", error);
     return fail("L'historique des fichiers n'a pas pu être lu.", "DATABASE");
@@ -125,4 +104,15 @@ export async function readPartnerFile(actor: AuthUser, id: string): Promise<Acti
     console.error("[bdg] lecture du fichier partenaire impossible :", error);
     return fail("Le fichier n'a pas pu être lu.", "DATABASE");
   }
+}
+
+/** Conserve le fichier Excel d'une succursale CAAT pour un mois (AAAA-MM). Droit « BDG » en modification. */
+export async function uploadPartnerFile(actor: AuthUser, input: { mois: string; succursale: string; name: string; data: Uint8Array }): Promise<ActionResult<{ saved: boolean }>> {
+  const guard = requireAccess(actor, "BDG", "EDIT");
+  if (!guard.success) return guard;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.mois)) return fail("Mois invalide.", "VALIDATION");
+  if (!input.succursale.trim()) return fail(`Succursale manquante pour « ${input.name} ».`, "VALIDATION");
+  if (input.data.byteLength === 0) return fail(`« ${input.name} » est vide.`, "VALIDATION");
+  if (input.data.byteLength > PARTNER_FILE_MAX) return fail(`« ${input.name} » dépasse 3,5 Mo : il ne peut pas être conservé dans le CRM.`, "VALIDATION");
+  return savePartnerFile(actor, { partenaire: "CAAT", libelle: input.succursale.trim().slice(0, 80), mois: input.mois, name: input.name, data: input.data });
 }

@@ -80,7 +80,7 @@ export default async function BdgPage({
       {tab === "etats" || tab === "gam" ? (
         can(user, "BDGV") ? <EtatsAgencesPanel canExport={can(user, "A_EXPORT", "EDIT")} /> : <StateMessage kind="forbidden" title="Accès refusé" message="Le droit « États des factures par agence (BDG CAAT) » ne vous est pas accordé." />
       ) : tab === "historique" ? (
-        history && history.success ? <PartnerHistoryPanel history={history.data} /> : <StateMessage kind="error" title="Historique indisponible" message={history && !history.success ? history.error : undefined} />
+        history && history.success ? <PartnerHistoryPanel history={history.data} canEdit={can(user, "BDG", "EDIT")} /> : <StateMessage kind="error" title="Historique indisponible" message={history && !history.success ? history.error : undefined} />
       ) : tab === "factures" ? (
         issued && issued.success && issued.data.length ? <IssuedList items={issued.data} /> : <StateMessage kind="empty" title="Aucune facture BDG établie dans AssistPay" />
       ) : (
