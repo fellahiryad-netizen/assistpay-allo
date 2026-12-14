@@ -46,6 +46,8 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
   const [mh, setMh] = useState("1.5");
   const [mb, setMb] = useState("1.5");
   const [info, setInfo] = useState<string | null>(null);
+  const [warn, setWarn] = useState<string | null>(null);
+  const [succursale, setSuccursale] = useState("");
   const [etats, setEtats] = useState<EtatsAgences | null>(null);
   const [current, setCurrent] = useState(-1);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +62,7 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
     data.set("logo", logo ? "1" : "0");
     data.set("mh", mh);
     data.set("mb", mb);
+    if (succursale.trim()) data.set("succursale", succursale.trim());
     if (only !== undefined) data.set("only", String(only));
     return data;
   }
@@ -67,6 +70,7 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
   function run(source: File, monthOverride?: string): void {
     setError(null);
     setInfo(null);
+    setWarn(null);
     startTransition(async () => {
       const result = await previewEtatsAgencesAction(form(source, monthOverride));
       if (!result.success) {
@@ -88,6 +92,8 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
       if (result.success) {
         download(result.data.filename, result.data.base64);
         setInfo("Fichier Excel enregistré.");
+        setWarn(result.data.kept && !result.data.kept.ok ? result.data.kept.text : null);
+        if (result.data.kept?.ok) setInfo(`Fichier Excel enregistré. ${result.data.kept.text}`);
       } else setError(result.error);
     });
   }
@@ -145,7 +151,7 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Déposez le fichier Excel des factures BDG CAAT (colonnes Agence, N° de dossier, Prix HT, Date). Chaque agence reçoit son état sur papier en-tête Allo Assistance, avec total HT, TVA et TTC, plus un récapitulatif général : impression directe, PDF ou Excel. Rien n&apos;est enregistré dans la base.
+        Déposez le fichier Excel des factures BDG CAAT (colonnes Agence, N° de dossier, Prix HT, Date). Chaque agence reçoit son état sur papier en-tête Allo Assistance, avec total HT, TVA et TTC, plus un récapitulatif général : impression directe, PDF ou Excel. Le fichier déposé n&apos;est pas conservé ; l&apos;Excel de tous les états est rangé dans l&apos;historique partenaire (onglet BDG), par succursale et par mois.
       </p>
       <div className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-3">
         <label className="text-sm">
@@ -163,6 +169,15 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
         <label className="text-sm">
           Marge basse (cm)
           <Input type="number" min={0.5} max={5} step={0.5} value={mb} onChange={(event) => setMb(event.target.value)} />
+        </label>
+        <label className="text-sm">
+          Succursale (vide : lue dans le nom du fichier)
+          <Input value={succursale} onChange={(event) => setSuccursale(event.target.value)} placeholder="ex. ALGER I" list="caat-succursales" />
+          <datalist id="caat-succursales">
+            {["ALGER I", "ALGER II", "ALGER III", "ORAN", "CONSTANTINE", "SETIF", "ANNABA", "TLEMCEN", "GHARDAIA"].map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
         </label>
         <label className="flex items-center gap-2 text-sm sm:pt-6">
           <input type="checkbox" checked={logo} onChange={(event) => setLogo(event.target.checked)} />
@@ -239,6 +254,7 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
             ) : null}
           </div>
           {info ? <Notice tone="success">{info}</Notice> : null}
+          {warn ? <Notice tone="warning">{warn}</Notice> : null}
           <div className="flex flex-wrap gap-1.5">
             {[{ name: "Récapitulatif général", index: -1 }, ...etats.agencies.map((a, index) => ({ name: a.name, index }))].map((tab) => (
               <button

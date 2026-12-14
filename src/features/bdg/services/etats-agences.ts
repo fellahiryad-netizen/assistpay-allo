@@ -2,6 +2,8 @@ import { readWorkbook, writeEtatsWorkbook, type SheetCell, type SheetData } from
 import { ETATS_FOOTER_BASE64, ETATS_FOOTER_RATIO, ETATS_LOGO_BASE64, ETATS_LOGO_RATIO } from "@/features/bdg/services/etats-images";
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
+import { CAAT_SUCCURSALES, detectSuccursale } from "@/features/bdg/lib/succursale";
+import { listPartnerSuccursales, savePartnerFile } from "@/features/bdg/services/partner-history";
 import { logAction } from "@/features/journal/services/journal-service";
 import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
@@ -25,6 +27,16 @@ export interface EtatsOptions {
   mb?: number;
   /** Un seul état à exporter : -1 = récapitulatif, n = agence n ; null = tous. */
   only?: number | null;
+  /** Succursale du fichier (historique partenaire) ; vide = lue dans le nom du fichier. */
+  succursale?: string;
+}
+
+/** Classeur exporté, avec le résultat du rangement dans l'historique partenaire. */
+export interface EtatsExport {
+  filename: string;
+  base64: string;
+  /** Message sur la conservation dans l'historique ; null si l'export n'est pas un export complet. */
+  kept: { ok: boolean; text: string } | null;
 }
 
 /** Ligne de facture reprise dans l'état d'une agence. */
@@ -274,7 +286,7 @@ export async function previewEtatsAgences(actor: AuthUser, file: { name: string;
 }
 
 /** Classeur Excel des états (tous, ou un seul) : papier en-tête, totaux en formules, mise en page A4 paysage. */
-export async function exportEtatsAgences(actor: AuthUser, file: { name: string; bytes: Uint8Array }, options: EtatsOptions): Promise<ActionResult<{ filename: string; base64: string }>> {
+export async function exportEtatsAgences(actor: AuthUser, file: { name: string; bytes: Uint8Array }, options: EtatsOptions): Promise<ActionResult<EtatsExport>> {
   const guard = requireAccess(actor, "BDGV");
   if (!guard.success) return guard;
   const allowed = requireAccess(actor, "A_EXPORT", "EDIT");
@@ -309,5 +321,21 @@ export async function exportEtatsAgences(actor: AuthUser, file: { name: string; 
   await logAction(actor, "États des factures BDG CAAT par agence", `${etats.fichier} · ${etats.agencies.length} agences · ${etats.totals.n} factures · HT ${formatDA(etats.totals.ht)}`);
   const month = MOIS[etats.mois - 1] ?? "";
   const name = only === null ? `ETATS_FACTURES_${month}` : `ETAT_${(only < 0 ? "RECAPITULATIF_GENERAL" : (etats.agencies[only]?.sheet ?? "AGENCE")).replace(/[^\w\- ]/g, "_")}`;
-  return ok({ filename: `${name}.xlsx`, base64: Buffer.from(bytes).toString("base64") });
+  return ok({ filename: `${name}.xlsx`, base64: Buffer.from(bytes).toString("base64"), kept: only === null ? await keepInHistory(actor, file.name, options.succursale, etats.mois, bytes) : null });
+}
+
+/**
+ * Range l'Excel de tous les états dans l'historique partenaire (onglet BDG), par succursale et par mois.
+ * La succursale est celle indiquée, sinon lue dans le nom du fichier ; sans elle, rien n'est rangé et on le dit.
+ */
+async function keepInHistory(actor: AuthUser, fileName: string, chosen: string | undefined, mois: number, bytes: Uint8Array): Promise<{ ok: boolean; text: string }> {
+  const known = [...new Set([...CAAT_SUCCURSALES, ...(await listPartnerSuccursales())])];
+  const succursale = (chosen ?? "").trim() || detectSuccursale(fileName, known);
+  if (!succursale) return { ok: false, text: "Succursale non reconnue dans le nom du fichier : indiquez-la dans la case « Succursale » puis exportez de nouveau pour la conserver dans l'historique." };
+  if (mois < 1 || mois > 12) return { ok: false, text: "Mois non reconnu : le fichier n'a pas été conservé dans l'historique." };
+  const now = new Date();
+  const year = mois > now.getMonth() + 1 ? now.getFullYear() - 1 : now.getFullYear();
+  const saved = await savePartnerFile(actor, { partenaire: "CAAT", libelle: succursale, mois: `${year}-${String(mois).padStart(2, "0")}`, name: `${succursale}.xlsx`, data: bytes });
+  if (!saved.success) return { ok: false, text: saved.error };
+  return { ok: true, text: saved.data.saved ? `Conservé dans l'historique partenaire : ${succursale}, ${MOIS[mois - 1]?.toLowerCase()} ${year}.` : `Déjà dans l'historique partenaire : ${succursale}, ${MOIS[mois - 1]?.toLowerCase()} ${year}.` };
 }

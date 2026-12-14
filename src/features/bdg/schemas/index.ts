@@ -31,5 +31,7 @@ export const etatsOptionsSchema = z.object({
   mb: z.coerce.number().min(0.5, "Marge invalide.").max(5, "Marge invalide.").default(1.5),
   /** Export d'un seul état : -1 = récapitulatif, n = agence n ; vide = tous. */
   only: z.preprocess((value) => (value === "" || value === null || value === undefined ? null : value), z.coerce.number().int().min(-1).max(500).nullable()).default(null),
+  /** Succursale du fichier (rangement dans l'historique partenaire) ; vide = lue dans le nom du fichier. */
+  succursale: z.string().trim().max(80).default(""),
 });
 export type EtatsOptionsInput = z.infer<typeof etatsOptionsSchema>;

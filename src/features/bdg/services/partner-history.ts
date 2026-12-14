@@ -116,3 +116,13 @@ export async function uploadPartnerFile(actor: AuthUser, input: { mois: string; 
   if (input.data.byteLength > PARTNER_FILE_MAX) return fail(`« ${input.name} » dépasse 3,5 Mo : il ne peut pas être conservé dans le CRM.`, "VALIDATION");
   return savePartnerFile(actor, { partenaire: "CAAT", libelle: input.succursale.trim().slice(0, 80), mois: input.mois, name: input.name, data: input.data });
 }
+
+/** Succursales déjà présentes dans l'historique (pour reconnaître celles qui ne sont pas dans la liste de base). */
+export async function listPartnerSuccursales(): Promise<string[]> {
+  try {
+    const rows = await db.partnerFile.findMany({ where: { partenaire: "CAAT" }, select: { libelle: true }, distinct: ["libelle"] });
+    return rows.map((row: { libelle: string }) => row.libelle);
+  } catch {
+    return [];
+  }
+}
