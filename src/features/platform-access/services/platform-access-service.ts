@@ -2,8 +2,10 @@ import { canSeePlatformAccess } from "@/features/platform-access/access";
 import type { AuthUser } from "@/features/access/types";
 import { logAction } from "@/features/journal/services/journal-service";
 import { db } from "@/lib/db";
+import { writeWorkbook } from "@/lib/spreadsheet";
+import { todayIso } from "@/utils/dates";
 import type { ArchiveAccountInput, PlatformAccountInput } from "@/features/platform-access/schemas";
-import { CATEGORIES, PLATEFORMES, type Categorie, type PlatformAccountItem, type Plateforme } from "@/features/platform-access/types";
+import { CATEGORIE_LABELS, CATEGORIES, PLATEFORMES, type Categorie, type PlatformAccountItem, type Plateforme } from "@/features/platform-access/types";
 import { fail, ok, type ActionResult } from "@/types";
 
 function guard(actor: AuthUser): ActionResult<true> {
@@ -89,4 +91,30 @@ export async function archivePlatformAccount(actor: AuthUser, input: ArchiveAcco
     console.error("[acces-plateforme] archivage :", error);
     return fail("La fiche n'a pas pu être modifiée.", "DATABASE");
   }
+}
+
+/** Signature des fichiers produits pour l'administrateur du suivi. */
+const FILE_AUTHOR = "FELLAHI Riad";
+
+/**
+ * Extraction Excel des accès (une feuille par plateforme, archivées comprises). L'extraction est écrite dans le journal :
+ * le fichier contient les mots de passe, il faut savoir qui l'a sorti et quand.
+ */
+export async function exportPlatformAccounts(actor: AuthUser, scope: Plateforme | "ALL"): Promise<ActionResult<{ name: string; data: Uint8Array }>> {
+  const listed = await listPlatformAccounts(actor);
+  if (!listed.success) return listed;
+  const platforms: Plateforme[] = scope === "ALL" ? [...PLATEFORMES] : [scope];
+  const sheets = platforms.map((plateforme) => ({
+    name: `Accès ${plateforme}`,
+    widths: [26, 22, 10, 44, 38, 22, 36, 10],
+    rows: [
+      ["Succursale", "Type de compte", "Code", "Agence", "Identifiant", "Mot de passe", "Remarque", "Archivée"],
+      ...listed.data.filter((account) => account.plateforme === plateforme).map((account) => [account.succursale, CATEGORIE_LABELS[account.categorie], account.code, account.nom, account.identifiant, account.motDePasse, account.note, account.archive ? "oui" : ""]),
+    ],
+  }));
+  const count = sheets.reduce((sum, sheet) => sum + sheet.rows.length - 1, 0);
+  const label = scope === "ALL" ? "CAAR et CAAT" : scope;
+  await logAction(actor, "Accès plateforme : extraction Excel", `${label} – ${count} compte(s)`, true);
+  const date = todayIso().split("-").reverse().join("-");
+  return ok({ name: `Accès plateforme ${label} - ${FILE_AUTHOR} - ${date}.xlsx`, data: writeWorkbook(sheets, { author: FILE_AUTHOR, title: `Accès plateforme ${label}` }) });
 }

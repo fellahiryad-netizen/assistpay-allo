@@ -86,9 +86,17 @@ export function PlatformAccessApp({ plateforme, accounts }: Readonly<PlatformAcc
           <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
           Voir les archivées
         </label>
-        <Button type="button" className="ml-auto" onClick={() => setTarget("new")}>
-          Ajouter une agence
-        </Button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <a href={`/api/acces-plateforme/export?pf=${plateforme}`}>Extraire {plateforme} en Excel</a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href="/api/acces-plateforme/export?pf=ALL">Extraire CAAR + CAAT</a>
+          </Button>
+          <Button type="button" onClick={() => setTarget("new")}>
+            Ajouter une agence
+          </Button>
+        </div>
       </div>
       {message ? <Notice tone="success">{message}</Notice> : null}
       {failure ? <Notice tone="error">{failure}</Notice> : null}
