@@ -12,7 +12,7 @@ import { ribValid } from "@/features/transfers/services/rib";
 import type { ProviderRibDTO } from "@/features/transfers/types";
 
 /** Ajout ou modification d'un compte du référentiel RIB. */
-export function RibFormDialog({ rib }: Readonly<{ rib?: ProviderRibDTO }>): React.JSX.Element {
+export function RibFormDialog({ rib, isAdmin = false }: Readonly<{ rib?: ProviderRibDTO; isAdmin?: boolean }>): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [value, setValue] = useState(rib?.rib ?? "");
@@ -30,6 +30,7 @@ export function RibFormDialog({ rib }: Readonly<{ rib?: ProviderRibDTO }>): Reac
         types,
         wilaya: String(form.get("wilaya") ?? ""),
         code: String(form.get("code") ?? ""),
+        motif: String(form.get("motif") ?? ""),
       });
       if (result.success) setOpen(false);
       else setError(result.error);
@@ -37,6 +38,7 @@ export function RibFormDialog({ rib }: Readonly<{ rib?: ProviderRibDTO }>): Reac
   }
 
   const digits = value.replace(/\D/g, "");
+  const ribChanged = Boolean(rib) && digits !== rib?.rib;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {rib ? (
@@ -53,7 +55,7 @@ export function RibFormDialog({ rib }: Readonly<{ rib?: ProviderRibDTO }>): Reac
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{rib ? "Modifier le compte" : "Nouveau compte prestataire"}</DialogTitle>
-          <DialogDescription>Un changement de RIB saisi par un non-administrateur reste « à valider ».</DialogDescription>
+          <DialogDescription>Un changement de RIB saisi par un non-administrateur reste « à valider » jusqu'à la validation d'un administrateur, avec son motif.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field id="rib-value" label="RIB (20 chiffres)" className="sm:col-span-2" hint={digits.length === 20 ? (ribValid(digits) ? "Clé correcte" : "Clé incorrecte") : `${digits.length} / 20 chiffres`}>
@@ -83,6 +85,11 @@ export function RibFormDialog({ rib }: Readonly<{ rib?: ProviderRibDTO }>): Reac
               Autre
             </label>
           </fieldset>
+          {ribChanged ? (
+            <Field id="rib-motif" label={isAdmin ? "Motif de la correction" : "Motif de la correction (obligatoire)"} className="sm:col-span-2" hint="Exemple : le prestataire a changé de banque, RIB erroné sur le relevé…">
+              <textarea id="rib-motif" name="motif" rows={2} className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm" required={!isAdmin} />
+            </Field>
+          ) : null}
           {error ? (
             <p role="alert" className="text-sm font-medium text-destructive sm:col-span-2">
               {error}

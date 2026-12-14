@@ -58,6 +58,8 @@ export function RibTable({ ribs, canEdit, isAdmin }: Readonly<{ ribs: ProviderRi
                   <p className="mt-1 text-sm text-warning">
                     Nouveau RIB proposé : <span className="font-mono">{formatRib(rib.proposed.rib)}</span> ({rib.proposed.envoi}
                     {rib.proposed.by ? `, par ${rib.proposed.by}` : ""})
+                    <br />
+                    Motif de la correction : <b>{rib.proposed.motif || "non précisé"}</b>
                   </p>
                 ) : null}
                 {rib.change?.type === "compte" ? <p className="mt-1 text-sm text-warning">Prestataire déjà connu avec un autre compte : {rib.change.others.join(", ")}</p> : null}
@@ -86,7 +88,11 @@ export function RibTable({ ribs, canEdit, isAdmin }: Readonly<{ ribs: ProviderRi
                     </Button>
                   ) : null}
                   {rib.proposed ? (
-                    <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => act({ id: rib.id, action: "refuser", replaceOld: false }, `Refuser le RIB proposé pour ${name} ?`)}>
+                    <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => {
+                      if (!window.confirm(`Refuser le RIB proposé pour ${name} ?`)) return;
+                      const motif = window.prompt("Motif du refus (facultatif) :") ?? "";
+                      act({ id: rib.id, action: "refuser", replaceOld: false, motif });
+                    }}>
                       Refuser le RIB proposé
                     </Button>
                   ) : null}
@@ -110,7 +116,7 @@ export function RibTable({ ribs, canEdit, isAdmin }: Readonly<{ ribs: ProviderRi
                       Supprimer
                     </Button>
                   )}
-                  <RibFormDialog rib={rib} />
+                  <RibFormDialog rib={rib} isAdmin={isAdmin} />
                 </div>
               ) : null}
             </li>

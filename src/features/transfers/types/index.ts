@@ -81,7 +81,7 @@ export interface ProviderRibDTO {
   status: string;
   origine: string;
   isNew: boolean;
-  proposed: { rib: string; envoi: string; by: string } | null;
+  proposed: { rib: string; envoi: string; by: string; motif: string } | null;
   change: { type: string; others: string[] } | null;
   oldRibs: string[];
   history: { count: number; total: number; lastRef: string | null };

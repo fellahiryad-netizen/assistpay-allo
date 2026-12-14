@@ -47,6 +47,8 @@ export const ribActionSchema = z.object({
   id: z.string().min(1).max(64),
   action: z.enum(["valider", "refuser", "supprimer", "restaurer", "confirmer"]),
   replaceOld: z.boolean().default(false),
+  /** Motif de la décision (refus d'un RIB proposé). */
+  motif: z.string().trim().max(300).optional(),
 });
 export type RibActionInput = z.infer<typeof ribActionSchema>;
 
@@ -61,6 +63,8 @@ export const ribSaveSchema = z.object({
   types: z.array(ribProductSchema).min(1, "Choisissez au moins un produit."),
   wilaya: z.string().trim().max(60).default(""),
   code: z.string().trim().max(20).default(""),
+  /** Motif de la correction : obligatoire pour un non-administrateur qui change un RIB existant. */
+  motif: z.string().trim().max(300).optional(),
 });
 export type RibSaveInput = z.infer<typeof ribSaveSchema>;
 
