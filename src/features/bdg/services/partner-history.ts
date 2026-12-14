@@ -25,9 +25,17 @@ export interface GamHistoryItem {
   date: string | null;
 }
 
+/** Factures BDG CAAT d'une période : une par succursale, de quoi retélécharger l'Excel du mois. */
+export interface CaatHistoryItem {
+  periode: string;
+  date: string | null;
+  items: Array<{ id: string; succ: string; num: string; num2: string; ttc: number }>;
+}
+
 /** Historique des fichiers établis pour les partenaires BDG. */
 export interface PartnerHistory {
   gam: GamHistoryItem[];
+  caatFactures: CaatHistoryItem[];
   caat: PartnerFileInfo[];
 }
 
@@ -69,6 +77,19 @@ export async function listPartnerHistory(actor: AuthUser): Promise<ActionResult<
     byPeriod.set(periode, entry);
   }
   const gam = [...byPeriod.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  const bdg = await listIssued(actor, "bdg");
+  if (!bdg.success) return bdg;
+  const caatByPeriod = new Map<string, CaatHistoryItem>();
+  for (const doc of bdg.data) {
+    if (doc.client !== "CAAT" || !/CAAT/i.test(doc.presetLabel)) continue;
+    const periode = doc.perTxt || (doc.date ? doc.date.slice(0, 7) : "Sans période");
+    const entry = caatByPeriod.get(periode) ?? { periode, date: doc.date, items: [] };
+    entry.items.push({ id: doc.id, succ: doc.succ, num: doc.num, num2: doc.num2, ttc: doc.ttc });
+    if (doc.date && (!entry.date || doc.date > entry.date)) entry.date = doc.date;
+    caatByPeriod.set(periode, entry);
+  }
+  const caatFactures = [...caatByPeriod.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  for (const entry of caatFactures) entry.items.sort((a, b) => a.succ.localeCompare(b.succ, "fr"));
   try {
     const rows = await db.partnerFile.findMany({
       where: { partenaire: "CAAT" },
@@ -85,7 +106,7 @@ export async function listPartnerHistory(actor: AuthUser): Promise<ActionResult<
       uploadedBy: row.uploadedBy,
       createdAt: row.createdAt.toISOString(),
     }));
-    return ok({ gam, caat });
+    return ok({ gam, caatFactures, caat });
   } catch (error) {
     console.error("[bdg] historique partenaire illisible :", error);
     return fail("L'historique des fichiers n'a pas pu être lu.", "DATABASE");

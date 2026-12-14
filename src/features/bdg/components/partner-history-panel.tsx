@@ -80,7 +80,48 @@ export function PartnerHistoryPanel({ history }: Readonly<{ history: PartnerHist
         )}
       </section>
       <section>
-        <h2 className="mb-1 text-base font-semibold">CAAT – états par agence, mois par mois</h2>
+        <h2 className="mb-1 text-base font-semibold">CAAT – factures par succursale, mois par mois</h2>
+        <p className="mb-2 text-sm text-muted-foreground">L&apos;Excel du mois (récapitulatif et une feuille par succursale, débours et frais) est refait à la demande à partir des factures établies.</p>
+        {history.caatFactures.length === 0 ? (
+          <StateMessage kind="empty" title="Aucune facture BDG CAAT établie" />
+        ) : (
+          <div className="rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Période</TableHead>
+                  <TableHead>Succursales</TableHead>
+                  <TableHead className="text-right">Excel</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {history.caatFactures.map((month) => (
+                  <TableRow key={month.periode}>
+                    <TableCell className="font-medium">{month.periode}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        {month.items.map((item) => (
+                          <a key={item.id} href={`/api/bdg/caat-detail?ids=${encodeURIComponent(item.id)}`} className="text-sm hover:underline" title={`${item.num}${item.num2 ? ` / ${item.num2}` : ""}`}>
+                            {item.succ || "—"}
+                          </a>
+                        ))}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <a href={`/api/bdg/caat-detail?ids=${month.items.map((item) => encodeURIComponent(item.id)).join(",")}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                        <Download />
+                        Tout le mois
+                      </a>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </section>
+      <section>
+        <h2 className="mb-1 text-base font-semibold">CAAT – états par agence conservés</h2>
         <p className="mb-2 text-sm text-muted-foreground">Chaque fois que l&apos;Excel de tous les états est exporté (BDG, États par agence), une copie est conservée ici.</p>
         {history.caat.length === 0 ? (
           <StateMessage kind="empty" title="Aucun fichier CAAT conservé pour l'instant" message="Le prochain Excel « tous les états » exporté apparaîtra ici." />
