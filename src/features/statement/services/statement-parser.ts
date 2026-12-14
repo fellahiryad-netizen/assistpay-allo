@@ -103,6 +103,55 @@ export function statementLineKey(line: { date: string; sens: "CREDIT" | "DEBIT";
   return `l${line.date.replace(/-/g, "")}_${Math.round(line.montant * 100)}_${(hash >>> 0).toString(36)}`;
 }
 
+/** Ligne de relevé déjà enregistrée, telle qu'elle sert à reconnaître une ligne d'un nouveau fichier. */
+export interface KnownStatementLine {
+  legacyId: string;
+  date: string;
+  sens: "CREDIT" | "DEBIT";
+  montant: number;
+  libelle: string;
+}
+
+function labelCore(label: string): string {
+  return upperPlain(label).replace(/[^A-Z0-9]/g, "");
+}
+
+/** Deux libellés désignent la même opération : l'un commence comme l'autre (la banque rallonge parfois le texte). */
+export function sameStatementLabel(a: string, b: string): boolean {
+  const left = labelCore(a);
+  const right = labelCore(b);
+  if (!left || !right) return false;
+  return left.startsWith(right) || right.startsWith(left);
+}
+
+/**
+ * Reconnaît les lignes d'un nouveau fichier déjà enregistrées sous une autre clé : la clé dépend du libellé,
+ * et la banque peut en changer la longueur d'un export à l'autre (ou le titre a été corrigé dans AssistPay).
+ * Une ligne est reprise comme connue si elle a le même jour, le même sens et le même montant qu'une ligne
+ * enregistrée dont le libellé commence pareil ; à défaut, si c'est la seule de ce jour, sens et montant des deux côtés.
+ * Chaque ligne enregistrée ne sert qu'une fois : deux virements identiques le même jour restent deux lignes.
+ */
+export function aliasKnownKeys(lines: readonly ParsedLine[], known: readonly KnownStatementLine[]): ParsedLine[] {
+  const slot = (line: { date: string; sens: string; montant: number }): string => `${line.date}|${line.sens}|${line.montant.toFixed(2)}`;
+  const used = new Set<string>();
+  const byKey = new Set(known.map((row) => row.legacyId));
+  for (const line of lines) if (byKey.has(line.key)) used.add(line.key);
+  const bySlot = new Map<string, KnownStatementLine[]>();
+  for (const row of known) bySlot.set(slot(row), [...(bySlot.get(slot(row)) ?? []), row]);
+  const parsedPerSlot = new Map<string, number>();
+  for (const line of lines) if (!byKey.has(line.key)) parsedPerSlot.set(slot(line), (parsedPerSlot.get(slot(line)) ?? 0) + 1);
+  return lines.map((line) => {
+    if (byKey.has(line.key)) return line;
+    const candidates = (bySlot.get(slot(line)) ?? []).filter((row) => !used.has(row.legacyId));
+    const exact = candidates.find((row) => sameStatementLabel(row.libelle, line.libelle));
+    const alone = candidates.length === 1 && (bySlot.get(slot(line)) ?? []).length === 1 && parsedPerSlot.get(slot(line)) === 1 ? candidates[0] : undefined;
+    const target = exact ?? alone;
+    if (!target) return line;
+    used.add(target.legacyId);
+    return { ...line, key: target.legacyId };
+  });
+}
+
 /** Lit les opérations du fichier selon la correspondance de colonnes choisie. */
 export function readStatementLines(rows: SheetCell[][], headerRow: number, mapping: ColumnMapping): ParsedLine[] {
   const lines: ParsedLine[] = [];

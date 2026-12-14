@@ -19,6 +19,7 @@ import { analyseLines, bankBranch, branchCompat, inFamily, paidEntries } from "@
 import {
   BANK_FEE_PATTERN,
   PAYROLL_PATTERN,
+  aliasKnownKeys,
   SALARY_WORD,
   detectHeaderRow,
   guessMapping,
@@ -132,6 +133,21 @@ async function linkedInvoiceIds(): Promise<Set<string>> {
   return new Set(rows.map((row) => row.id));
 }
 
+/**
+ * Contrôle que les lignes reçues du navigateur n'ont pas été modifiées : la clé est celle du calcul habituel,
+ * ou celle d'une ligne déjà enregistrée le même jour, avec le même sens et le même montant (libellé rallongé par la banque).
+ */
+async function lineKeysValid(lines: ReadonlyArray<{ key: string; date: string; sens: "CREDIT" | "DEBIT"; montant: number; libelle: string }>): Promise<boolean> {
+  const odd = lines.filter((line) => statementLineKey(line) !== line.key);
+  if (odd.length === 0) return true;
+  const rows = await db.bankStatementLine.findMany({ where: { legacyId: { in: odd.map((line) => line.key) } }, select: { legacyId: true, date: true, sens: true, montant: true } });
+  const byKey = new Map(rows.map((row) => [row.legacyId, row]));
+  return odd.every((line) => {
+    const row = byKey.get(line.key);
+    return Boolean(row) && toIsoDate(row?.date ?? null) === line.date && row?.sens === line.sens && Math.abs(decimalToNumber(row?.montant ?? 0) - line.montant) < 0.005;
+  });
+}
+
 /** Enregistre (ou met à jour) une ligne de relevé à partir de sa clé stable. */
 export async function upsertLine(line: ParsedLine, status: "A_TRAITER" | "RAPPROCHE" | "DEJA" | "IGNORE" | "AJOUTE", refs: string[], actor: AuthUser): Promise<void> {
   const date = fromIsoDate(line.date);
@@ -181,7 +197,19 @@ export async function analyseStatement(actor: AuthUser, file: UploadedFile, mapp
 async function analyseParsed(actor: AuthUser, all: ParsedLine[]): Promise<ActionResult<StatementAnalysis>> {
   try {
     const fees = all.filter((line) => line.sens === "DEBIT" && BANK_FEE_PATTERN.test(upperPlain(line.libelle)));
-    const kept = all.filter((line) => !fees.includes(line));
+    const keptRaw = all.filter((line) => !fees.includes(line));
+    // La clé d'une ligne dépend de son libellé : un export plus détaillé ne doit pas recréer des lignes déjà classées.
+    const sameDays = await db.bankStatementLine.findMany({
+      where: { date: { in: [...new Set(keptRaw.map((line) => line.date))].flatMap((day) => fromIsoDate(day) ?? []) } },
+      select: { legacyId: true, date: true, sens: true, montant: true, libelle: true },
+    });
+    const kept = aliasKnownKeys(
+      keptRaw,
+      sameDays.flatMap((row) => {
+        const day = toIsoDate(row.date);
+        return day ? [{ legacyId: row.legacyId, date: day, sens: row.sens, montant: decimalToNumber(row.montant), libelle: row.libelle }] : [];
+      }),
+    );
     const known = await db.bankStatementLine.findMany({ where: { legacyId: { in: kept.map((line) => line.key) } }, select: { legacyId: true, status: true } });
     const knownStatus = new Map(known.map((line) => [line.legacyId, line.status]));
     const fresh = kept.filter((line) => {
@@ -303,7 +331,7 @@ export async function rejectProposals(actor: AuthUser, input: RejectProposalsInp
   const guard = guardEdit(actor);
   if (!guard.success) return guard;
   try {
-    for (const line of input.lines) if (statementLineKey(line) !== line.key) return fail("Une ligne du relevé a été modifiée : relancez l'analyse.", "VALIDATION");
+    if (!(await lineKeysValid(input.lines))) return fail("Une ligne du relevé a été modifiée : relancez l'analyse.", "VALIDATION");
     const known = await db.bankStatementLine.findMany({ where: { legacyId: { in: input.lines.map((line) => line.key) } }, select: { legacyId: true, status: true } });
     const locked = new Set(known.filter((row) => row.status !== "A_TRAITER").map((row) => row.legacyId));
     let done = 0;
@@ -382,7 +410,7 @@ export async function applyProposals(actor: AuthUser, input: ApplyProposalsInput
   try {
     for (const proposal of input.proposals) {
       const line = proposal.line;
-      if (statementLineKey(line) !== line.key) return fail("Une ligne du relevé a été modifiée : relancez l'analyse.", "VALIDATION");
+      if (!(await lineKeysValid([line]))) return fail("Une ligne du relevé a été modifiée : relancez l'analyse.", "VALIDATION");
       const payment: PaymentInfo = { date: line.date, mode: bankTypeToMode(line.type), numero: line.numero };
       const single = proposal.items.length === 1 ? proposal.items[0] : undefined;
       const outcome = await db.$transaction(async (tx) => {
