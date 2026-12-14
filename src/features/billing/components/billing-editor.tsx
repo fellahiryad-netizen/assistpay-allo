@@ -95,7 +95,8 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
       .map((line) => line.split("\t"))
       .filter((cells) => cells.some((cellValue) => cellValue.trim()))
       .map((cells) => {
-        const row: BillingRow = {};
+        // Facture BDG : les lignes collées reprennent le frais par dossier fixe (800 DA HT), la colonne n'étant pas collée.
+        const row: BillingRow = preset.m === "bdgpair" ? { pu: "800" } : {};
         keys.forEach((key, index) => {
           row[key] = (cells[index] ?? "").trim();
         });
