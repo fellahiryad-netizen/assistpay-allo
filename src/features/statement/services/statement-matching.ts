@@ -56,7 +56,8 @@ export function invoiceBranch(invoice: PayableInvoice): string {
 /** Une facture peut-elle être payée par ce virement ? « non » si la succursale du virement n'est pas celle de la facture. */
 export function branchCompat(lineBranch: string | null, invoice: PayableInvoice): "ok" | "inconnue" | "non" {
   if (!lineBranch) return "ok";
-  const own = invoiceBranch(invoice);
+  // La banque écrit « GHARDAIA » : AssistPay la désigne par la clé « SUD », alors que la facture porte « Ghardaïa ».
+  const own = invoiceBranch(invoice).replace(/^GHARDAIA$/, "SUD");
   if (!own) return "inconnue";
   return own === lineBranch ? "ok" : "non";
 }
