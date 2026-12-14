@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { ISSUER, num, presetById, r2, tpaCommission, type BillingColumn, type ComputedRow } from "@/features/billing/config";
+import { BDG_FRAIS_DOSSIER, ISSUER, fraisUnitaire, num, presetById, r2, tpaCommission, type BillingColumn, type ComputedRow } from "@/features/billing/config";
 import { columnLabel, computeBilling, modelOf } from "@/features/billing/services/billing-calc";
 import type { BillingDraft } from "@/features/billing/types";
 import { amountInWords } from "@/utils/amounts";
@@ -14,8 +14,16 @@ export function refactDate(value: string): string {
 const money = (value: number): string => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 const integer = (value: number): string => new Intl.NumberFormat("fr-FR").format(value);
 
+/** Frais par dossier à l'impression : la case vide affiche 800 DA (valeur appliquée au calcul), sauf sur une ligne sans dossiers. */
+function fraisPuAffiche(row: ComputedRow): string | number {
+  const saisi = row.pu;
+  if (saisi !== undefined && saisi !== "" && saisi !== "-") return saisi;
+  if (row.info || num(row.nb) <= 0) return saisi ?? "";
+  return fraisUnitaire({ pu: String(saisi ?? "") }) || BDG_FRAIS_DOSSIER;
+}
+
 function cell(col: BillingColumn, row: ComputedRow): string {
-  const value = row[col.k];
+  const value = col.k === "pu" ? fraisPuAffiche(row) : row[col.k];
   if (value === undefined || value === "") return "";
   // Un libellé (ligne d'intitulé du tableau, ex. « Quantité ») s'imprime tel quel au lieu d'être converti en 0.
   if (col.t && typeof value === "string" && /[A-Za-zÀ-ÿ]/.test(value)) return value;
@@ -326,7 +334,7 @@ export function InvoiceDocument({ draft, entete }: Readonly<{ draft: BillingDraf
   const { rows, totals } = computeBilling(draft);
   if (preset.m === "bdgpair") {
     const debRows = rows.map((row) => ({ ag: row.ag ?? "", nb: row.nb ?? "", mt: row.mt ?? "" }));
-    const fraRows = rows.map((row) => ({ ag: row.ag ?? "", nb: row.nb ?? "", pu: row.pu ?? "", ft: row.ft ?? 0 }));
+    const fraRows = rows.map((row) => ({ ag: row.ag ?? "", nb: row.nb ?? "", pu: fraisPuAffiche(row), ft: row.ft ?? 0 }));
     const deb = totals.deb ?? { ht: 0, tva: 0, ttc: 0 };
     const fra = totals.fra ?? { ht: 0, tva: 0, ttc: 0 };
     const invoiceTotals = (part: { ht: number; tva: number; ttc: number }): Array<[string, number, boolean?]> => [
