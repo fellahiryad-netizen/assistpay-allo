@@ -15,7 +15,7 @@ import { recordStatementBalance } from "@/features/treasury/services/treasury-im
 import { IGNORE_MOTIFS, type ApplyProposalsInput, type RejectProposalsInput, type AssignCaatInput, type AssignCaatMonthsInput, type IgnoreLineInput, AssignLineInput, AssignSearchInput, CreateFromLineInput, StatementQuery } from "@/features/statement/schemas";
 import { strongHrMatches, type HrBankEntry } from "@/features/hr/lib/hr-bank-match";
 import { loadActiveRemises } from "@/features/cheques/services/cheque-remise-service";
-import { analyseLines, bankBranch, branchCompat, inFamily, paidEntries } from "@/features/statement/services/statement-matching";
+import { analyseLines, bankBranch, branchCompat, inFamily, invoiceBranch, paidEntries } from "@/features/statement/services/statement-matching";
 import {
   BANK_FEE_PATTERN,
   PAYROLL_PATTERN,
@@ -686,7 +686,7 @@ export async function assignCandidates(actor: AuthUser, input: AssignSearchInput
     .filter((entry) => (query ? true : Math.abs(entry.amount - montant) <= 0.5 || !entry.paid))
     .sort((a, b) => rank(a) - rank(b) || Math.abs(a.amount - montant) - Math.abs(b.amount - montant))
     .slice(0, 80);
-  return ok(sorted.map((entry) => ({ invoiceId: entry.invoice.id, part: entry.part, amount: entry.amount, exact: Math.abs(entry.amount - montant) <= 0.5, paid: entry.paid, label: label(entry) })));
+  return ok(sorted.map((entry) => ({ invoiceId: entry.invoice.id, part: entry.part, amount: entry.amount, produit: /BDG/i.test(entry.invoice.categorie) ? ("BDG" as const) : ("Autre" as const), branche: invoiceBranch(entry.invoice).replace(/^GHARDAIA$/, "SUD"), exact: Math.abs(entry.amount - montant) <= 0.5, paid: entry.paid, label: label(entry) })));
 }
 
 /**

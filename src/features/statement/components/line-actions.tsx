@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CAAT_SUCCURSALES } from "@/features/invoices/caat-constants";
 import { MONTHS_FR } from "@/utils/dates";
+import { upperPlain } from "@/utils/text";
 import type { AssignCandidate, StatementLineDTO } from "@/features/statement/types";
 import { round2 } from "@/utils/amounts";
 import { formatDA, formatDate } from "@/utils/format";
@@ -32,6 +33,8 @@ export function LineActions({ line, categories }: Readonly<LineActionsProps>): R
   const [caatBranch, setCaatBranch] = useState<string>(CAAT_SUCCURSALES[0]);
   const [caatPeriod, setCaatPeriod] = useState("");
   const [caatMonths, setCaatMonths] = useState<Record<string, string>>({});
+  const [produit, setProduit] = useState<"assistance" | "bdg" | null>(null);
+  const [bdgBranch, setBdgBranch] = useState("");
   const [pending, startTransition] = useTransition();
   const keyOf = (candidate: AssignCandidate): string => `${candidate.invoiceId}:${candidate.part}`;
 
@@ -91,6 +94,8 @@ export function LineActions({ line, categories }: Readonly<LineActionsProps>): R
     setSelected(new Set());
     setCandidates(null);
     setSearch("");
+    setProduit(null);
+    setBdgBranch("");
     load("", true);
   }
 
@@ -156,6 +161,13 @@ export function LineActions({ line, categories }: Readonly<LineActionsProps>): R
     });
   }
 
+  // Un virement reçu (crédit) règle soit l'assistance (avance CAAT), soit une facture BDG : on le fait choisir.
+  const mode: "assistance" | "bdg" | "tout" = line.sens !== "CREDIT" ? "tout" : produit ?? (candidates?.find((candidate) => candidate.exact)?.produit === "BDG" ? "bdg" : "assistance");
+  const visible = (candidates ?? []).filter((candidate) => {
+    if (mode === "bdg") return candidate.produit === "BDG" && (!bdgBranch || candidate.branche === upperPlain(bdgBranch));
+    if (mode === "assistance") return candidate.produit !== "BDG";
+    return true;
+  });
   const selectedTotal = round2((candidates ?? []).filter((candidate) => selected.has(keyOf(candidate))).reduce((sum, candidate) => sum + candidate.amount, 0));
   const gap = round2(line.montant - selectedTotal);
 
@@ -228,8 +240,37 @@ export function LineActions({ line, categories }: Readonly<LineActionsProps>): R
           </form>
           <p className="text-xs text-muted-foreground">La recherche porte sur les factures en attente et sur celles déjà réglées.</p>
           {line.sens === "CREDIT" ? (
+            <div className="flex flex-col gap-2" role="group" aria-label="Ce que règle ce virement">
+              <p className="text-sm font-medium">Que règle ce virement ?</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Button type="button" variant={mode === "assistance" ? "default" : "outline"} onClick={() => { setProduit("assistance"); setSelected(new Set()); }} aria-pressed={mode === "assistance"}>
+                  Assistance : avance CAAT du mois
+                </Button>
+                <Button type="button" variant={mode === "bdg" ? "default" : "outline"} onClick={() => { setProduit("bdg"); setSelected(new Set()); }} aria-pressed={mode === "bdg"}>
+                  BDG : débours et frais de gestion
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {mode === "bdg" ? (
             <div className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3">
-              <p className="text-sm font-medium">Règlement CAAT : choisir la succursale et le mois concerné</p>
+              <p className="text-sm font-medium">BDG : choisir la succursale, puis cocher la facture réglée</p>
+              <NativeSelect value={bdgBranch} onChange={(event) => setBdgBranch(event.target.value)} aria-label="Succursale de la facture BDG">
+                <option value="">Toutes les succursales</option>
+                {CAAT_SUCCURSALES.map((name) => (
+                  <option key={name} value={name}>
+                    {name === "Sud" ? "Sud (Ghardaïa)" : name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">
+                Une facture BDG a deux lignes séparées : le débours et les frais de gestion. Cochez celle que ce virement règle (ou les deux si le virement les regroupe). La facture est soldée quand les deux sont réglées.
+              </p>
+            </div>
+          ) : null}
+          {mode === "assistance" ? (
+            <div className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3">
+              <p className="text-sm font-medium">Assistance CAAT (avance 90 %) : choisir la succursale et le mois concerné</p>
               <div className="flex flex-wrap items-end gap-2">
                 <NativeSelect value={caatBranch} onChange={(event) => setCaatBranch(event.target.value)} aria-label="Succursale CAAT">
                   {CAAT_SUCCURSALES.map((name) => (
@@ -293,11 +334,13 @@ export function LineActions({ line, categories }: Readonly<LineActionsProps>): R
           ) : null}
           {candidates === null ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{error ?? "Recherche des factures en attente…"}</p>
-          ) : candidates.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Aucune facture trouvée. Modifiez la recherche ou utilisez « Ajouter au suivi ».</p>
+          ) : visible.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {mode === "bdg" ? "Aucune facture BDG trouvée pour cette succursale. Choisissez « Toutes les succursales » ou modifiez la recherche." : "Aucune facture trouvée. Modifiez la recherche ou utilisez « Ajouter au suivi »."}
+            </p>
           ) : (
             <ul className="max-h-80 divide-y overflow-y-auto rounded-md border">
-              {candidates.map((candidate) => {
+              {visible.map((candidate) => {
                 const key = keyOf(candidate);
                 return (
                   <li key={key}>
@@ -314,6 +357,7 @@ export function LineActions({ line, categories }: Readonly<LineActionsProps>): R
                         }
                       />
                       <span className="min-w-0 flex-1 truncate">
+                        {candidate.produit === "BDG" ? <span className="mr-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">BDG</span> : null}
                         {candidate.label}
                         {candidate.paid ? <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">déjà réglée</span> : null}
                       </span>

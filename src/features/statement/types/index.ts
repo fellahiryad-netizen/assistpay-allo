@@ -121,6 +121,10 @@ export interface AssignCandidate {
   label: string;
   amount: number;
   part: "tout" | "debours" | "frais";
+  /** Produit de la facture : « BDG » (bris de glace, débours et frais) ou « Autre » (assistance et le reste). */
+  produit: "BDG" | "Autre";
+  /** Succursale de la facture en majuscules sans accent (Ghardaïa est rangée sous « SUD »), vide si inconnue. */
+  branche: string;
   exact: boolean;
   /** Règlement déjà enregistré dans le suivi : on relie seulement la ligne, la facture ne change pas. */
   paid: boolean;
