@@ -189,6 +189,28 @@ export interface RecordedPart {
 
 const whole = (invoices: PayableInvoice[]): RecordedPart[] => invoices.map((invoice) => ({ invoice, part: "tout" as const }));
 
+/** Une partie (débours ou frais) de la facture est-elle déjà prise par une autre ligne du relevé ? */
+function partTaken(invoiceId: string, taken: Set<string>): boolean {
+  return taken.has(`${invoiceId}:debours`) || taken.has(`${invoiceId}:frais`);
+}
+
+/**
+ * Règlement déjà saisi (débours ou frais) retrouvé sur une ligne sans succursale : douteux si une autre facture a, à régler ou déjà saisi,
+ * une partie du même montant (les frais de gestion de deux succursales sont souvent identiques). La ligne reste alors « à traiter ».
+ */
+function ambiguousPart(line: ParsedLine, found: RecordedPart, input: MatchingInput, taken: Set<string>, used: Set<string>): boolean {
+  if (found.part === "tout" || bankBranch(line.libelle)) return false;
+  const others = new Map<string, PayableInvoice>();
+  for (const invoice of [...input.pending, ...input.recorded]) if (invoice.id !== found.invoice.id && invoice.sens === line.sens) others.set(invoice.id, invoice);
+  for (const invoice of others.values()) {
+    if (!inFamily(line.libelle, invoice) || taken.has(invoice.id) || taken.has(`${invoice.id}:${found.part}`) || used.has(`${invoice.id}:${found.part}`)) continue;
+    const open = paymentOptions(invoice, used).some((option) => option.part === found.part && Math.abs(option.amount - line.montant) <= TOLERANCE);
+    const saved = paidEntries([invoice]).some((entry) => entry.part === found.part && Math.abs(entry.amount - line.montant) <= TOLERANCE);
+    if (open || saved) return true;
+  }
+  return false;
+}
+
 function findRecorded(line: ParsedLine, recorded: PayableInvoice[], taken: Set<string>): RecordedPart[] | null {
   const free = recorded.filter((invoice) => invoice.sens === line.sens && !taken.has(invoice.id));
   if (line.type === "CHEQUE" && line.numero) {
@@ -206,7 +228,7 @@ function findRecorded(line: ParsedLine, recorded: PayableInvoice[], taken: Set<s
   // la succursale du virement doit être celle de la facture.
   const lineBranch = bankBranch(line.libelle);
   const exact = paidEntries(recorded.filter((invoice) => invoice.sens === line.sens))
-    .filter((entry) => Math.abs(entry.amount - line.montant) <= TOLERANCE && !taken.has(entry.invoice.id) && !taken.has(`${entry.invoice.id}:${entry.part}`))
+    .filter((entry) => Math.abs(entry.amount - line.montant) <= TOLERANCE && !taken.has(entry.invoice.id) && !taken.has(`${entry.invoice.id}:${entry.part}`) && !(entry.part === "tout" && partTaken(entry.invoice.id, taken)))
     .filter((entry) => inFamily(line.libelle, entry.invoice) && branchCompat(lineBranch, entry.invoice) !== "non")
     .sort(
       (a, b) =>
@@ -381,6 +403,10 @@ export function analyseLines(input: MatchingInput): MatchingOutput {
       continue;
     }
     const found = findRecorded(line, input.recorded, taken);
+    if (found && found.length === 1 && found[0] && ambiguousPart(line, found[0], input, taken, used)) {
+      todo.push(line);
+      continue;
+    }
     if (found) {
       for (const { invoice, part } of found) taken.add(part === "tout" ? invoice.id : `${invoice.id}:${part}`);
       recorded.push({
