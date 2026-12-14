@@ -6,7 +6,7 @@ export interface NavItem {
   label: string;
   icon: NavIcon;
   /** Onglet du tableau des accès requis ; `admin` = réservé aux administrateurs. */
-  module: ModuleKey | "admin" | "all" | "invoices" | "history" | "treasury";
+  module: ModuleKey | "admin" | "all" | "invoices" | "history" | "treasury" | "platform";
   /** Pastille de compteur (renseignée à l'affichage, par exemple le nombre d'alertes). */
   badge?: number;
 }
@@ -95,6 +95,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/suppressions", label: "Suppressions à valider", icon: "alert", module: "admin" },
       { href: "/suppressions", label: "Historique des suppressions", icon: "alert", module: "history" },
       { href: "/acces", label: "Utilisateurs et accès", icon: "users", module: "admin" },
+      { href: "/acces-plateforme", label: "Accès plateforme", icon: "users", module: "platform" },
       { href: "/journal", label: "Journal des actions", icon: "journal", module: "all" },
       { href: "/monitoring", label: "Monitoring", icon: "dashboard", module: "admin" },
       { href: "/compte", label: "Mon compte", icon: "account", module: "all" },

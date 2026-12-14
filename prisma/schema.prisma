@@ -409,3 +409,24 @@ model PartnerFile {
 
   @@index([partenaire, mois])
 }
+
+/// Identifiants des comptes CALL360 des agences et succursales (CAAR, CAAT). Réservé à deux personnes ; chaque changement est écrit dans le journal.
+model PlatformAccount {
+  id          String   @id @default(cuid())
+  /// "CAAR" ou "CAAT".
+  plateforme  String
+  /// Succursale de rattachement (ex. « ALGER I »).
+  succursale  String   @default("")
+  /// AGENCE, AGA, SUCCURSALE (compte de la succursale), DIRECTION ou AUTRE.
+  categorie   String   @default("AGENCE")
+  code        String   @default("")
+  nom         String   @default("")
+  identifiant String   @default("")
+  motDePasse  String   @default("")
+  note        String   @default("")
+  archive     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([plateforme, succursale])
+}

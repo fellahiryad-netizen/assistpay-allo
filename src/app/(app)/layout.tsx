@@ -16,6 +16,7 @@ import { DuplicatesBanner } from "@/components/common/duplicates-banner";
 import { listDuplicates } from "@/features/invoices/services/duplicate-service";
 import { listAdminNotices } from "@/features/system/services/admin-notices";
 import { can, PROFILE_LABELS } from "@/features/access/services/access-rules";
+import { canSeePlatformAccess } from "@/features/platform-access/access";
 import { canAccessTreasury } from "@/features/treasury/services/treasury-access";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     if (module === "history") return !user.isAdmin && can(user, "FACT");
     if (module === "invoices") return can(user, "FCLI") || can(user, "FFOUR");
     if (module === "treasury") return canAccessTreasury(user);
+    if (module === "platform") return canSeePlatformAccess(user);
     return can(user, module);
   });
   await autoCaatAdvances(user);
