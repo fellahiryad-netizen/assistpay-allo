@@ -121,8 +121,10 @@ export interface AssignCandidate {
   label: string;
   amount: number;
   part: "tout" | "debours" | "frais";
-  /** Produit de la facture : « BDG » (bris de glace, débours et frais) ou « Autre » (assistance et le reste). */
-  produit: "BDG" | "Autre";
+  /** Partenaire de la facture (CAAT, CAAR, GAM, TRUST, MLA) ou « AUTRE ». */
+  partenaire: "CAAT" | "CAAR" | "GAM" | "TRUST" | "MLA" | "AUTRE";
+  /** Produit de la facture : « BDG » (bris de glace, débours et frais) ou « Assistance ». */
+  produit: "Assistance" | "BDG";
   /** Succursale de la facture en majuscules sans accent (Ghardaïa est rangée sous « SUD »), vide si inconnue. */
   branche: string;
   exact: boolean;

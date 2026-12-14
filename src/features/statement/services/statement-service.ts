@@ -15,7 +15,7 @@ import { recordStatementBalance } from "@/features/treasury/services/treasury-im
 import { IGNORE_MOTIFS, type ApplyProposalsInput, type RejectProposalsInput, type AssignCaatInput, type AssignCaatMonthsInput, type IgnoreLineInput, AssignLineInput, AssignSearchInput, CreateFromLineInput, StatementQuery } from "@/features/statement/schemas";
 import { strongHrMatches, type HrBankEntry } from "@/features/hr/lib/hr-bank-match";
 import { loadActiveRemises } from "@/features/cheques/services/cheque-remise-service";
-import { analyseLines, bankBranch, branchCompat, inFamily, invoiceBranch, paidEntries } from "@/features/statement/services/statement-matching";
+import { analyseLines, bankBranch, branchCompat, inFamily, paidEntries } from "@/features/statement/services/statement-matching";
 import {
   BANK_FEE_PATTERN,
   PAYROLL_PATTERN,
@@ -37,6 +37,8 @@ import type {
   StatementPreview,
 } from "@/features/statement/types";
 import { productLabel } from "@/features/transfers/services/transfer-lines";
+import { branchKey, partnerOfCategory, productOfCategory, sameBranch } from "@/features/statement/lib/partner-choice";
+import { branchLabel } from "@/features/invoices/services/branch";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { dayGap, fromIsoDate, shiftIsoDate, toIsoDate } from "@/utils/dates";
@@ -666,10 +668,18 @@ export async function assignCandidates(actor: AuthUser, input: AssignSearchInput
     const branch = invoice.succursale ? ` · ${invoice.succursale}` : "";
     return `${invoice.tiers || invoice.categorie}${invoice.numero ? ` · ${invoice.numero}` : ""}${branch}${invoice.dateFacture ? ` · ${formatDate(invoice.dateFacture)}` : ""}${suffix}`;
   };
+  // Parcours guidé : seules les factures du partenaire, du produit et de la succursale choisis sont montrées.
+  const choice = entries.filter((entry) => {
+    if (input.partenaire && partnerOfCategory(entry.invoice.categorie) !== input.partenaire) return false;
+    if (input.produit && productOfCategory(entry.invoice.categorie) !== input.produit) return false;
+    if (input.succursale && !sameBranch(branchLabel(entry.invoice), input.succursale)) return false;
+    return true;
+  });
+  const guided = Boolean(input.partenaire);
   const query = upperPlain(input.q).trim();
   const typed = Number(input.q.replace(/[\s\u00a0]/g, "").replace(",", "."));
   const hasAmount = query !== "" && Number.isFinite(typed) && typed > 0;
-  let pool = entries;
+  let pool = choice;
   if (query) {
     const words = query.split(/\s+/).filter(Boolean);
     pool = entries.filter((entry) => {
@@ -683,10 +693,10 @@ export async function assignCandidates(actor: AuthUser, input: AssignSearchInput
   const rank = (entry: Entry): number =>
     (Math.abs(entry.amount - montant) <= 0.5 ? 0 : 100) + (branchCompat(lineBranch, entry.invoice) === "ok" ? 0 : branchCompat(lineBranch, entry.invoice) === "inconnue" ? 5 : 20) + (inFamily(line.data.libelle, entry.invoice) ? 0 : 10) + (entry.paid ? 1 : 0);
   const sorted = pool
-    .filter((entry) => (query ? true : Math.abs(entry.amount - montant) <= 0.5 || !entry.paid))
+    .filter((entry) => (query || guided ? true : Math.abs(entry.amount - montant) <= 0.5 || !entry.paid))
     .sort((a, b) => rank(a) - rank(b) || Math.abs(a.amount - montant) - Math.abs(b.amount - montant))
     .slice(0, 80);
-  return ok(sorted.map((entry) => ({ invoiceId: entry.invoice.id, part: entry.part, amount: entry.amount, produit: /BDG/i.test(entry.invoice.categorie) ? ("BDG" as const) : ("Autre" as const), branche: invoiceBranch(entry.invoice).replace(/^GHARDAIA$/, "SUD"), exact: Math.abs(entry.amount - montant) <= 0.5, paid: entry.paid, label: label(entry) })));
+  return ok(sorted.map((entry) => ({ invoiceId: entry.invoice.id, part: entry.part, amount: entry.amount, partenaire: partnerOfCategory(entry.invoice.categorie), produit: productOfCategory(entry.invoice.categorie), branche: branchKey(branchLabel(entry.invoice)), exact: Math.abs(entry.amount - montant) <= 0.5, paid: entry.paid, label: label(entry) })));
 }
 
 /**

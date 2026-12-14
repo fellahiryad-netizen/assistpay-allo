@@ -71,7 +71,14 @@ export const ignoreLineSchema = z
 export type IgnoreLineInput = z.infer<typeof ignoreLineSchema>;
 
 /** Recherche de factures pour une affectation manuelle (montant, succursale, nom ou n° de facture). */
-export const assignSearchSchema = z.object({ lineId: lineIdSchema, q: z.string().trim().max(120).default("") });
+export const assignSearchSchema = z.object({
+  lineId: lineIdSchema,
+  q: z.string().trim().max(120).default(""),
+  /** Parcours guidé : partenaire, produit et succursale choisis. Quand ils sont donnés, la liste ne montre que ce choix. */
+  partenaire: z.enum(["CAAT", "CAAR", "GAM", "TRUST", "MLA", "AUTRE"]).optional(),
+  produit: z.enum(["Assistance", "BDG"]).optional(),
+  succursale: z.string().trim().max(60).optional(),
+});
 export type AssignSearchInput = z.infer<typeof assignSearchSchema>;
 
 /** Affectation manuelle d'une ligne à une ou plusieurs factures. */
