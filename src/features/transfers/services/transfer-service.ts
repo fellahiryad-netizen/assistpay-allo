@@ -290,6 +290,54 @@ export async function listBlockedRibs(actor: AuthUser): Promise<ActionResult<{ i
 }
 
 /**
+ * Inscrit un RIB corrigé dans le référentiel des prestataires pour qu'il ne soit plus à re-saisir : un administrateur l'enregistre
+ * tout de suite ; pour les autres profils il apparaît dans « Référentiel RIB » à valider, avec le motif.
+ */
+async function registerCorrectedRib(
+  actor: AuthUser,
+  batch: TransferBatch,
+  corrected: { key: string; rib: string; name: string; address: string; motif: string },
+): Promise<string> {
+  const now = new Date().toISOString();
+  const existing = await db.providerRib.findFirst({ where: { key: corrected.key } });
+  const type = batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "A";
+  if (!existing) {
+    await db.providerRib.create({
+      data: {
+        legacyId: `r${corrected.key}`,
+        key: corrected.key,
+        rib: corrected.rib,
+        noms: corrected.name ? [corrected.name] : [],
+        types: [type],
+        wilaya: corrected.address.toUpperCase(),
+        status: actor.isAdmin ? "actif" : "a_valider",
+        origine: `correction envoi ${batch.ref} (${batch.mois} ${batch.annee ?? ""})`.trim(),
+        extra: actor.isAdmin ? { valide: { le: now, par: actor.id, nom: actor.name, action: "correction de RIB", motif: corrected.motif } } : { nouveau: true, change: { type: "correction", autres: [], envoi: batch.ref, par: actor.id, parNom: actor.name, motif: corrected.motif } },
+      },
+    });
+    return actor.isAdmin ? "ajouté" : "ajouté, à valider";
+  }
+  if (existing.rib === corrected.rib) return "déjà à jour";
+  const extra = obj(existing.extra);
+  const noms = corrected.name && !existing.noms.includes(corrected.name) ? [...existing.noms, corrected.name] : existing.noms;
+  const types = existing.types.includes(type) ? existing.types : [...existing.types, type];
+  if (actor.isAdmin) {
+    const anciens = Array.isArray(extra.anciens) ? extra.anciens : [];
+    const { propose: _removed, ...rest } = extra;
+    await db.providerRib.update({
+      where: { id: existing.id },
+      data: { rib: corrected.rib, noms, types, status: "actif", extra: { ...rest, anciens: [...anciens, { rib: existing.rib, jusquau: now, motif: corrected.motif, demandePar: actor.name }], valide: { le: now, par: actor.id, nom: actor.name, action: "correction de RIB", motif: corrected.motif } } as Prisma.InputJsonObject },
+    });
+    return "remplacé";
+  }
+  await db.providerRib.update({
+    where: { id: existing.id },
+    data: { noms, types, status: "a_valider", extra: { ...extra, propose: { rib: corrected.rib, envoi: batch.ref, mois: `${batch.mois} ${batch.annee ?? ""}`.trim(), le: now, nom: corrected.name, par: actor.id, parNom: actor.name, motif: corrected.motif } } as Prisma.InputJsonObject },
+  });
+  return "changement à valider";
+}
+
+/**
  * Corrige le RIB d'une ligne de virement (C) d'un envoi qui n'est pas encore validé : le nouveau RIB doit avoir 20 chiffres,
  * une clé exacte et, pour un compte CCP, l'agence 99999. Le motif est obligatoire ; il est gardé dans l'envoi, écrit au journal
  * et transmis au référentiel RIB, où l'administrateur valide le changement.
@@ -332,7 +380,8 @@ export async function correctBatchLine(actor: AuthUser, input: CorrectBatchLineI
       extra: { ...extra, corrections: [...corrections, { row: line.row, nom: name, ancien: before, nouveau: after, motif: input.motif, par: actor.id, parNom: actor.name, le: new Date().toISOString() }] } as Prisma.InputJsonObject,
     },
   });
-  await logAction(actor, "RIB d'une ligne de virement corrigé", `${batch.ref} – ligne ${line.row} – ${name} : ${before} → ${after} – motif : ${input.motif}`);
+  const referential = await registerCorrectedRib(actor, batch, { key: `${parts.banque}${parts.compte}`, rib: after, name: name.toUpperCase(), address: line.adresse, motif: input.motif });
+  await logAction(actor, "RIB d'une ligne de virement corrigé", `${batch.ref} – ligne ${line.row} – ${name} : ${before} → ${after} – motif : ${input.motif} – référentiel : ${referential}`);
   return ok({ verdict: analysis.verdict });
 }
 
