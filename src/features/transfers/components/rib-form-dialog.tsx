@@ -85,9 +85,14 @@ export function RibFormDialog({ rib, isAdmin = false }: Readonly<{ rib?: Provide
               Autre
             </label>
           </fieldset>
-          {ribChanged ? (
-            <Field id="rib-motif" label={isAdmin ? "Motif de la correction" : "Motif de la correction (obligatoire)"} className="sm:col-span-2" hint="Exemple : le prestataire a changé de banque, RIB erroné sur le relevé…">
-              <textarea id="rib-motif" name="motif" rows={2} className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm" required={!isAdmin} />
+          {rib ? (
+            <Field
+              id="rib-motif"
+              label={ribChanged && !isAdmin ? "Motif du changement de RIB (obligatoire)" : "Motif du changement de RIB"}
+              className="sm:col-span-2"
+              hint={ribChanged ? "Il sera montré à l'administrateur au moment de valider le nouveau RIB." : "À remplir si vous changez le numéro de RIB : le prestataire a changé de banque, RIB erroné sur le relevé…"}
+            >
+              <textarea id="rib-motif" name="motif" rows={2} className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm" required={ribChanged && !isAdmin} placeholder="Ex. : le prestataire a changé de banque" />
             </Field>
           ) : null}
           {error ? (
