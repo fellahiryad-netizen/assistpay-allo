@@ -18,7 +18,7 @@ import { UploadCheck } from "@/features/transfers/components/upload-check";
 import { ribQuerySchema } from "@/features/transfers/schemas";
 import { listRibs } from "@/features/transfers/services/rib-service";
 import { listMatchings } from "@/features/transfers/services/transfer-matching";
-import { listBatches, listBlockedRibs } from "@/features/transfers/services/transfer-service";
+import { listBatches, listBlockedRibs, listPendingChanges } from "@/features/transfers/services/transfer-service";
 import { MONTHS_FR, todayIso } from "@/utils/dates";
 
 export const metadata: Metadata = { title: "Virements et RIB" };
@@ -37,12 +37,14 @@ export default async function TransfersPage({
   const monthFilter = Number(one(raw.mois) ?? 0) || 0;
   const productFilter = one(raw.produit) ?? "";
   const statusFilter = one(raw.statut) ?? "";
-  const [blocked, history, ribs, matchings] = await Promise.all([
+  const [blocked, pendingChanges, history, ribs, matchings] = await Promise.all([
     listBlockedRibs(user),
+    listPendingChanges(user),
     tab === "envois" ? listBatches(user, year !== null && Number.isFinite(year) ? year : null) : Promise.resolve(null),
     tab === "rib" ? listRibs(user, ribQuerySchema.parse({ filtre: one(raw.filtre), q: one(raw.q) })) : Promise.resolve(null),
     tab === "envois" ? listMatchings(user) : Promise.resolve(null),
   ]);
+  const pendingList = pendingChanges.success && user.isAdmin ? pendingChanges.data : [];
   const blockedCount = blocked.success ? blocked.data.items.length : 0;
   const ribQuery = ribQuerySchema.parse({ filtre: one(raw.filtre), q: one(raw.q) });
   return (
@@ -65,6 +67,19 @@ export default async function TransfersPage({
           <Link href="/virements?onglet=blocage" className="font-medium underline">
             Voir et corriger
           </Link>
+        </Notice>
+      ) : null}
+      {pendingList.length > 0 ? (
+        <Notice tone="warning" className="mb-3">
+          <strong>Modification(s) d&apos;envoi à valider :</strong>{" "}
+          {pendingList.map((item, index) => (
+            <span key={item.id}>
+              {index > 0 ? ", " : ""}
+              <Link href={`/virements/${item.id}`} className="font-medium underline">
+                {item.ref} ({item.count})
+              </Link>
+            </span>
+          ))}
         </Notice>
       ) : null}
       <TabsNav

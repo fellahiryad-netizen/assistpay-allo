@@ -8,10 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AddLineDialog, RemoveLineDialog } from "@/features/transfers/components/line-change-dialogs";
+import { LineChangesPanel } from "@/features/transfers/components/line-changes-panel";
+import type { BatchChange } from "@/features/transfers/lib/line-change";
 import { LineRibDialog } from "@/features/transfers/components/line-rib-dialog";
 import { SeverityBadge } from "@/features/transfers/components/severity-badge";
 import { formatRib } from "@/features/transfers/services/rib";
-import type { TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
+import type { ProviderChoice, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
 import { cn } from "@/utils/cn";
 import { formatDA } from "@/utils/format";
 
@@ -21,13 +24,15 @@ export interface BatchDetailProps {
   analysis: TransferAnalysis;
   canEdit: boolean;
   isAdmin: boolean;
+  changes: readonly BatchChange[];
+  providers: readonly ProviderChoice[];
   justGenerated: boolean;
 }
 
 const STATUS: Readonly<Record<string, string>> = { valide: "Validé", rejete: "Rejeté", attente: "En attente" };
 
 /** Contrôle d'un envoi de virements : vérifications du fichier, lignes, décision (valider, rejeter, attente). */
-export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }: Readonly<BatchDetailProps>): React.JSX.Element {
+export function BatchDetail({ batch, analysis, canEdit, isAdmin, changes, providers, justGenerated }: Readonly<BatchDetailProps>): React.JSX.Element {
   const [comment, setComment] = useState(batch.comment);
   const [filter, setFilter] = useState<"pb" | "tout">("pb");
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(
@@ -88,7 +93,8 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }
       <Card>
         <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Lignes du fichier</CardTitle>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
+            {canCorrect && batch.status !== "rejete" ? <AddLineDialog batchId={batch.id} providers={providers} isAdmin={isAdmin} onDone={(text) => setMessage({ tone: "success", text })} /> : null}
             <Button type="button" size="sm" variant={filter === "pb" ? "default" : "outline"} onClick={() => setFilter("pb")}>
               À vérifier ({analysis.lines.filter((line) => line.severity !== "ok").length})
             </Button>
@@ -139,9 +145,14 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }
                       </td>
                       {canCorrect ? (
                         <td className="px-2 py-2">
-                          {line.sens === "C" && line.severity !== "ok" ? (
-                            <LineRibDialog batchId={batch.id} row={line.row} beneficiaire={`${line.nom} ${line.prenom}`.trim()} current={`${line.banque}${line.agence}${line.compte}${line.cle.padStart(2, "0")}`} />
-                          ) : null}
+                          <div className="flex flex-wrap gap-1">
+                            {line.sens === "C" && line.severity !== "ok" ? (
+                              <LineRibDialog batchId={batch.id} row={line.row} beneficiaire={`${line.nom} ${line.prenom}`.trim()} current={`${line.banque}${line.agence}${line.compte}${line.cle.padStart(2, "0")}`} />
+                            ) : null}
+                            {line.sens === "C" && batch.status !== "rejete" ? (
+                              <RemoveLineDialog batchId={batch.id} row={line.row} beneficiaire={`${line.nom} ${line.prenom}`.trim()} isAdmin={isAdmin} onDone={(text) => setMessage({ tone: "success", text })} />
+                            ) : null}
+                          </div>
                         </td>
                       ) : null}
                     </tr>
@@ -152,6 +163,7 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }
           )}
         </CardContent>
       </Card>
+      <LineChangesPanel batchId={batch.id} changes={changes} isAdmin={isAdmin} locked={batch.status === "valide"} onDone={(tone, text) => setMessage({ tone, text })} />
       <Card>
         <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:pt-5">
           <a href={`/api/virements/${batch.id}/fichier`} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">

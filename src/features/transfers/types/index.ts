@@ -139,3 +139,10 @@ export interface SheetLine {
   problem: "" | "rib" | "cle" | "adr" | "nom" | "choix";
   note: string;
 }
+
+/** Prestataire du référentiel proposé pour ajouter une ligne à un envoi. */
+export interface ProviderChoice {
+  id: string;
+  rib: string;
+  label: string;
+}

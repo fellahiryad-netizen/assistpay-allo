@@ -40,7 +40,7 @@ export default async function BatchPage({
           </Link>
         }
       />
-      <BatchDetail batch={batch} analysis={result.data.analysis} canEdit={result.data.canEdit} isAdmin={result.data.isAdmin} justGenerated={raw.genere === "1"} />
+      <BatchDetail batch={batch} analysis={result.data.analysis} canEdit={result.data.canEdit} isAdmin={result.data.isAdmin} changes={result.data.changes} providers={result.data.providers} justGenerated={raw.genere === "1"} />
     </>
   );
 }

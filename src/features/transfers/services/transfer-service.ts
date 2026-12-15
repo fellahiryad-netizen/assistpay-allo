@@ -1,11 +1,11 @@
 import { db } from "@/lib/db";
 import { readWorkbook, writeWorkbook } from "@/lib/spreadsheet";
 import type { Prisma, ProviderRib, TransferBatch } from "@/generated/prisma/client";
-import { can, requireAccess } from "@/features/access/services/access-rules";
+import { can, requireAccess, requireAdmin } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
-import type { CorrectBatchLineInput, DecideBatchInput, SheetInput, UploadCheckOptions } from "@/features/transfers/schemas";
+import type { CorrectBatchLineInput, DecideBatchInput, DecideLineChangeInput, ProposeLineChangeInput, SheetInput, UploadCheckOptions } from "@/features/transfers/schemas";
 import {
   BANKS,
   DONOR,
@@ -24,7 +24,8 @@ import { analyseTransfer, batchSignature, detectTransferSheet, extractTransferLi
 import { batchProductLabel, onlyRefunds, REFUND_FILE, type RefundRequestLite } from "@/features/transfers/lib/batch-product";
 import { loadRefundRequests } from "@/features/transfers/services/batch-product";
 import { productLabel, readTransferLines, storeTransferLine, type TransferLine } from "@/features/transfers/services/transfer-lines";
-import type { BlockedRibLine, SheetLine, SheetRequest, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
+import { applyLineChange, type BatchChange } from "@/features/transfers/lib/line-change";
+import type { BlockedRibLine, ProviderChoice, SheetLine, SheetRequest, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
 import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { MONTHS_FR, shiftIsoDate, toIsoDate, todayIso } from "@/utils/dates";
@@ -132,8 +133,43 @@ export async function listBatches(actor: AuthUser, year: number | null): Promise
   }
 }
 
+/** Demandes de modification de lignes enregistrées dans un envoi (lecture tolérante). */
+export function readBatchChanges(extra: Prisma.JsonValue): BatchChange[] {
+  const raw = obj(extra).changes;
+  if (!Array.isArray(raw)) return [];
+  const out: BatchChange[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const e = item as Record<string, unknown>;
+    const op = e.op === "ajouter" || e.op === "retirer" ? e.op : null;
+    if (!op || !e.id) continue;
+    const text = (key: string): string => (e[key] === undefined || e[key] === null ? "" : String(e[key]));
+    out.push({
+      id: text("id"),
+      op,
+      statut: e.statut === "valide" || e.statut === "refuse" ? e.statut : "attente",
+      row: Number(e.row) || 0,
+      nom: text("nom"),
+      prenom: text("prenom"),
+      adresse: text("adresse"),
+      rib: text("rib"),
+      montant: Number(e.montant) || 0,
+      motif: text("motif"),
+      parNom: text("parNom"),
+      le: text("le"),
+      decideParNom: text("decideParNom"),
+      decideLe: text("decideLe"),
+      motifRefus: text("motifRefus"),
+    });
+  }
+  return out;
+}
+
 /** Détail d'un envoi avec son contrôle complet. */
-export async function getBatch(actor: AuthUser, id: string): Promise<ActionResult<{ batch: TransferBatchDTO; analysis: TransferAnalysis; canEdit: boolean; isAdmin: boolean }>> {
+export async function getBatch(
+  actor: AuthUser,
+  id: string,
+): Promise<ActionResult<{ batch: TransferBatchDTO; analysis: TransferAnalysis; canEdit: boolean; isAdmin: boolean; changes: BatchChange[]; providers: ProviderChoice[] }>> {
   const guard = requireAccess(actor, "VIR");
   if (!guard.success) return guard;
   const batch = await db.transferBatch.findUnique({ where: { id } });
@@ -145,7 +181,15 @@ export async function getBatch(actor: AuthUser, id: string): Promise<ActionResul
     fileName: batch.fichier,
     selfId: batch.id,
   });
-  return ok({ batch: toBatchDTO(batch, null, await loadRefundRequests()), analysis, canEdit: can(actor, "VIR", "EDIT"), isAdmin: actor.isAdmin });
+  const canEdit = can(actor, "VIR", "EDIT");
+  const providers: ProviderChoice[] =
+    canEdit && batch.status !== "valide"
+      ? knowledge.ribs
+          .filter((rib) => rib.status !== "supprime" && rib.rib && ribValid(rib.rib))
+          .map((rib) => ({ id: rib.id, rib: rib.rib, label: `${rib.noms[0] ?? ""}${rib.wilaya ? ` (${rib.wilaya})` : ""}` }))
+          .sort((a, b) => a.label.localeCompare(b.label, "fr"))
+      : [];
+  return ok({ batch: toBatchDTO(batch, null, await loadRefundRequests()), analysis, canEdit, isAdmin: actor.isAdmin, changes: readBatchChanges(batch.extra), providers });
 }
 
 /**
@@ -383,6 +427,137 @@ export async function correctBatchLine(actor: AuthUser, input: CorrectBatchLineI
   const referential = await registerCorrectedRib(actor, batch, { key: `${parts.banque}${parts.compte}`, rib: after, name: name.toUpperCase(), address: line.adresse, motif: input.motif });
   await logAction(actor, "RIB d'une ligne de virement corrigé", `${batch.ref} – ligne ${line.row} – ${name} : ${before} → ${after} – motif : ${input.motif} – référentiel : ${referential}`);
   return ok({ verdict: analysis.verdict });
+}
+
+/**
+ * Applique une demande d'ajout ou de retrait sur un envoi non validé : lignes, ligne débitrice, total et nombre de virements
+ * sont recalculés, le contrôle est refait et la demande est marquée « validée » dans l'envoi. Pour un retrait, les demandes de paiement
+ * du prestataire sont libérées quand elles peuvent être identifiées sans doute.
+ */
+async function applyChange(actor: AuthUser, batch: TransferBatch, change: BatchChange): Promise<ActionResult<{ released: number }>> {
+  if (batch.status === "valide") return fail("Cet envoi est déjà validé : remettez-le en attente avant de modifier ses lignes.", "CONFLICT");
+  const result = applyLineChange(readTransferLines(batch.lines), change);
+  if (!result.ok) return fail(result.error, "CONFLICT");
+  const knowledge = await loadKnowledge();
+  const analysis = analyseTransfer(result.lines, knowledge, {
+    type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
+    mois: batch.mois,
+    fileName: batch.fichier,
+    selfId: batch.id,
+  });
+  const extra = obj(batch.extra);
+  const now = new Date().toISOString();
+  const changes = readBatchChanges(batch.extra).filter((entry) => entry.id !== change.id);
+  const decided: BatchChange = { ...change, statut: "valide", decideParNom: actor.name, decideLe: now };
+  let released = 0;
+  if (change.op === "retirer" && !extra.partie && Array.isArray(extra.demandes) && extra.demandes.length) {
+    const target = `${change.nom} ${change.prenom}`.replace(/\s+/g, " ").trim();
+    const requests = await db.paymentRequest.findMany({ where: { id: { in: extra.demandes.map(String) } }, select: { id: true, beneficiaire: true, extra: true } });
+    for (const request of requests) {
+      const sent = obj(request.extra).virEnvoi;
+      if (!sent || !String(obj(sent as Prisma.JsonValue).ref ?? "").includes(batch.ref)) continue;
+      if (nameSimilarity(request.beneficiaire, target) < 0.99 || nameSimilarity(target, request.beneficiaire) < 0.99) continue;
+      const { virEnvoi: _removed, ...rest } = obj(request.extra) as Record<string, Prisma.JsonValue>;
+      await db.paymentRequest.update({ where: { id: request.id }, data: { extra: rest as Prisma.InputJsonObject } });
+      released++;
+    }
+  }
+  await db.transferBatch.update({
+    where: { id: batch.id },
+    data: {
+      lines: result.lines.map(storeTransferLine) as Prisma.InputJsonValue,
+      debit: result.credit,
+      credit: result.credit,
+      nb: result.nb,
+      verdict: analysis.verdict,
+      extra: { ...extra, changes: [...changes, decided] } as unknown as Prisma.InputJsonObject,
+    },
+  });
+  const who = `${change.nom} ${change.prenom}`.trim();
+  await logAction(
+    actor,
+    change.op === "ajouter" ? "Ligne ajoutée à un envoi de virements" : "Ligne retirée d'un envoi de virements",
+    `${batch.ref} – ${who} – ${formatDA(change.montant)} – motif : ${change.motif} – demandé par ${change.parNom || actor.name} – nouveau total ${formatDA(result.credit)} (${result.nb} virements)${released ? ` – ${released} demande(s) de paiement libérée(s)` : ""}`,
+  );
+  return ok({ released });
+}
+
+/**
+ * Demande l'ajout (prestataire du référentiel + montant) ou le retrait d'une ligne dans un envoi déjà établi, avec un motif obligatoire.
+ * La demande d'un non-administrateur reste « en attente » : l'envoi ne change qu'après la décision d'un administrateur.
+ * Celle d'un administrateur s'applique tout de suite.
+ */
+export async function proposeLineChange(actor: AuthUser, input: ProposeLineChangeInput): Promise<ActionResult<{ applied: boolean; released: number }>> {
+  const guard = requireAccess(actor, "VIR", "EDIT");
+  if (!guard.success) return guard;
+  const batch = await db.transferBatch.findUnique({ where: { id: input.id } });
+  if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
+  if (batch.status === "valide") return fail("Cet envoi est déjà validé : remettez-le en attente avant de modifier ses lignes.", "CONFLICT");
+  if (batch.status === "rejete") return fail("Cet envoi est rejeté : il ne peut plus être modifié.", "CONFLICT");
+  const lines = readTransferLines(batch.lines);
+  const existing = readBatchChanges(batch.extra);
+  const now = new Date().toISOString();
+  const base = { id: crypto.randomUUID(), statut: "attente" as const, motif: input.motif, parNom: actor.name, le: now, decideParNom: "", decideLe: "", motifRefus: "" };
+  let change: BatchChange;
+  if (input.op === "retirer") {
+    const line = lines.find((item) => item.sens === "C" && item.row === input.row);
+    if (!line) return fail("Ligne de virement introuvable dans cet envoi.", "NOT_FOUND");
+    if (existing.some((entry) => entry.statut === "attente" && entry.op === "retirer" && entry.row === line.row)) return fail("Un retrait est déjà demandé pour cette ligne.", "CONFLICT");
+    change = { ...base, op: "retirer", row: line.row, nom: line.nom, prenom: line.prenom, adresse: line.adresse, rib: `${line.banque}${line.agence}${line.compte}${line.cle.padStart(2, "0")}`, montant: line.montant };
+  } else {
+    const account = await db.providerRib.findUnique({ where: { id: input.ribId } });
+    if (!account || account.status === "supprime") return fail("Prestataire introuvable dans le référentiel.", "NOT_FOUND");
+    if (!ribValid(account.rib)) return fail("Le RIB de ce prestataire est incomplet ou sa clé est fausse : corrigez-le dans le référentiel avant de l'ajouter.", "VALIDATION");
+    const history = await db.transferBatch.findMany({ select: { lines: true } });
+    const names = namesFromHistory(account.key, history) ?? splitName(account.noms[0] ?? "");
+    if (!names.nom) return fail("Ce prestataire n'a pas de nom dans le référentiel.", "VALIDATION");
+    if (existing.some((entry) => entry.statut === "attente" && entry.op === "ajouter" && entry.rib === account.rib)) return fail("Un ajout est déjà demandé pour ce prestataire.", "CONFLICT");
+    change = { ...base, op: "ajouter", row: 0, nom: names.nom, prenom: names.prenom, adresse: account.wilaya.slice(0, 80), rib: account.rib, montant: round2(input.montant) };
+    // Vérifie tout de suite que la ligne peut être ajoutée (pas de doublon de compte).
+    const check = applyLineChange(lines, change);
+    if (!check.ok) return fail(check.error, "CONFLICT");
+  }
+  if (actor.isAdmin) {
+    const applied = await applyChange(actor, batch, change);
+    return applied.success ? ok({ applied: true, released: applied.data.released }) : applied;
+  }
+  await db.transferBatch.update({ where: { id: batch.id }, data: { extra: { ...obj(batch.extra), changes: [...existing, change] } as unknown as Prisma.InputJsonObject } });
+  await logAction(actor, input.op === "ajouter" ? "Ajout d'une ligne demandé" : "Retrait d'une ligne demandé", `${batch.ref} – ${change.nom} ${change.prenom} – ${formatDA(change.montant)} – motif : ${input.motif} – en attente de validation d'un administrateur`);
+  return ok({ applied: false, released: 0 });
+}
+
+/** Décision d'un administrateur sur une demande de modification d'un envoi : validée (appliquée) ou refusée. */
+export async function decideLineChange(actor: AuthUser, input: DecideLineChangeInput): Promise<ActionResult<{ applied: boolean; released: number }>> {
+  const guard = requireAdmin(actor);
+  if (!guard.success) return guard;
+  const batch = await db.transferBatch.findUnique({ where: { id: input.id } });
+  if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
+  const changes = readBatchChanges(batch.extra);
+  const change = changes.find((entry) => entry.id === input.changeId);
+  if (!change) return fail("Demande introuvable.", "NOT_FOUND");
+  if (change.statut !== "attente") return fail("Cette demande a déjà été traitée.", "CONFLICT");
+  if (input.decision === "valider") {
+    const applied = await applyChange(actor, batch, change);
+    return applied.success ? ok({ applied: true, released: applied.data.released }) : applied;
+  }
+  const refused: BatchChange = { ...change, statut: "refuse", decideParNom: actor.name, decideLe: new Date().toISOString(), motifRefus: input.motif ?? "" };
+  await db.transferBatch.update({
+    where: { id: batch.id },
+    data: { extra: { ...obj(batch.extra), changes: [...changes.filter((entry) => entry.id !== change.id), refused] } as unknown as Prisma.InputJsonObject },
+  });
+  await logAction(actor, "Modification d'un envoi refusée", `${batch.ref} – ${change.op === "ajouter" ? "ajout" : "retrait"} de ${change.nom} ${change.prenom} (${formatDA(change.montant)})${input.motif ? ` – motif du refus : ${input.motif}` : ""}`);
+  return ok({ applied: false, released: 0 });
+}
+
+/** Envois qui ont des demandes d'ajout ou de retrait de ligne en attente de la décision d'un administrateur. */
+export async function listPendingChanges(actor: AuthUser): Promise<ActionResult<Array<{ id: string; ref: string; count: number }>>> {
+  const guard = requireAccess(actor, "VIR");
+  if (!guard.success) return guard;
+  const batches = await db.transferBatch.findMany({ where: { status: { not: "rejete" } }, select: { id: true, ref: true, fichier: true, extra: true } });
+  const items = batches
+    .map((batch) => ({ id: batch.id, ref: batch.ref || batch.fichier, count: readBatchChanges(batch.extra).filter((change) => change.statut === "attente").length }))
+    .filter((item) => item.count > 0);
+  return ok(items);
 }
 
 /** Valide, rejette ou met en attente un envoi. Un envoi bloquant ne peut pas être validé. */

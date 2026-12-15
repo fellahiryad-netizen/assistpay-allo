@@ -87,3 +87,30 @@ export type RibQuery = z.infer<typeof ribQuerySchema>;
 /** Suppression d'envois rejetés. */
 export const deleteBatchesSchema = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(200) });
 export type DeleteBatchesInput = z.infer<typeof deleteBatchesSchema>;
+
+/** Demande d'ajout ou de retrait d'une ligne dans un envoi déjà établi (motif obligatoire). */
+export const proposeLineChangeSchema = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("ajouter"),
+    id: z.string().min(1).max(64),
+    ribId: z.string().min(1, "Choisissez le prestataire.").max(64),
+    montant: z.coerce.number().positive("Saisissez le montant du virement.").max(1_000_000_000),
+    motif: z.string().trim().min(5, "Indiquez le motif (au moins quelques mots).").max(300),
+  }),
+  z.object({
+    op: z.literal("retirer"),
+    id: z.string().min(1).max(64),
+    row: z.number().int().min(0).max(100000),
+    motif: z.string().trim().min(5, "Indiquez le motif (au moins quelques mots).").max(300),
+  }),
+]);
+export type ProposeLineChangeInput = z.infer<typeof proposeLineChangeSchema>;
+
+/** Décision d'un administrateur sur une demande de modification d'un envoi. */
+export const decideLineChangeSchema = z.object({
+  id: z.string().min(1).max(64),
+  changeId: z.string().min(1).max(64),
+  decision: z.enum(["valider", "refuser"]),
+  motif: z.string().trim().max(300).optional(),
+});
+export type DecideLineChangeInput = z.infer<typeof decideLineChangeSchema>;

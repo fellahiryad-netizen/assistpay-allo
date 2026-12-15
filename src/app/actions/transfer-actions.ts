@@ -6,23 +6,27 @@ import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-hel
 import {
   correctBatchLineSchema,
   decideBatchSchema,
+  decideLineChangeSchema,
   deleteBatchesSchema,
   matchingSchema,
+  proposeLineChangeSchema,
   ribActionSchema,
   ribSaveSchema,
   sheetSchema,
   uploadCheckSchema,
   type CorrectBatchLineInput,
   type DecideBatchInput,
+  type DecideLineChangeInput,
   type DeleteBatchesInput,
   type MatchingInput,
+  type ProposeLineChangeInput,
   type RibActionInput,
   type RibSaveInput,
   type SheetInput,
 } from "@/features/transfers/schemas";
 import { ribAction, saveRib } from "@/features/transfers/services/rib-service";
 import { rejectMatching, validateExactMatchings, validateMatching } from "@/features/transfers/services/transfer-matching";
-import { checkUploadedFile, computeSheet, correctBatchLine, decideBatch, deleteRejectedBatches, generateSheet } from "@/features/transfers/services/transfer-service";
+import { checkUploadedFile, computeSheet, correctBatchLine, decideBatch, decideLineChange, deleteRejectedBatches, generateSheet, proposeLineChange } from "@/features/transfers/services/transfer-service";
 import type { SheetLine } from "@/features/transfers/types";
 import { fail, type ActionResult } from "@/types";
 
@@ -107,6 +111,20 @@ export async function validateExactMatchingsAction(): Promise<ActionResult<{ val
 /** Supprime des envois rejetés (après confirmation dans l'écran). */
 export async function deleteRejectedBatchesAction(input: DeleteBatchesInput): Promise<ActionResult<{ deleted: number }>> {
   const result = await runAction(deleteBatchesSchema, input, deleteRejectedBatches);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Demande d'ajout ou de retrait d'une ligne dans un envoi déjà établi (en attente de l'administrateur, sauf pour un administrateur). */
+export async function proposeLineChangeAction(input: ProposeLineChangeInput): Promise<ActionResult<{ applied: boolean; released: number }>> {
+  const result = await runAction(proposeLineChangeSchema, input, proposeLineChange);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Décision d'un administrateur sur une demande de modification d'un envoi. */
+export async function decideLineChangeAction(input: DecideLineChangeInput): Promise<ActionResult<{ applied: boolean; released: number }>> {
+  const result = await runAction(decideLineChangeSchema, input, decideLineChange);
   if (result.success) refresh();
   return result;
 }
