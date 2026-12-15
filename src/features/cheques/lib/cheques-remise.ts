@@ -1,6 +1,15 @@
 import { round2 } from "@/utils/amounts";
 
-/** Un chèque remis à la banque, couvrant plusieurs factures qui restent en attente jusqu'au rapprochement du relevé. */
+/** Un des virements d'un virement global à recevoir : son montant et les factures qu'il règle. */
+export interface RemiseLigne {
+  montant: number;
+  invoiceIds: string[];
+}
+
+/**
+ * Un chèque remis à la banque, ou un virement global à recevoir (`mode` = « virement »), couvrant plusieurs factures
+ * qui restent en attente jusqu'au rapprochement du relevé.
+ */
 export interface ChequeRemise {
   id: string;
   /** Numéro du chèque tel que saisi. */
@@ -15,6 +24,20 @@ export interface ChequeRemise {
   status: "remise" | "annule";
   by: string;
   at: string;
+  /** « cheque » (par défaut, anciennes saisies) ou « virement » : le numéro est alors une référence libre. */
+  mode?: "cheque" | "virement";
+  /** Payeur d'un virement global (GAM, TRUST…). */
+  payeur?: string;
+  /** Découpage d'un virement global en plusieurs virements (le relevé peut montrer le global ou chacun d'eux). */
+  lignes?: RemiseLigne[];
+}
+
+/** Écart accepté entre le global d'un virement et la somme de ses factures (arrondis de la banque, au centime). */
+export const VIREMENT_TOLERANCE = 0.02;
+
+/** La somme des factures est-elle égale au global d'un virement (à 2 centimes près) ? */
+export function virementBalanced(global: number, amounts: readonly number[]): boolean {
+  return global > 0 && Math.abs(remiseGap(global, amounts)) <= VIREMENT_TOLERANCE;
 }
 
 /** Clé de comparaison d'un numéro de chèque : les 7 derniers chiffres (au moins 5 chiffres), comme au rapprochement du relevé. */
@@ -39,6 +62,8 @@ export interface RemiseLite {
   numero: string;
   montant: number;
   invoiceIds: string[];
+  mode?: "cheque" | "virement";
+  lignes?: RemiseLigne[];
 }
 
 /**
@@ -47,6 +72,24 @@ export interface RemiseLite {
  */
 export function remiseForLine(line: { sens: string; montant: number; numero: string; libelle: string }, remises: readonly RemiseLite[]): RemiseLite | null {
   if (line.sens !== "CREDIT") return null;
+  const wires = virementForLine(line.montant, remises);
+  if (wires) return wires;
   const lineKeys = new Set<string>([chequeNumberKey(line.numero), ...(line.libelle.match(/\d{5,}/g) ?? []).map(chequeNumberKey)].filter(Boolean));
   return remises.find((remise) => Math.abs(remise.montant - line.montant) <= 0.5 && lineKeys.has(chequeNumberKey(remise.numero))) ?? null;
+}
+
+/**
+ * Virement global à recevoir correspondant à une ligne de crédit : le montant est celui du global (toutes les factures)
+ * ou celui d'un des virements du découpage (ses factures seulement), à 0,50 DA près. Si deux virements attendus portent le même
+ * montant et couvrent des factures différentes, rien n'est choisi à la place de l'utilisateur.
+ */
+export function virementForLine(montant: number, remises: readonly RemiseLite[]): RemiseLite | null {
+  const found: RemiseLite[] = [];
+  for (const remise of remises) {
+    if (remise.mode !== "virement") continue;
+    if (Math.abs(remise.montant - montant) <= 0.5) found.push(remise);
+    else for (const ligne of remise.lignes ?? []) if (Math.abs(ligne.montant - montant) <= 0.5) found.push({ ...remise, montant: ligne.montant, invoiceIds: ligne.invoiceIds });
+  }
+  const keys = new Set(found.map((item) => [...item.invoiceIds].sort().join("|")));
+  return found.length > 0 && keys.size === 1 ? (found[0] ?? null) : null;
 }

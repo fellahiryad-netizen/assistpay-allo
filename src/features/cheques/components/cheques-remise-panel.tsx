@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Banknote, CheckCircle2, ChevronDown, ChevronRight, Plus, Undo2 } from "lucide-react";
-import { cancelChequeRemiseAction, createChequeRemiseAction } from "@/app/actions/cheque-actions";
+import { Banknote, CheckCircle2, Landmark, ChevronDown, ChevronRight, Plus, Undo2 } from "lucide-react";
+import { cancelChequeRemiseAction, createChequeRemiseAction, createVirementRemiseAction } from "@/app/actions/cheque-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { remiseBalanced, remiseGap } from "@/features/cheques/lib/cheques-remise";
+import { remiseGap, remiseBalanced, virementBalanced } from "@/features/cheques/lib/cheques-remise";
 import type { RemiseCandidate, RemiseView } from "@/features/cheques/services/cheque-remise-service";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -171,7 +171,178 @@ function NewChequeDialog({ candidates, today }: Readonly<DialogProps>): React.JS
   );
 }
 
-/** Chèques remis à la banque et factures qu'ils couvrent, en attente du rapprochement du relevé. */
+
+function NewVirementDialog({ candidates, today }: Readonly<DialogProps>): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [payeur, setPayeur] = useState("");
+  const [reference, setReference] = useState("");
+  const [montant, setMontant] = useState("");
+  const [date, setDate] = useState(today);
+  const [client, setClient] = useState("");
+  const [search, setSearch] = useState("");
+  /** Facture cochée → numéro du virement (1 par défaut) quand le global est découpé. */
+  const [picked, setPicked] = useState<ReadonlyMap<string, number>>(new Map());
+
+  const clients = useMemo(() => [...new Set(candidates.map((item) => item.tiers))].sort((a, b) => a.localeCompare(b, "fr")), [candidates]);
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return candidates.filter((item) => (!client || item.tiers === client) && (!needle || `${item.tiers} ${item.numero} ${item.libelle}`.toLowerCase().includes(needle)));
+  }, [candidates, client, search]);
+  const global = parseAmount(montant);
+  const chosen = candidates.filter((item) => picked.has(item.id));
+  const amounts = chosen.map((item) => item.montant);
+  const total = Math.round(amounts.reduce((sum, amount) => sum + amount, 0) * 100) / 100;
+  const gap = remiseGap(global, amounts);
+  const balanced = virementBalanced(global, amounts);
+  const groups = [...new Set(chosen.map((item) => picked.get(item.id) ?? 1))].sort((a, b) => a - b);
+
+  function toggle(id: string): void {
+    setPicked((current) => {
+      const next = new Map(current);
+      if (next.has(id)) next.delete(id);
+      else next.set(id, 1);
+      return next;
+    });
+  }
+
+  function setGroup(id: string, group: number): void {
+    setPicked((current) => new Map(current).set(id, Math.max(1, Math.min(30, group || 1))));
+  }
+
+  function submit(): void {
+    setError(null);
+    const lignes = groups.map((group) => ({ invoiceIds: chosen.filter((item) => (picked.get(item.id) ?? 1) === group).map((item) => item.id) }));
+    startTransition(async () => {
+      const result = await createVirementRemiseAction({ payeur, reference, montant: global, dateRemise: date, lignes });
+      if (result.success) {
+        setOpen(false);
+        setPicked(new Map());
+        setMontant("");
+        setReference("");
+        setSearch("");
+      } else setError(result.error);
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Landmark />
+          Virement global à recevoir
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Virement global à recevoir</DialogTitle>
+          <DialogDescription>
+            Les factures cochées restent en attente. Quand le montant arrive sur le relevé, elles sont rapprochées et réglées automatiquement. Si le payeur fait plusieurs virements, donnez à chaque facture le numéro de son virement.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <Field id="vg-payeur" label="Payeur">
+            <Input id="vg-payeur" value={payeur} onChange={(event) => setPayeur(event.target.value)} placeholder="GAM" />
+          </Field>
+          <Field id="vg-ref" label="Référence (facultatif)">
+            <Input id="vg-ref" value={reference} onChange={(event) => setReference(event.target.value)} placeholder="honoraires" />
+          </Field>
+          <Field id="vg-montant" label="Montant global (DA)">
+            <Input id="vg-montant" value={montant} onChange={(event) => setMontant(event.target.value)} inputMode="decimal" placeholder="15498513,39" />
+          </Field>
+          <Field id="vg-date" label="Date annoncée">
+            <Input id="vg-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field id="vg-client" label="Client">
+            <NativeSelect id="vg-client" value={client} onChange={(event) => setClient(event.target.value)}>
+              <option value="">Tous les clients</option>
+              {clients.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field id="vg-search" label="Rechercher une facture">
+            <Input id="vg-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="N°, libellé…" />
+          </Field>
+        </div>
+        <div className="max-h-64 overflow-y-auto rounded-md border">
+          {visible.length === 0 ? (
+            <p className="p-4 text-sm text-muted-foreground">Aucune facture en attente pour cette recherche.</p>
+          ) : (
+            <ul className="divide-y">
+              {visible.map((item) => (
+                <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-muted/50">
+                  <input type="checkbox" id={`vg-${item.id}`} checked={picked.has(item.id)} onChange={() => toggle(item.id)} className="size-4" />
+                  <label htmlFor={`vg-${item.id}`} className="min-w-0 flex-1 cursor-pointer">
+                    <span className="block truncate font-medium">
+                      {item.tiers} · {item.numero || "sans n°"}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {item.libelle} · {formatDate(item.dateFacture)}
+                    </span>
+                  </label>
+                  {picked.has(item.id) ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={picked.get(item.id) ?? 1}
+                      onChange={(event) => setGroup(item.id, Number(event.target.value))}
+                      className="h-8 w-14 rounded-md border border-input bg-card px-2 text-center text-sm"
+                      aria-label={`Numéro du virement pour ${item.numero || item.tiers}`}
+                      title="Numéro du virement"
+                    />
+                  ) : null}
+                  <span className="font-medium tabular-nums">{formatDA(item.montant)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {groups.length > 1 ? (
+          <ul className="rounded-md border p-3 text-xs">
+            {groups.map((group) => {
+              const items = chosen.filter((item) => (picked.get(item.id) ?? 1) === group);
+              return (
+                <li key={group} className="flex justify-between gap-4">
+                  <span>
+                    Virement {group} · {items.length} facture(s)
+                  </span>
+                  <span className="tabular-nums">{formatDA(Math.round(items.reduce((sum, item) => sum + item.montant, 0) * 100) / 100)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        <div className={`rounded-md border p-3 text-sm ${balanced ? "border-success/50 bg-success/10" : "border-warning/50 bg-warning/10"}`} aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {chosen.length} facture(s) cochée(s) · <strong className="tabular-nums">{formatDA(total)}</strong> sur <strong className="tabular-nums">{formatDA(global)}</strong>
+            </span>
+            <span className="font-semibold">{balanced ? "Le compte est bon" : global <= 0 ? "Saisissez le montant global" : gap > 0 ? `Il manque ${formatDA(gap)}` : `${formatDA(Math.abs(gap))} en trop`}</span>
+          </div>
+        </div>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Fermer
+          </Button>
+          <Button onClick={submit} disabled={pending || !balanced || payeur.trim().length < 2}>
+            <Landmark />
+            Enregistrer le virement
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Chèques remis à la banque, virements globaux à recevoir et factures qu'ils couvrent, en attente du rapprochement du relevé. */
 export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Readonly<{ remises: RemiseView[]; candidates: RemiseCandidate[]; canEdit: boolean; today: string }>): React.JSX.Element {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -199,15 +370,20 @@ export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Read
 
   if (shown.length === 0 && !canEdit) return <></>;
   return (
-    <section className="mb-4 rounded-lg border bg-card p-4" aria-label="Chèques en remise">
+    <section className="mb-4 rounded-lg border bg-card p-4" aria-label="Chèques en remise et virements à recevoir">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">Chèques en remise</h2>
+          <h2 className="text-sm font-semibold">Chèques en remise et virements à recevoir</h2>
           <p className="text-xs text-muted-foreground">
-            {open.length > 0 ? `${open.length} chèque(s) en route pour ${formatDA(openTotal)}, en attente du relevé.` : "Aucun chèque en route pour le moment."}
+            {open.length > 0 ? `${open.length} chèque(s) ou virement(s) en route pour ${formatDA(openTotal)}, en attente du relevé.` : "Rien en route pour le moment."}
           </p>
         </div>
-        {canEdit ? <NewChequeDialog candidates={candidates} today={today} /> : null}
+        {canEdit ? (
+          <div className="flex flex-wrap gap-2">
+            <NewVirementDialog candidates={candidates} today={today} />
+            <NewChequeDialog candidates={candidates} today={today} />
+          </div>
+        ) : null}
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {shown.length > 0 ? (
@@ -216,8 +392,8 @@ export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Read
             <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="w-8 px-2 py-2" aria-label="Détail" />
-                <th className="px-2 py-2 text-left">Chèque n°</th>
-                <th className="px-2 py-2 text-left">Banque</th>
+                <th className="px-2 py-2 text-left">Chèque n° / virement</th>
+                <th className="px-2 py-2 text-left">Banque / payeur</th>
                 <th className="px-2 py-2 text-left">Remis le</th>
                 <th className="px-2 py-2 text-left">Par</th>
                 <th className="px-2 py-2 text-right">Factures</th>
@@ -231,12 +407,12 @@ export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Read
                 <tbody key={remise.id} className="border-t">
                   <tr className="cursor-pointer hover:bg-muted/40" onClick={() => toggle(remise.id)}>
                     <td className="px-2 py-2">
-                      <button type="button" className="flex items-center" aria-expanded={isOpen} aria-label={`Détail du chèque ${remise.numero}`} onClick={(event) => { event.stopPropagation(); toggle(remise.id); }}>
+                      <button type="button" className="flex items-center" aria-expanded={isOpen} aria-label={`Détail de ${remise.numero}`} onClick={(event) => { event.stopPropagation(); toggle(remise.id); }}>
                         {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                       </button>
                     </td>
-                    <td className="px-2 py-2 font-semibold">{remise.numero}</td>
-                    <td className="px-2 py-2">{remise.banque || "banque ?"}</td>
+                    <td className="px-2 py-2 font-semibold">{remise.mode === "virement" ? <Landmark className="mr-1 inline size-3" /> : null}{remise.numero}</td>
+                    <td className="px-2 py-2">{remise.mode === "virement" ? remise.payeur || "payeur ?" : remise.banque || "banque ?"}</td>
                     <td className="whitespace-nowrap px-2 py-2">{formatDate(remise.dateRemise)}</td>
                     <td className="px-2 py-2">{remise.by}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{remise.invoices.length}</td>
@@ -267,7 +443,7 @@ export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Read
                           <div className="mt-2 flex justify-end">
                             <Button size="sm" variant="outline" disabled={pending} onClick={() => cancel(remise.id)}>
                               <Undo2 />
-                              Retirer (chèque rejeté ou erreur)
+                              Retirer (rejet ou erreur)
                             </Button>
                           </div>
                         ) : null}

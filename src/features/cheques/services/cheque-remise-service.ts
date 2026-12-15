@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import type { Invoice, Prisma } from "@/generated/prisma/client";
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { chequeNumberKey, remiseBalanced, remiseGap, type ChequeRemise, type RemiseLite } from "@/features/cheques/lib/cheques-remise";
+import { chequeNumberKey, remiseBalanced, remiseGap, virementBalanced, type ChequeRemise, type RemiseLite } from "@/features/cheques/lib/cheques-remise";
 import { readExtra } from "@/features/invoices/services/invoice-extra";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
@@ -139,6 +139,74 @@ export async function createChequeRemise(actor: AuthUser, input: NewRemiseInput)
   }
 }
 
+/** Un virement du découpage d'un virement global : son montant et ses factures. */
+export interface NewVirementLigne {
+  invoiceIds: string[];
+}
+
+/** Données d'un virement global à recevoir. */
+export interface NewVirementInput {
+  payeur: string;
+  reference: string;
+  /** Montant global annoncé par le payeur. */
+  montant: number;
+  /** Date prévue (ou d'exécution annoncée) du virement. */
+  dateRemise: string;
+  /** Groupes de factures : un groupe par virement (un seul groupe si le virement n'est pas découpé). */
+  lignes: NewVirementLigne[];
+}
+
+/**
+ * Enregistre un virement global à recevoir : les factures restent en attente et le relevé les rapprochera tout seul quand le montant
+ * du global (ou d'un des virements du découpage) apparaîtra. La somme des factures doit égaler le global à 2 centimes près.
+ */
+export async function createVirementRemise(actor: AuthUser, input: NewVirementInput): Promise<ActionResult<{ id: string }>> {
+  const guard = requireAccess(actor, "FCLI", "EDIT");
+  if (!guard.success) return guard;
+  try {
+    const ids = input.lignes.flatMap((ligne) => ligne.invoiceIds);
+    if (new Set(ids).size !== ids.length) return fail("Une facture est cochée dans deux virements.", "VALIDATION");
+    if (input.lignes.some((ligne) => ligne.invoiceIds.length === 0)) return fail("Chaque virement doit couvrir au moins une facture.", "VALIDATION");
+    const items = await load();
+    const rows = await db.invoice.findMany({ where: { id: { in: ids } } });
+    if (rows.length !== ids.length) return fail("Une des factures est introuvable.", "NOT_FOUND");
+    const taken = new Set(items.filter((item) => item.status === "remise").flatMap((item) => item.invoiceIds));
+    const bad = rows.find((row) => row.sens !== "CREDIT" || row.status !== "EN_ATTENTE" || taken.has(row.id));
+    if (bad) return fail(`La facture ${bad.numero || bad.tiers} n'est plus disponible (déjà réglée ou déjà dans une remise).`, "CONFLICT");
+    const amountOf = (id: string): number => decimalToNumber(rows.find((row) => row.id === id)?.montant ?? 0);
+    const amounts = ids.map(amountOf);
+    if (!virementBalanced(input.montant, amounts)) {
+      const gap = remiseGap(input.montant, amounts);
+      return fail(`La somme des factures ne correspond pas au global : il ${gap > 0 ? "manque" : "y a en trop"} ${formatDA(Math.abs(gap))}.`, "VALIDATION");
+    }
+    const lignes = input.lignes.map((ligne) => ({ invoiceIds: ligne.invoiceIds, montant: Math.round(ligne.invoiceIds.reduce((sum, id) => sum + amountOf(id), 0) * 100) / 100 }));
+    const remise: ChequeRemise = {
+      id: `cr-${crypto.randomUUID()}`,
+      numero: input.reference.trim() || `Virement ${input.payeur.trim()}`,
+      banque: "",
+      montant: input.montant,
+      dateRemise: input.dateRemise,
+      invoiceIds: ids,
+      status: "remise",
+      by: actor.name,
+      at: new Date().toISOString(),
+      mode: "virement",
+      payeur: input.payeur.trim(),
+      lignes: lignes.length > 1 ? lignes : undefined,
+    };
+    for (const row of rows) {
+      const extra = { ...extraObject(row.extra), chequeRemise: { id: remise.id, numero: remise.numero, banque: "", mode: "virement" } } as Prisma.InputJsonObject;
+      await db.invoice.update({ where: { id: row.id }, data: { extra, updatedById: actor.id } });
+    }
+    await save([remise, ...items]);
+    await logAction(actor, "Virement global à recevoir enregistré", `${remise.payeur} – ${formatDA(remise.montant)} – ${lignes.length} virement(s) – ${rows.length} facture(s) : ${rows.map((row) => row.numero || row.tiers).join(", ")}`);
+    return ok({ id: remise.id });
+  } catch (error) {
+    console.error("[cheques] virement global impossible :", error);
+    return fail("Le virement global n'a pas pu être enregistré.", "DATABASE");
+  }
+}
+
 /** Retire un chèque de la remise (chèque rejeté ou saisi par erreur) : ses factures redeviennent libres. */
 export async function cancelChequeRemise(actor: AuthUser, id: string): Promise<ActionResult<{ id: string }>> {
   const guard = requireAccess(actor, "FCLI", "EDIT");
@@ -157,7 +225,7 @@ export async function cancelChequeRemise(actor: AuthUser, id: string): Promise<A
     }
     remise.status = "annule";
     await save(items);
-    await logAction(actor, "Chèque retiré de la remise", `Chèque ${remise.numero} – ${formatDA(remise.montant)}`);
+    await logAction(actor, remise.mode === "virement" ? "Virement global à recevoir retiré" : "Chèque retiré de la remise", `${remise.mode === "virement" ? `${remise.payeur ?? ""} ${remise.numero}`.trim() : `Chèque ${remise.numero}`} – ${formatDA(remise.montant)}`);
     return ok({ id });
   } catch (error) {
     console.error("[cheques] retrait impossible :", error);
@@ -168,5 +236,5 @@ export async function cancelChequeRemise(actor: AuthUser, id: string): Promise<A
 /** Chèques en remise encore en attente, pour le rapprochement du relevé (usage interne). */
 export async function loadActiveRemises(): Promise<RemiseLite[]> {
   const items = (await load()).filter((item) => item.status === "remise");
-  return items.map((item) => ({ id: item.id, numero: item.numero, montant: item.montant, invoiceIds: item.invoiceIds }));
+  return items.map((item) => ({ id: item.id, numero: item.numero, montant: item.montant, invoiceIds: item.invoiceIds, mode: item.mode, lignes: item.lignes }));
 }

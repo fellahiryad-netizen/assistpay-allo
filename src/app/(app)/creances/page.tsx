@@ -46,7 +46,7 @@ export default async function ReceivablesPage({ searchParams }: Readonly<{ searc
           Créances
         </Link>
         <Link href="/creances?onglet=remise" aria-current={onRemise ? "page" : undefined} className={cn(buttonVariants({ size: "sm", variant: onRemise ? "default" : "outline" }))}>
-          Remise de chèques {enRoute > 0 ? <Badge variant={onRemise ? "muted" : "warning"}>{enRoute}</Badge> : null}
+          Chèques et virements à recevoir {enRoute > 0 ? <Badge variant={onRemise ? "muted" : "warning"}>{enRoute}</Badge> : null}
         </Link>
       </nav>
       {onRemise ? (
