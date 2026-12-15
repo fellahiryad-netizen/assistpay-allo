@@ -48,6 +48,23 @@ export interface TransferAnalysis {
   overMonthly: number;
 }
 
+/** Ligne de virement dont le RIB est incorrect ou bloquant, dans un envoi encore en attente. */
+export interface BlockedRibLine {
+  batchId: string;
+  ref: string;
+  fichier: string;
+  mois: string;
+  annee: number | null;
+  row: number;
+  nom: string;
+  prenom: string;
+  adresse: string;
+  /** RIB lu dans le fichier (20 chiffres). */
+  rib: string;
+  montant: number;
+  issues: string[];
+}
+
 /** Envoi de virements (historique). */
 export interface TransferBatchDTO {
   id: string;

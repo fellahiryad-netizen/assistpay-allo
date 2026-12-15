@@ -24,7 +24,7 @@ import { analyseTransfer, batchSignature, detectTransferSheet, extractTransferLi
 import { batchProductLabel, onlyRefunds, REFUND_FILE, type RefundRequestLite } from "@/features/transfers/lib/batch-product";
 import { loadRefundRequests } from "@/features/transfers/services/batch-product";
 import { productLabel, readTransferLines, storeTransferLine, type TransferLine } from "@/features/transfers/services/transfer-lines";
-import type { SheetLine, SheetRequest, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
+import type { BlockedRibLine, SheetLine, SheetRequest, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
 import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { MONTHS_FR, shiftIsoDate, toIsoDate, todayIso } from "@/utils/dates";
@@ -247,6 +247,46 @@ async function releaseRequests(name: string): Promise<void> {
     const { virEnvoi: _removed, ...rest } = obj(row.extra) as Record<string, Prisma.JsonValue>;
     await db.paymentRequest.update({ where: { id: row.id }, data: { extra: rest as Prisma.InputJsonObject } });
   }
+}
+
+/**
+ * Lignes de virement dont le RIB est incorrect ou bloquant, dans les envois en attente : elles sont signalées dès l'entrée
+ * dans « Virements et RIB », sans avoir à ouvrir chaque envoi.
+ */
+export async function listBlockedRibs(actor: AuthUser): Promise<ActionResult<{ items: BlockedRibLine[]; canEdit: boolean }>> {
+  const guard = requireAccess(actor, "VIR");
+  if (!guard.success) return guard;
+  const canEdit = can(actor, "VIR", "EDIT");
+  const batches = await db.transferBatch.findMany({ where: { status: "attente", verdict: "err" }, orderBy: { updatedAt: "desc" } });
+  if (batches.length === 0) return ok({ items: [], canEdit });
+  const knowledge = await loadKnowledge();
+  const items: BlockedRibLine[] = [];
+  for (const batch of batches) {
+    const analysis = analyseTransfer(readTransferLines(batch.lines), knowledge, {
+      type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
+      mois: batch.mois,
+      fileName: batch.fichier,
+      selfId: batch.id,
+    });
+    for (const line of analysis.lines) {
+      if (line.sens !== "C" || line.severity !== "err") continue;
+      items.push({
+        batchId: batch.id,
+        ref: batch.ref,
+        fichier: batch.fichier,
+        mois: batch.mois,
+        annee: batch.annee,
+        row: line.row,
+        nom: line.nom,
+        prenom: line.prenom,
+        adresse: line.adresse,
+        rib: `${line.banque}${line.agence}${line.compte}${line.cle.padStart(2, "0")}`,
+        montant: line.montant,
+        issues: line.issues.filter((issue) => issue.severity === "err").map((issue) => issue.message),
+      });
+    }
+  }
+  return ok({ items, canEdit });
 }
 
 /**

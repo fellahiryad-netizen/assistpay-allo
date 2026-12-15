@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { Notice } from "@/components/common/notice";
 import { PageHeader } from "@/components/common/page-header";
 import { StateMessage } from "@/components/common/state-message";
 import { TabsNav } from "@/components/common/tabs-nav";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BlockedRibs } from "@/features/transfers/components/blocked-ribs";
 import { BatchHistory, monthRank } from "@/features/transfers/components/batch-history";
 import { DeleteRejected } from "@/features/transfers/components/delete-rejected";
 import { MatchingPanel } from "@/features/transfers/components/matching-panel";
@@ -16,7 +18,7 @@ import { UploadCheck } from "@/features/transfers/components/upload-check";
 import { ribQuerySchema } from "@/features/transfers/schemas";
 import { listRibs } from "@/features/transfers/services/rib-service";
 import { listMatchings } from "@/features/transfers/services/transfer-matching";
-import { listBatches } from "@/features/transfers/services/transfer-service";
+import { listBatches, listBlockedRibs } from "@/features/transfers/services/transfer-service";
 import { MONTHS_FR, todayIso } from "@/utils/dates";
 
 export const metadata: Metadata = { title: "Virements et RIB" };
@@ -35,11 +37,13 @@ export default async function TransfersPage({
   const monthFilter = Number(one(raw.mois) ?? 0) || 0;
   const productFilter = one(raw.produit) ?? "";
   const statusFilter = one(raw.statut) ?? "";
-  const [history, ribs, matchings] = await Promise.all([
+  const [blocked, history, ribs, matchings] = await Promise.all([
+    listBlockedRibs(user),
     tab === "envois" ? listBatches(user, year !== null && Number.isFinite(year) ? year : null) : Promise.resolve(null),
     tab === "rib" ? listRibs(user, ribQuerySchema.parse({ filtre: one(raw.filtre), q: one(raw.q) })) : Promise.resolve(null),
     tab === "envois" ? listMatchings(user) : Promise.resolve(null),
   ]);
+  const blockedCount = blocked.success ? blocked.data.items.length : 0;
   const ribQuery = ribQuerySchema.parse({ filtre: one(raw.filtre), q: one(raw.q) });
   return (
     <>
@@ -53,9 +57,20 @@ export default async function TransfersPage({
           </Link>
         }
       />
+      {blockedCount > 0 && tab !== "blocage" ? (
+        <Notice tone="error" className="mb-3">
+          <strong>
+            {blockedCount} ligne(s) de virement avec un RIB incorrect ou bloquant.
+          </strong>{" "}
+          <Link href="/virements?onglet=blocage" className="font-medium underline">
+            Voir et corriger
+          </Link>
+        </Notice>
+      ) : null}
       <TabsNav
         tabs={[
           { href: "/virements?onglet=envois", label: "Envois", active: tab === "envois" },
+          { href: "/virements?onglet=blocage", label: "RIB à corriger", active: tab === "blocage", count: blockedCount },
           { href: "/virements?onglet=controle", label: "Contrôler un fichier", active: tab === "controle" },
           { href: "/virements?onglet=rib&filtre=a_valider", label: "Référentiel RIB", active: tab === "rib" },
         ]}
@@ -130,6 +145,15 @@ export default async function TransfersPage({
               );
             })()}
           </>
+        )
+      ) : null}
+      {tab === "blocage" ? (
+        !blocked.success ? (
+          <StateMessage kind={blocked.code === "FORBIDDEN" ? "forbidden" : "error"} title="Signalements indisponibles" message={blocked.error} />
+        ) : blocked.data.items.length ? (
+          <BlockedRibs items={blocked.data.items} canEdit={blocked.data.canEdit} />
+        ) : (
+          <StateMessage kind="empty" title="Aucun RIB à corriger" message="Tous les envois en attente ont des RIB corrects." />
         )
       ) : null}
       {tab === "controle" ? <UploadCheck month={MONTHS_FR[Number(today.slice(5, 7)) - 1] ?? "Janvier"} year={Number(today.slice(0, 4))} /> : null}
