@@ -6,7 +6,7 @@ import { cancelChequeRemiseAction, createChequeRemiseAction, createVirementRemis
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -25,13 +25,50 @@ function parseAmount(value: string): number {
   return Number.isFinite(number) ? Math.round(number * 100) / 100 : 0;
 }
 
+type RemiseMode = "cheque" | "virement";
+
 interface DialogProps {
   candidates: RemiseCandidate[];
   today: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  mode: RemiseMode;
+  onModeChange: (mode: RemiseMode) => void;
 }
 
-function NewChequeDialog({ candidates, today }: Readonly<DialogProps>): React.JSX.Element {
+/** Choix « Chèque » ou « Virement » en haut de la fenêtre de remise. */
+function ModeSwitch({ mode, onModeChange }: Readonly<{ mode: RemiseMode; onModeChange: (mode: RemiseMode) => void }>): React.JSX.Element {
+  return (
+    <div className="flex gap-2" role="group" aria-label="Type de remise">
+      <Button type="button" size="sm" variant={mode === "cheque" ? "default" : "outline"} aria-pressed={mode === "cheque"} onClick={() => onModeChange("cheque")}>
+        <Banknote />
+        Chèque
+      </Button>
+      <Button type="button" size="sm" variant={mode === "virement" ? "default" : "outline"} aria-pressed={mode === "virement"} onClick={() => onModeChange("virement")}>
+        <Landmark />
+        Virement
+      </Button>
+    </div>
+  );
+}
+
+/** Bouton unique « Nouvelle remise » : chèque (avec son numéro) ou virement global (sans numéro de chèque). */
+function NewRemiseDialog({ candidates, today }: Readonly<{ candidates: RemiseCandidate[]; today: string }>): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<RemiseMode>("cheque");
+  const shared = { candidates, today, open, onOpenChange: setOpen, mode, onModeChange: setMode };
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        <Plus />
+        Nouvelle remise
+      </Button>
+      {mode === "cheque" ? <NewChequeDialog {...shared} /> : <NewVirementDialog {...shared} />}
+    </>
+  );
+}
+
+function NewChequeDialog({ candidates, today, open, onOpenChange, mode, onModeChange }: Readonly<DialogProps>): React.JSX.Element {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [numero, setNumero] = useState("");
@@ -76,21 +113,16 @@ function NewChequeDialog({ candidates, today }: Readonly<DialogProps>): React.JS
     startTransition(async () => {
       const result = await createChequeRemiseAction({ numero, banque, montant: global, dateRemise: date, invoiceIds: [...picked] });
       if (result.success) {
-        setOpen(false);
+        onOpenChange(false);
         reset();
       } else setError(result.error);
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm">
-          <Plus />
-          Chèque en remise
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <ModeSwitch mode={mode} onModeChange={onModeChange} />
         <DialogHeader>
           <DialogTitle>Mettre un chèque en remise</DialogTitle>
           <DialogDescription>Les factures cochées restent en attente. Elles sont réglées au rapprochement du relevé, à la date de la banque.</DialogDescription>
@@ -158,7 +190,7 @@ function NewChequeDialog({ candidates, today }: Readonly<DialogProps>): React.JS
         </div>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Fermer
           </Button>
           <Button onClick={submit} disabled={pending || !balanced || !numero.trim()}>
@@ -172,8 +204,7 @@ function NewChequeDialog({ candidates, today }: Readonly<DialogProps>): React.JS
 }
 
 
-function NewVirementDialog({ candidates, today }: Readonly<DialogProps>): React.JSX.Element {
-  const [open, setOpen] = useState(false);
+function NewVirementDialog({ candidates, today, open, onOpenChange, mode, onModeChange }: Readonly<DialogProps>): React.JSX.Element {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [payeur, setPayeur] = useState("");
@@ -217,7 +248,7 @@ function NewVirementDialog({ candidates, today }: Readonly<DialogProps>): React.
     startTransition(async () => {
       const result = await createVirementRemiseAction({ payeur, reference, montant: global, dateRemise: date, lignes });
       if (result.success) {
-        setOpen(false);
+        onOpenChange(false);
         setPicked(new Map());
         setMontant("");
         setReference("");
@@ -227,14 +258,9 @@ function NewVirementDialog({ candidates, today }: Readonly<DialogProps>): React.
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
-          <Landmark />
-          Virement global à recevoir
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <ModeSwitch mode={mode} onModeChange={onModeChange} />
         <DialogHeader>
           <DialogTitle>Virement global à recevoir</DialogTitle>
           <DialogDescription>
@@ -329,7 +355,7 @@ function NewVirementDialog({ candidates, today }: Readonly<DialogProps>): React.
         </div>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Fermer
           </Button>
           <Button onClick={submit} disabled={pending || !balanced || payeur.trim().length < 2}>
@@ -378,12 +404,7 @@ export function ChequesRemisePanel({ remises, candidates, canEdit, today }: Read
             {open.length > 0 ? `${open.length} chèque(s) ou virement(s) en route pour ${formatDA(openTotal)}, en attente du relevé.` : "Rien en route pour le moment."}
           </p>
         </div>
-        {canEdit ? (
-          <div className="flex flex-wrap gap-2">
-            <NewVirementDialog candidates={candidates} today={today} />
-            <NewChequeDialog candidates={candidates} today={today} />
-          </div>
-        ) : null}
+        {canEdit ? <NewRemiseDialog candidates={candidates} today={today} /> : null}
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {shown.length > 0 ? (
