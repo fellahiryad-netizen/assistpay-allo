@@ -5,12 +5,13 @@ import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction } from "@/features/journal/services/journal-service";
-import type { DecideBatchInput, SheetInput, UploadCheckOptions } from "@/features/transfers/schemas";
+import type { CorrectBatchLineInput, DecideBatchInput, SheetInput, UploadCheckOptions } from "@/features/transfers/schemas";
 import {
   BANKS,
   DONOR,
   TRANSFER_PRODUCTS,
   accountKey,
+  ribKey,
   ribParts,
   ribValid,
   splitAmount,
@@ -191,6 +192,8 @@ export async function checkUploadedFile(actor: AuthUser, file: TransferFile, opt
 
 /** Met à jour le référentiel RIB à la validation d'un envoi : nouveaux prestataires ajoutés, changements de RIB signalés. */
 async function updateReferential(actor: AuthUser, batch: TransferBatch, analysis: TransferAnalysis): Promise<{ added: number; changes: number }> {
+  const corrections = Array.isArray(obj(batch.extra).corrections) ? (obj(batch.extra).corrections as unknown[]).map((item) => obj(item as Prisma.JsonValue)) : [];
+  const motifFor = (full: string): string => String(corrections.find((item) => String(item.nouveau ?? "") === full)?.motif ?? "");
   let added = 0;
   let changes = 0;
   const seen = new Set<string>();
@@ -209,7 +212,7 @@ async function updateReferential(actor: AuthUser, batch: TransferBatch, analysis
       let status = existing.status;
       const proposed = obj((extra.propose ?? null) as Prisma.JsonValue);
       if (line.kind === "rib" && existing.rib !== full && proposed.rib !== full) {
-        extra.propose = { rib: full, envoi: batch.ref, mois: `${batch.mois} ${batch.annee ?? ""}`.trim(), le: new Date().toISOString(), nom: name, par: actor.id, parNom: actor.name };
+        extra.propose = { rib: full, envoi: batch.ref, mois: `${batch.mois} ${batch.annee ?? ""}`.trim(), le: new Date().toISOString(), nom: name, par: actor.id, parNom: actor.name, motif: motifFor(full) };
         status = "a_valider";
         changes += 1;
       }
@@ -244,6 +247,53 @@ async function releaseRequests(name: string): Promise<void> {
     const { virEnvoi: _removed, ...rest } = obj(row.extra) as Record<string, Prisma.JsonValue>;
     await db.paymentRequest.update({ where: { id: row.id }, data: { extra: rest as Prisma.InputJsonObject } });
   }
+}
+
+/**
+ * Corrige le RIB d'une ligne de virement (C) d'un envoi qui n'est pas encore validé : le nouveau RIB doit avoir 20 chiffres,
+ * une clé exacte et, pour un compte CCP, l'agence 99999. Le motif est obligatoire ; il est gardé dans l'envoi, écrit au journal
+ * et transmis au référentiel RIB, où l'administrateur valide le changement.
+ */
+export async function correctBatchLine(actor: AuthUser, input: CorrectBatchLineInput): Promise<ActionResult<{ verdict: string }>> {
+  const guard = requireAccess(actor, "VIR", "EDIT");
+  if (!guard.success) return guard;
+  const batch = await db.transferBatch.findUnique({ where: { id: input.id } });
+  if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
+  if (batch.status === "valide") return fail("Cet envoi est déjà validé : remettez-le en attente avant de corriger un RIB.", "CONFLICT");
+  const parts = ribParts(input.rib);
+  if (!parts) return fail("Le RIB doit avoir 20 chiffres.", "VALIDATION");
+  if (!BANKS[parts.banque]) return fail(`Code banque ${parts.banque} inconnu.`, "VALIDATION");
+  if (parts.banque === "007" && parts.agence !== "99999") return fail("Un compte CCP a l'agence 99999.", "VALIDATION");
+  const expected = String(ribKey(parts.agence, parts.compte)).padStart(2, "0");
+  if (parts.cle !== expected) return fail(`Clé RIB erronée : ${parts.cle} au lieu de ${expected}.`, "VALIDATION");
+  const lines = readTransferLines(batch.lines);
+  const index = lines.findIndex((line) => line.row === input.row && line.sens === "C");
+  const line = lines[index];
+  if (!line) return fail("Ligne de virement introuvable dans cet envoi.", "NOT_FOUND");
+  const before = `${line.banque}${line.agence}${line.compte}${line.cle.padStart(2, "0")}`;
+  const after = `${parts.banque}${parts.agence}${parts.compte}${parts.cle}`;
+  if (before === after) return fail("Ce RIB est déjà celui de la ligne.", "VALIDATION");
+  const next = lines.map((item, position) => (position === index ? { ...item, banque: parts.banque, agence: parts.agence, compte: parts.compte, cle: parts.cle } : item));
+  const knowledge = await loadKnowledge();
+  const analysis = analyseTransfer(next, knowledge, {
+    type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
+    mois: batch.mois,
+    fileName: batch.fichier,
+    selfId: batch.id,
+  });
+  const name = `${line.nom} ${line.prenom}`.replace(/\s+/g, " ").trim();
+  const extra = obj(batch.extra);
+  const corrections = Array.isArray(extra.corrections) ? extra.corrections : [];
+  await db.transferBatch.update({
+    where: { id: batch.id },
+    data: {
+      lines: next.map(storeTransferLine) as Prisma.InputJsonValue,
+      verdict: analysis.verdict,
+      extra: { ...extra, corrections: [...corrections, { row: line.row, nom: name, ancien: before, nouveau: after, motif: input.motif, par: actor.id, parNom: actor.name, le: new Date().toISOString() }] } as Prisma.InputJsonObject,
+    },
+  });
+  await logAction(actor, "RIB d'une ligne de virement corrigé", `${batch.ref} – ligne ${line.row} – ${name} : ${before} → ${after} – motif : ${input.motif}`);
+  return ok({ verdict: analysis.verdict });
 }
 
 /** Valide, rejette ou met en attente un envoi. Un envoi bloquant ne peut pas être validé. */

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
 import {
+  correctBatchLineSchema,
   decideBatchSchema,
   deleteBatchesSchema,
   matchingSchema,
@@ -11,6 +12,7 @@ import {
   ribSaveSchema,
   sheetSchema,
   uploadCheckSchema,
+  type CorrectBatchLineInput,
   type DecideBatchInput,
   type DeleteBatchesInput,
   type MatchingInput,
@@ -20,7 +22,7 @@ import {
 } from "@/features/transfers/schemas";
 import { ribAction, saveRib } from "@/features/transfers/services/rib-service";
 import { rejectMatching, validateExactMatchings, validateMatching } from "@/features/transfers/services/transfer-matching";
-import { checkUploadedFile, computeSheet, decideBatch, deleteRejectedBatches, generateSheet } from "@/features/transfers/services/transfer-service";
+import { checkUploadedFile, computeSheet, correctBatchLine, decideBatch, deleteRejectedBatches, generateSheet } from "@/features/transfers/services/transfer-service";
 import type { SheetLine } from "@/features/transfers/types";
 import { fail, type ActionResult } from "@/types";
 
@@ -44,6 +46,13 @@ export async function checkTransferFileAction(formData: FormData): Promise<Actio
 /** Validation / rejet / mise en attente d'un envoi. */
 export async function decideBatchAction(input: DecideBatchInput): Promise<ActionResult<{ added: number; changes: number }>> {
   const result = await runAction(decideBatchSchema, input, decideBatch);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Correction du RIB d'une ligne d'un envoi, avec son motif. */
+export async function correctBatchLineAction(input: CorrectBatchLineInput): Promise<ActionResult<{ verdict: string }>> {
+  const result = await runAction(correctBatchLineSchema, input, correctBatchLine);
   if (result.success) refresh();
   return result;
 }

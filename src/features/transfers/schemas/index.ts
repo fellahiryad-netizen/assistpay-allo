@@ -21,6 +21,15 @@ export const decideBatchSchema = z.object({
 });
 export type DecideBatchInput = z.infer<typeof decideBatchSchema>;
 
+/** Correction du RIB d'une ligne d'un envoi : nouveau RIB (20 chiffres) et motif obligatoire. */
+export const correctBatchLineSchema = z.object({
+  id: z.string().min(1).max(64),
+  row: z.number().int().min(0).max(100000),
+  rib: z.string().trim().min(1, "Saisissez le nouveau RIB.").max(40),
+  motif: z.string().trim().min(5, "Indiquez le motif de la correction (au moins quelques mots).").max(300),
+});
+export type CorrectBatchLineInput = z.infer<typeof correctBatchLineSchema>;
+
 /** Rapprochement d'un envoi avec une ligne du relevé. */
 export const matchingSchema = z.object({ batchId: z.string().min(1).max(64), lineId: z.string().min(1).max(64) });
 export type MatchingInput = z.infer<typeof matchingSchema>;

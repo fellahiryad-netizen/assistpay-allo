@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { LineRibDialog } from "@/features/transfers/components/line-rib-dialog";
 import { SeverityBadge } from "@/features/transfers/components/severity-badge";
 import { formatRib } from "@/features/transfers/services/rib";
 import type { TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
@@ -33,6 +34,7 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }
     justGenerated ? { tone: "success", text: `${batch.fichier} généré et téléchargé. Contrôlez-le ci-dessous, puis validez-le pour l'historique.` } : null,
   );
   const [pending, startTransition] = useTransition();
+  const canCorrect = canEdit && batch.status !== "valide";
   const lines = filter === "pb" ? analysis.lines.filter((line) => line.severity !== "ok") : analysis.lines;
 
   function decide(statut: "valide" | "rejete" | "attente"): void {
@@ -109,6 +111,7 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }
                     <th className="px-2 py-2 text-right">Montant</th>
                     <th className="px-2 py-2 text-left">Sens</th>
                     <th className="px-2 py-2 text-left">Contrôle</th>
+                    {canCorrect ? <th className="px-2 py-2 text-left">Action</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -134,6 +137,13 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }
                           ))}
                         </ul>
                       </td>
+                      {canCorrect ? (
+                        <td className="px-2 py-2">
+                          {line.sens === "C" && line.severity !== "ok" ? (
+                            <LineRibDialog batchId={batch.id} row={line.row} beneficiaire={`${line.nom} ${line.prenom}`.trim()} current={`${line.banque}${line.agence}${line.compte}${line.cle.padStart(2, "0")}`} />
+                          ) : null}
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -169,7 +179,7 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, justGenerated }
           ) : null}
         </CardContent>
       </Card>
-      {analysis.verdict === "err" ? <Notice tone="error">Corrigez les lignes bloquantes dans le fichier, puis déposez-le de nouveau pour le contrôler.</Notice> : null}
+      {analysis.verdict === "err" ? <Notice tone="error">Corrigez les lignes bloquantes avec « Corriger le RIB » (motif obligatoire), ou déposez de nouveau le fichier corrigé.</Notice> : null}
       {analysis.overMonthly && !isAdmin ? <Notice tone="warning">Un prestataire dépasse le seuil mensuel : seul un administrateur peut valider cet envoi.</Notice> : null}
     </div>
   );
