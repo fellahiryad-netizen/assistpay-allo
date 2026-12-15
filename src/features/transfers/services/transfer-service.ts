@@ -257,7 +257,7 @@ export async function listBlockedRibs(actor: AuthUser): Promise<ActionResult<{ i
   const guard = requireAccess(actor, "VIR");
   if (!guard.success) return guard;
   const canEdit = can(actor, "VIR", "EDIT");
-  const batches = await db.transferBatch.findMany({ where: { status: "attente", verdict: "err" }, orderBy: { updatedAt: "desc" } });
+  const batches = await db.transferBatch.findMany({ where: { status: "attente" }, orderBy: { updatedAt: "desc" } });
   if (batches.length === 0) return ok({ items: [], canEdit });
   const knowledge = await loadKnowledge();
   const items: BlockedRibLine[] = [];
