@@ -1,0 +1,108 @@
+                                                                                                                                                        GENERALE ASSURANCE
+                                                                                                                                                       MEDITERRANEENNE SPA
+                                                                                Liste des transactions                                                       RADIA BOUDHAR
+                                                                                                                                                       Imprimé le : 15/12/2026 11:49
+
+
+
+
+    DETAILS DE L'INSTRUCTION
+    DONNEUR D'ORDRE
+    Nom                                        GENERALE ASSURANCE MEDITERRANEENNE SPA
+    Adresse                                    RUE MOHAMED BOUDIAF CENTRE COMMERCI
+                                               AL EL QODS CHERAGA16014 ALGER
+    Pays                                       ALGERIE
+
+    COMPTE DONNEUR D'ORDRE
+    Nom du compte                              GAM SPA
+    Numéro de compte                           07000-000370-001-82-DZD DZD
+    Nom de la banque                           BNP PARIBAS EL DJAZAIR
+    Code BIC                                   BNPADZALXXX
+    Adresse de la banque                       03.1 , LOT 1 BAB EZZOUAR QUARTIER D
+                                               'AFFAIRES D'ALGER 16024 ALGIERS
+    Pays de la banque                          ALGERIE
+
+    DATE ET MONTANT TOTAL
+    Date d'exécution                           15/12/2026
+    Montant                                    15 498 513,39 DZD
+    Transactions                               10
+    Référence client                           honoraires
+    Statut                                     Partiellement achevé
+
+    MÉTHODE
+    Méthode de paiement                        Paiement normal
+    Canal                                      User-Defined Payment
+    Frais                                      OUR
+    Comptabilisation                           Global
+    Nom du fichier                             DEFAULT BANK TEMPLATE 10-12-26 30.xlsx
+
+
+    CALENDRIER D'INSTRUCTION
+     1                                  2                                   3                                  4                                   5
+    INITIÉ                            VÉRIFIÉ                             MODIFIÉ                            MODIFIÉ                            1ER AUTORISÉ
+    10/12/2026 15h50                  10/12/2026 15h50                    14/12/2026 12h30                   15/12/2026 09h10                   15/12/2026 09h10
+    RADIA BOUDHAR                     RADIA BOUDHAR                       Ahmed HADJ MAHAMED                 Ahmed HADJ MAHAMED                 Ahmed HADJ MAHAMED
+
+
+     6
+    2ÈME AUTORISÉ                     PARTIELLEMENT ACHEVÉ
+    15/12/2026 09h24
+    SALIM BRIKI
+
+
+    LISTE DES TRANSACTIONS
+                                                     Compte de la
+ID de transaction         Contrepartie               contrepartie                 BIC contrepartie                        Montant Devise                               Statut
+                                                     03200001273785120                                                                                                 En cours de
+AB90000001000001          ALLO ASSISTANCE                                         AGUBDZALXXX                        11 101 511,79      DZD
+                                                     890                                                                                                               traitement
+                                                     03200001273785120
+AB90000001000002          ALLO ASSISTANCE                                         AGUBDZALXXX                            825 782,65 DZD                                Exécuté
+                                                     890
+                                                     03200001273785120
+AB90000001000003          ALLO ASSISTANCE                                         AGUBDZALXXX                            254 367,03 DZD                                Exécuté
+                                                     890
+                                                     03200001273785120
+AB90000001000004          ALLO ASSISTANCE                                         AGUBDZALXXX                            119 521,67 DZD                                Exécuté
+                                                     890
+                                                     03200001273785120
+AB90000001000005          ALLO ASSISTANCE                                         AGUBDZALXXX                            332 539,68 DZD                                Exécuté
+                                                     890
+                                                     03200001273785120
+AB90000001000006          ALLO ASSISTANCE                                         AGUBDZALXXX                             89 169,87     DZD                            Exécuté
+                                                     890
+                                                     03200001273785120
+AB90000001000007          ALLO ASSISTANCE                                         AGUBDZALXXX                             79 283,75     DZD                            Exécuté
+                                                     890
+
+
+
+
+   BNP Paribas - S.A. au capital de 2 499 597 122 euros - Siège social : 16, boulevard des Italiens - 75009 Paris - Immatriculée sous le n° 662 042 449 R.C.S. Paris                 1/2
+                                Identifiant C.E. FR76 662 042 449 - ORIAS n° 07 022 735 – Code APE : n° 651 C - www.bnpparibas.com
+                                                                                                                                                       GENERALE ASSURANCE
+                                                                                                                                                      MEDITERRANEENNE SPA
+                                                                              Liste des transactions                                                        RADIA BOUDHAR
+                                                                                                                                                       Imprimé le : 15/12/2026 11:49
+
+
+
+
+                                                     Compte de la
+ID de transaction         Contrepartie               contrepartie                BIC contrepartie                         Montant Devise                               Statut
+                                                     03200001273785120                                                                                                 En cours de
+AB90000001000008          ALLO ASSISTANCE                                        AGUBDZALXXX                           1 542 311,90 DZD
+                                                     890                                                                                                               traitement
+                                                     03200001273785120                                                                                                 En cours de
+AB90000001000009          ALLO ASSISTANCE                                        AGUBDZALXXX                           1 052 743,96 DZD
+                                                     890                                                                                                               traitement
+                                                     03200001273785120
+AB90000001000010          ALLO ASSISTANCE                                        AGUBDZALXXX                             101 281,09 DZD                                Exécuté
+                                                     890
+
+
+
+
+   BNP Paribas - S.A. au capital de 2 499 597 122 euros - Siège social : 16, boulevard des Italiens - 75009 Paris - Immatriculée sous le n° 662 042 449 R.C.S. Paris                 2/2
+                                Identifiant C.E. FR76 662 042 449 - ORIAS n° 07 022 735 – Code APE : n° 651 C - www.bnpparibas.com
+
