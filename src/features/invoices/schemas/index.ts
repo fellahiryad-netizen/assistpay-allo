@@ -80,6 +80,10 @@ export const invoiceInputSchema = z
     if (value.status === "REGLE" && !value.dateOperation) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateOperation"], message: "Date de règlement requise pour une facture réglée." });
     }
+    /* Une facture TPA à un partenaire porte le nom de la compagnie qui paie (GAM ASSURANCE, TRUST ASSURANCE…), jamais Allo Assistance. */
+    if (value.sens === "CREDIT" && /\btpa\b/i.test(value.categorie) && !/prestataire/i.test(value.categorie) && /^allo\s*assist/i.test(value.tiers.trim())) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["tiers"], message: "Pour une facture TPA, indiquez la compagnie qui paie (GAM ASSURANCE, TRUST ASSURANCE…) comme client, pas Allo Assistance." });
+    }
     if (!value.dateFacture && !value.dateOperation) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateFacture"], message: "Indiquez au moins la date de facture." });
     }
