@@ -1,6 +1,7 @@
 import type { TreasuryComputation } from "@/features/treasury/lib/compute";
 import type { IssuedCheque } from "@/features/treasury/lib/circulation";
 import type { HrDateAnomaly, LedgerGap } from "@/features/treasury/lib/controls";
+import type { PendingSuspect } from "@/features/treasury/lib/pending-check";
 import type { FreshnessLevel } from "@/features/treasury/lib/balance-state";
 import type { Suggestion } from "@/features/treasury/lib/duplicates";
 import type { RequestInput } from "@/features/treasury/lib/payables";
@@ -68,6 +69,8 @@ export interface ControlsView {
   chequesToVerify: IssuedCheque[];
   /** Factures en attente portant un numéro de chèque (déjà comptées dans le reste à payer, jamais en circulation). */
   pendingWithCheque: number;
+  /** Factures en attente qui semblent déjà réglées ou saisies deux fois (à vérifier à la main). */
+  pendingSuspects: PendingSuspect[];
   /** Trous de plus de 7 jours dans le relevé. */
   gaps: string[];
   checks: { formula: boolean; lastLine: boolean; chain: boolean } | null;

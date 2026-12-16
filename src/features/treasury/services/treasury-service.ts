@@ -9,6 +9,7 @@ import { computeTreasury } from "@/features/treasury/lib/compute";
 import { hrDateAnomalies, ledgerGap } from "@/features/treasury/lib/controls";
 import { findDuplicates, suggestFor } from "@/features/treasury/lib/duplicates";
 import type { PendingInvoiceInput, RequestInput } from "@/features/treasury/lib/payables";
+import { suspectPendingInvoices, type LotPayment } from "@/features/treasury/lib/pending-check";
 import { delayStats, expectedCollections, type PendingReceivable, type SettledInput } from "@/features/treasury/lib/receivables";
 import { activeScenario } from "@/features/treasury/lib/scenario-state";
 import { parseActive, parseScenarios, parseSettings, parseSolde } from "@/features/treasury/lib/store-parse";
@@ -73,7 +74,7 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
       if (channel === "export") return;
       await logAction(actor, CHANNEL_ACTIONS[channel], active ? `mode simulation : scénario « ${active.nom} » (${active.lignes.length} ligne(s))` : "situation réelle", true);
     };
-    const emptyControls: ControlsView = { ledger: null, unmatched: { debitCount: 0, debitTotal: 0, creditCount: 0, creditTotal: 0 }, posterior: { count: 0, total: 0 }, hrAnomalies: [], hrAnomaliesTotal: 0, chequesToVerify: [], pendingWithCheque: 0, gaps: [], checks: null };
+    const emptyControls: ControlsView = { ledger: null, unmatched: { debitCount: 0, debitTotal: 0, creditCount: 0, creditTotal: 0 }, posterior: { count: 0, total: 0 }, hrAnomalies: [], hrAnomaliesTotal: 0, chequesToVerify: [], pendingWithCheque: 0, pendingSuspects: [], gaps: [], checks: null };
     if (!resolved) {
       await logConsultation();
       return ok({ ...base, balance: null, duplicates: null, computation: null, active: null, cheques: [], controls: emptyControls, requestsWithoutInvoice: [] });
@@ -184,6 +185,29 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
     const unmatchedCredit = sum(unmatchedSums, "CREDIT");
     const unmatchedDebit = sum(unmatchedSums, "DEBIT");
     const anomalies = hrDateAnomalies(hrRows.map((row) => ({ id: row.id, nature: row.nature, libelle: row.libelle || row.beneficiaire, montant: dec(row.montant), date: toIsoDate(row.date) })), today);
+    const supplierPending = pendingRows.filter((row) => row.sens === "DEBIT" && /PRESTATAIRE/.test(row.categorie.toUpperCase()));
+    const oldestPending = supplierPending.map((row) => toIsoDate(row.dateFacture)).filter((date): date is string => date !== null).sort()[0] ?? null;
+    const since = dateOf(shiftIsoDate(oldestPending ?? today, -45));
+    const [settledSupplier, validatedLots, recentDebits] = await Promise.all([
+          db.invoice.findMany({ where: { sens: "DEBIT", status: "REGLE", archived: false, payroll: false, categorie: { contains: "restataire", mode: "insensitive" }, dateOperation: { gte: since } }, select: { numero: true, tiers: true, montant: true } }),
+          db.transferBatch.findMany({ where: { status: "valide", updatedAt: { gte: since } }, select: { ref: true, lines: true, updatedAt: true } }),
+          db.bankStatementLine.findMany({ where: { sens: "DEBIT", date: { gte: since } }, select: { libelle: true, montant: true, date: true } }),
+    ]);
+    const lotPayments: LotPayment[] = validatedLots.flatMap((lot): LotPayment[] =>
+      Array.isArray(lot.lines)
+        ? (lot.lines as unknown[]).flatMap((raw): LotPayment[] => {
+            if (!Array.isArray(raw) || raw[9] !== "C") return [];
+            const montant = Number(raw[8]);
+            return Number.isFinite(montant) && montant > 0 ? [{ ref: lot.ref, name: `${String(raw[5] ?? "")} ${String(raw[6] ?? "")}`.trim(), montant, date: toIsoDate(lot.updatedAt) ?? "" }] : [];
+          })
+        : [],
+    );
+    const pendingSuspects = suspectPendingInvoices(
+      supplierPending.map((row) => ({ id: row.id, numero: row.numero, tiers: row.tiers, montant: dec(row.montant), date: toIsoDate(row.dateFacture) })),
+      settledSupplier.map((row) => ({ numero: row.numero, tiers: row.tiers, montant: dec(row.montant) })),
+      lotPayments,
+      recentDebits.map((row) => ({ libelle: row.libelle, montant: dec(row.montant), date: toIsoDate(row.date) ?? "" })),
+    );
     const controls: ControlsView = {
       ledger: solde.current && resolved.source === "releve" && crmCredit.count + crmDebit.count > 0 ? { ...ledgerGap(solde.current.balance, solde.current.opening, crmCredit.total, crmDebit.total), crmLines: crmCredit.count + crmDebit.count } : null,
       unmatched: { debitCount: unmatchedDebit.count, debitTotal: unmatchedDebit.total, creditCount: unmatchedCredit.count, creditTotal: unmatchedCredit.total },
@@ -192,6 +216,7 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
       hrAnomaliesTotal: anomalies.length,
       chequesToVerify: cheques.toVerify,
       pendingWithCheque: pendingRows.filter((row) => row.cheque.trim() !== "").length,
+      pendingSuspects,
       gaps: solde.current?.gaps ?? [],
       checks: solde.current?.checks ?? null,
     };

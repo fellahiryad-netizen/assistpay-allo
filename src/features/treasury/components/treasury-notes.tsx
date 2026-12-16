@@ -67,6 +67,20 @@ export function ControlsBlock({ controls }: Readonly<{ controls: ControlsView }>
             <b>{controls.pendingWithCheque} facture{controls.pendingWithCheque > 1 ? "s" : ""} en attente portent un numéro de chèque :</b> elles restent dans le reste à payer (jamais comptées en circulation).
           </p>
         ) : null}
+        {controls.pendingSuspects.length > 0 ? (
+          <div>
+            <p>
+              <b>{controls.pendingSuspects.length} facture{controls.pendingSuspects.length > 1 ? "s" : ""} prestataire en attente semble{controls.pendingSuspects.length > 1 ? "nt" : ""} déjà réglée{controls.pendingSuspects.length > 1 ? "s" : ""} ou saisie{controls.pendingSuspects.length > 1 ? "s" : ""} deux fois :</b> à vérifier avant tout paiement. Elles sont encore comptées dans le reste à payer.
+            </p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {controls.pendingSuspects.slice(0, 15).map((item) => (
+                <li key={item.ids.join("-")}>
+                  {item.tiers} : {item.numeros.join(" + ")} ({formatDA(item.montant)}). {item.detail}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {controls.gaps.length > 0 ? <p>Trous de plus de 7 jours dans le relevé : {controls.gaps.join(" ; ")}.</p> : null}
         <div>
           <p>
