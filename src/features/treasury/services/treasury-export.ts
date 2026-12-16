@@ -79,12 +79,12 @@ export async function exportTreasury(actor: AuthUser, query: TreasuryQuery): Pro
 
   const schedule: SheetToWrite = {
     name: "Échéancier",
-    widths: [12, 34, 44, 30, 18, 24, 20],
+    widths: [12, 34, 44, 30, 18, 24, 20, 14, 18],
     moneyCols: [4, 6],
     rows: [
       ...(active ? [[simulated], []] : []),
-      ["Date prévue", "Bénéficiaire", "Libellé", "Nature", "Montant (DA)", "Source", "Solde après paiement (DA)"],
-      ...computation.schedule.map((row) => [day(row.date), row.beneficiaire, row.libelle, NATURE_LABELS[row.nature], row.montant, `${SOURCE_LABELS[row.source]}${row.source === "simulation" ? (row.certain ? " (montant certain)" : " (estimation)") : ""}`, row.balanceAfter]),
+      ["Date prévue", "Bénéficiaire", "Libellé", "Nature", "Montant (DA)", "Source", "Solde après paiement (DA)", "Date de la demande", "Demande de paiement"],
+      ...computation.schedule.map((row) => [day(row.date), row.beneficiaire, row.libelle, NATURE_LABELS[row.nature], row.montant, `${SOURCE_LABELS[row.source]}${row.source === "simulation" ? (row.certain ? " (montant certain)" : " (estimation)") : ""}`, row.balanceAfter, row.demande?.date ? day(row.demande.date) : "", row.demande?.ref ?? ""]),
       [],
       ["Totaux par nature", "", "", "", "Montant (DA)"],
       ...computation.byNature.map((row) => [row.label, "", `${row.count} paiement(s)`, "", row.total]),

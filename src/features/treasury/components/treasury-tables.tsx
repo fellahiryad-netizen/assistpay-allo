@@ -29,6 +29,7 @@ export function ScheduleTable({ computation, requestsIncluded }: Readonly<{ comp
                 <TableHead>Date prévue</TableHead>
                 <TableHead>Bénéficiaire</TableHead>
                 <TableHead className="hidden md:table-cell">Nature</TableHead>
+                <TableHead className="hidden lg:table-cell">Demande de paiement</TableHead>
                 <TableHead className="text-right">Montant</TableHead>
                 <TableHead className="hidden sm:table-cell">Source</TableHead>
                 <TableHead className="text-right">Solde après</TableHead>
@@ -37,7 +38,7 @@ export function ScheduleTable({ computation, requestsIncluded }: Readonly<{ comp
             <TableBody>
               {computation.schedule.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-6 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-6 text-center text-muted-foreground">
                     Aucun paiement à venir.
                   </TableCell>
                 </TableRow>
@@ -50,6 +51,16 @@ export function ScheduleTable({ computation, requestsIncluded }: Readonly<{ comp
                     <span className="block text-xs text-muted-foreground md:hidden">{NATURE_LABELS[row.nature]}</span>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">{NATURE_LABELS[row.nature]}</TableCell>
+                  <TableCell className="hidden whitespace-nowrap lg:table-cell">
+                    {row.demande ? (
+                      <>
+                        <span className="font-medium">{row.demande.date ? formatDate(row.demande.date) : "sans date"}</span>
+                        <span className="block text-xs text-muted-foreground">{row.demande.ref}</span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap text-right tabular-nums">{formatDA(row.montant)}</TableCell>
                   <TableCell className="hidden sm:table-cell">
                     {SOURCES[row.source]}
@@ -61,7 +72,7 @@ export function ScheduleTable({ computation, requestsIncluded }: Readonly<{ comp
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell colSpan={3} className="font-bold">
+                <TableCell colSpan={4} className="font-bold">
                   Total à payer
                 </TableCell>
                 <TableCell className="text-right font-bold tabular-nums">{formatDA(computation.totalToPay)}</TableCell>

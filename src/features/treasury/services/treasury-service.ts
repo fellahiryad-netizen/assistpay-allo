@@ -8,7 +8,7 @@ import { chequeDigits, chequesInCirculation, type IssuedCheque } from "@/feature
 import { computeTreasury } from "@/features/treasury/lib/compute";
 import { hrDateAnomalies, ledgerGap } from "@/features/treasury/lib/controls";
 import { findDuplicates, suggestFor } from "@/features/treasury/lib/duplicates";
-import type { PendingInvoiceInput, RequestInput } from "@/features/treasury/lib/payables";
+import type { PayDemande, PendingInvoiceInput, RequestInput } from "@/features/treasury/lib/payables";
 import { suspectPendingInvoices, type LotPayment } from "@/features/treasury/lib/pending-check";
 import { delayStats, expectedCollections, type PendingReceivable, type SettledInput } from "@/features/treasury/lib/receivables";
 import { activeScenario } from "@/features/treasury/lib/scenario-state";
@@ -84,7 +84,7 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
     const openingDate = solde.current?.openingDate ?? null;
     const yearStart = `${today.slice(0, 4)}-01-01`;
     const dateOf = (iso: string): Date => new Date(`${iso}T00:00:00Z`);
-    const [pendingRows, receivableRows, settledRows, batches, requests, hrRows, coverage, crmSums, unmatchedSums, posteriorSums] = await Promise.all([
+    const [pendingRows, receivableRows, settledRows, batches, requests, hrRows, coverage, crmSums, unmatchedSums, posteriorSums, linkedRequests] = await Promise.all([
       db.invoice.findMany({ where: { sens: "DEBIT", status: "EN_ATTENTE", payroll: false, archived: false } }),
       db.invoice.findMany({ where: { sens: "CREDIT", status: "EN_ATTENTE", payroll: false, archived: false } }),
       db.invoice.findMany({ where: { sens: "CREDIT", status: "REGLE", archived: false, dateOperation: { gte: dateOf(yearStart) } }, select: { categorie: true, libelle: true, tiers: true, dateFacture: true, dateOperation: true } }),
@@ -95,6 +95,7 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
       openingDate ? db.bankStatementLine.groupBy({ by: ["sens"], where: { date: { gte: dateOf(openingDate), lte: dateOf(balanceDate) } }, _sum: { montant: true }, _count: { _all: true } }) : Promise.resolve([]),
       db.bankStatementLine.groupBy({ by: ["sens"], where: { status: "A_TRAITER" }, _sum: { montant: true }, _count: { _all: true } }),
       db.bankStatementLine.groupBy({ by: ["sens"], where: { date: { gt: dateOf(balanceDate) } }, _sum: { montant: true }, _count: { _all: true } }),
+      db.paymentRequest.findMany({ where: { archived: false, NOT: { invoiceIds: { isEmpty: true } } }, select: { ref: true, date: true, invoiceIds: true } }),
     ]);
     const coverageStart = toIsoDate(coverage._min.date);
     // Tout enregistrement avec un numéro d'au moins 4 chiffres et un mode autre que virement est un chèque (RH comme factures fournisseurs réglées).
@@ -121,9 +122,18 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
     ];
     const cheques = chequesInCirculation(issued, sources.debits, today, coverageStart);
 
+    // Demande de paiement de chaque facture (la plus récente si plusieurs) : repère pour retrouver la créance.
+    const demandeOf = new Map<string, PayDemande>();
+    for (const request of linkedRequests) {
+      const date = toIsoDate(request.date);
+      for (const invoiceId of request.invoiceIds) {
+        const known = demandeOf.get(invoiceId);
+        if (!known || (date ?? "") > (known.date ?? "")) demandeOf.set(invoiceId, { ref: request.ref, date });
+      }
+    }
     const pendingInvoices: PendingInvoiceInput[] = pendingRows.map((row) => {
       const payable = toPayable(row);
-      return { id: row.id, numero: row.numero, tiers: row.tiers, categorie: row.categorie, libelle: row.libelle, dateFacture: toIsoDate(row.dateFacture), remaining: remaining(payable) };
+      return { id: row.id, numero: row.numero, tiers: row.tiers, categorie: row.categorie, libelle: row.libelle, dateFacture: toIsoDate(row.dateFacture), remaining: remaining(payable), demande: demandeOf.get(row.id) ?? demandeOf.get(row.legacyId) ?? null };
     });
     const receivables: PendingReceivable[] = receivableRows.map((row) => ({ id: row.id, numero: row.numero, categorie: row.categorie, libelle: row.libelle, tiers: row.tiers, dateFacture: toIsoDate(row.dateFacture), remaining: remaining(toPayable(row)) }));
     const settled: SettledInput[] = settledRows.map((row) => ({ categorie: row.categorie, libelle: row.libelle, tiers: row.tiers, dateFacture: toIsoDate(row.dateFacture), dateOperation: toIsoDate(row.dateOperation) }));

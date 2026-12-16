@@ -131,6 +131,7 @@ export function TreasuryPrint({ view }: Readonly<{ view: TreasuryView }>): React
             <th>Date</th>
             <th>Bénéficiaire</th>
             <th>Nature</th>
+            <th>Demande de paiement</th>
             <th className="num">Montant</th>
             <th>Source</th>
             <th className="num">Solde après</th>
@@ -142,6 +143,7 @@ export function TreasuryPrint({ view }: Readonly<{ view: TreasuryView }>): React
               <td>{formatDate(row.date)}</td>
               <td>{row.beneficiaire}</td>
               <td>{NATURE_LABELS[row.nature]}</td>
+              <td>{row.demande ? `${row.demande.date ? formatDate(row.demande.date) : "sans date"} · ${row.demande.ref}` : "—"}</td>
               <td className="num">{formatDA(row.montant)}</td>
               <td>{SOURCES[row.source]}</td>
               <td className="num">{formatDA(row.balanceAfter)}</td>

@@ -63,6 +63,15 @@ export interface PayableItem {
   certain: boolean;
   /** Ancienneté de la facture en jours, ou null. */
   ageDays: number | null;
+  /** Demande de paiement liée à la facture (référence et date d'établissement), ou null. */
+  demande?: PayDemande | null;
+}
+
+/** Demande de paiement qui a lancé le règlement d'une facture. */
+export interface PayDemande {
+  ref: string;
+  /** Date d'établissement `AAAA-MM-JJ`, ou null si la demande n'est pas datée. */
+  date: string | null;
 }
 
 /** Facture fournisseur en attente, réduite aux champs utiles. */
@@ -75,6 +84,8 @@ export interface PendingInvoiceInput {
   dateFacture: string | null;
   /** Reste à payer (fonction `remaining` de invoice-balance.ts). */
   remaining: number;
+  /** Demande de paiement liée, si elle existe. */
+  demande?: PayDemande | null;
 }
 
 /** Transforme les factures en attente en paiements à venir (les restes nuls sont écartés). */
@@ -91,6 +102,7 @@ export function invoiceItems(invoices: readonly PendingInvoiceInput[], date: str
       source: "facture" as const,
       certain: true,
       ageDays: invoice.dateFacture ? Math.max(0, daysBetween(invoice.dateFacture, today)) : null,
+      demande: invoice.demande ?? null,
     }));
 }
 
