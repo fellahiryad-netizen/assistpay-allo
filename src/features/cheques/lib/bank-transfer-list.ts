@@ -33,7 +33,8 @@ export function parseBankTransferList(text: string): BankTransferList | null {
   if (cut < 0) return null;
   const head = flat.slice(0, cut);
   const body = flat.slice(cut);
-  const totalMatch = /Montant[^\S\n]+(\d{1,3}(?:[   ]\d{3})*,\d{2})\s*DZD/i.exec(head);
+  /* Selon l'outil d'extraction, « Montant » et sa valeur sont sur la même ligne ou séparés : à défaut, le premier montant en DZD avant la liste est le total. */
+  const totalMatch = /Montant[^\S\n]+(\d{1,3}(?:[   ]\d{3})*,\d{2})\s*DZD/i.exec(head) ?? new RegExp(AMOUNT.source).exec(head);
   if (!totalMatch?.[1]) return null;
   const total = toNumber(totalMatch[1]);
   const montants = [...body.matchAll(AMOUNT)].map((match) => toNumber(match[1] ?? "")).filter((value) => value > 0);
@@ -41,10 +42,11 @@ export function parseBankTransferList(text: string): BankTransferList | null {
   const count = Number(/Transactions[^\S\n]+(\d+)/i.exec(head)?.[1] ?? 0);
   const dateMatch = /Date d['’]ex[ée]cution[^\S\n]+(\d{2})\/(\d{2})\/(\d{4})/i.exec(head);
   const payeur = /Nom du compte[^\S\n]+(.+)/i.exec(head)?.[1]?.trim() ?? /DONNEUR D['’]ORDRE\s+Nom[^\S\n]+(.+)/i.exec(head)?.[1]?.trim() ?? "";
+  const payeurOk = /^(du|de|d')\s/i.test(payeur) ? "" : payeur;
   const reference = /R[ée]f[ée]rence client[^\S\n]+(.+)/i.exec(head)?.[1]?.trim() ?? "";
   const warnings: string[] = [];
   const sum = Math.round(montants.reduce((acc, value) => acc + value, 0) * 100) / 100;
   if (Math.abs(sum - total) > 0.02) warnings.push(`La somme des virements lus (${sum.toFixed(2)}) ne correspond pas au total de la banque (${total.toFixed(2)}).`);
   if (count > 0 && count !== montants.length) warnings.push(`La banque annonce ${count} transaction(s), ${montants.length} montant(s) lu(s).`);
-  return { payeur, date: dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : null, reference, total, count, montants, warnings };
+  return { payeur: payeurOk, date: dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : null, reference, total, count, montants, warnings };
 }
