@@ -10,7 +10,10 @@ import { formatDA } from "@/utils/format";
 import type { AdvanceCell, AdvanceTable } from "@/features/partners/services/advance-table";
 
 type Mode = "billed" | "paid" | "due";
-type Selected = { row: string; month: number | "other" } | null;
+/** Colonne du tableau : un mois (0 à 11), une régularisation trimestrielle ou le reste hors mois. */
+type Col = number | "t1" | "t2" | "t3" | "t4" | "autres";
+type Selected = { row: string; month: Col } | null;
+const REGUL_COLS: ReadonlyArray<Col> = ["t1", "t2", "t3", "t4"];
 
 const MODES: ReadonlyArray<[Mode, string]> = [["billed", "Facturé"], ["paid", "Encaissé"], ["due", "Reste à encaisser"]];
 const HEADS = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
@@ -54,7 +57,18 @@ export function AdvanceGrid({ table, deleteMode = "none" }: Readonly<{ table: Ad
   const [selected, setSelected] = useState<Selected>(null);
   const [only, setOnly] = useState<"" | "attente" | "zero">("");
 
-  const cell = (row: AdvanceTable["rows"][number], month: number | "other"): AdvanceCell => (month === "other" ? row.other : (row.months[month] ?? row.other));
+  const kpi = table.totals;
+  const noTotal = { billed: 0, paid: 0, due: 0 };
+  const showT4 = (table.totals.regul?.[3]?.billed ?? 0) !== 0;
+  const cols: Col[] = [...Array.from({ length: 12 }, (_, m) => m), "t1", "t2", "t3", ...(showT4 ? (["t4"] as const) : []), "autres"];
+  const cell = (row: AdvanceTable["rows"][number], month: Col): AdvanceCell => {
+    if (month === "autres") return row.autres ?? row.other;
+    if (typeof month === "string") return row.regul?.[REGUL_COLS.indexOf(month)] ?? row.other;
+    return row.months[month] ?? row.other;
+  };
+  const colTotal = (month: Col): { billed: number; paid: number; due: number } => (month === "autres" ? (kpi.autres ?? kpi.other) : typeof month === "string" ? (kpi.regul?.[REGUL_COLS.indexOf(month)] ?? noTotal) : (kpi.months[month] ?? noTotal));
+  const colHead = (month: Col): string => (month === "autres" ? "Autres hors mois" : typeof month === "string" ? `Régul ${month.toUpperCase()}` : (HEADS[month] ?? ""));
+  const colHint = (month: Col): string | undefined => (month === "autres" ? "Hors avances mensuelles et hors régularisation trimestrielle : direction, refacturation, autres" : typeof month === "string" ? `Régularisation 10 % du trimestre ${month.slice(1)}` : undefined);
   const shown = (value: AdvanceCell): string => (value.state === "vide" ? "" : formatDA(value[mode]));
   const detail = useMemo(() => {
     if (!selected) return null;
@@ -63,7 +77,6 @@ export function AdvanceGrid({ table, deleteMode = "none" }: Readonly<{ table: Ad
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, table]);
 
-  const kpi = table.totals;
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-2 sm:grid-cols-3">
@@ -94,10 +107,9 @@ export function AdvanceGrid({ table, deleteMode = "none" }: Readonly<{ table: Ad
           <thead>
             <tr className="bg-muted/50 text-xs">
               <th className="sticky left-0 z-10 bg-muted/50 px-2 py-2 text-left">Succursale</th>
-              {HEADS.map((head) => (
-                <th key={head} className="px-2 py-2 text-right">{head}</th>
+              {cols.map((col) => (
+                <th key={col} title={colHint(col)} className={cn("px-2 py-2 text-right", typeof col === "string" && "border-l bg-muted")}>{colHead(col)}</th>
               ))}
-              <th className="px-2 py-2 text-right">Hors mois</th>
               <th className="px-2 py-2 text-right">Total</th>
             </tr>
           </thead>
@@ -107,7 +119,7 @@ export function AdvanceGrid({ table, deleteMode = "none" }: Readonly<{ table: Ad
               .map((row) => (
                 <tr key={row.key} className="border-t">
                   <th className="sticky left-0 z-10 bg-background px-2 py-1.5 text-left font-medium">{row.label}</th>
-                  {[...Array.from({ length: 12 }, (_, m) => m), "other" as const].map((m) => {
+                  {cols.map((m) => {
                     const value = cell(row, m);
                     const active = selected?.row === row.key && selected.month === m;
                     return (
@@ -131,10 +143,14 @@ export function AdvanceGrid({ table, deleteMode = "none" }: Readonly<{ table: Ad
           <tfoot>
             <tr className="border-t-2 bg-muted/50 font-semibold">
               <th className="sticky left-0 z-10 bg-muted/50 px-2 py-2 text-left">Total</th>
-              {kpi.months.map((value, m) => (
-                <td key={m} className="px-2 py-2 text-right tabular-nums">{value[mode] ? formatDA(value[mode]) : "·"}</td>
-              ))}
-              <td className="px-2 py-2 text-right tabular-nums">{kpi.other[mode] ? formatDA(kpi.other[mode]) : "·"}</td>
+              {cols.map((col) => {
+                const value = colTotal(col);
+                return (
+                  <td key={col} className="px-2 py-2 text-right tabular-nums">
+                    {value[mode] ? formatDA(value[mode]) : "·"}
+                  </td>
+                );
+              })}
               <td className="px-2 py-2 text-right tabular-nums">{formatDA(kpi[mode])}</td>
             </tr>
           </tfoot>
@@ -144,7 +160,7 @@ export function AdvanceGrid({ table, deleteMode = "none" }: Readonly<{ table: Ad
         <div className="rounded-lg border bg-card p-3">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-semibold">
-              {detail.row.label} · {selected?.month === "other" ? "hors avances mensuelles" : FULL[selected?.month ?? 0]} {table.year}
+              {detail.row.label} · {typeof selected?.month === "string" ? (selected.month === "autres" ? "autres hors mois (direction, refacturation…)" : `régularisation ${selected.month.toUpperCase()}`) : FULL[selected?.month ?? 0]} {table.year}
             </h3>
             <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setSelected(null)}>
               Fermer

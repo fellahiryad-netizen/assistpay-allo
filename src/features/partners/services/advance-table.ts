@@ -48,6 +48,10 @@ export interface AdvanceRow {
   months: AdvanceCell[];
   /** Factures de l'année qui ne sont pas des avances mensuelles (régularisation, refacturation…). */
   other: AdvanceCell;
+  /** Dont régularisations par trimestre (T1 à T4), repérées dans le libellé (« Régul Trimestre 3 2026 »). Sous-ensemble de `other`. */
+  regul?: AdvanceCell[];
+  /** Hors mois qui n'est pas une régularisation trimestrielle (direction, refacturation…). Sous-ensemble de `other`. */
+  autres?: AdvanceCell;
   billed: number;
   paid: number;
   due: number;
@@ -59,10 +63,20 @@ export interface AdvanceTable {
   year: number;
   years: number[];
   rows: AdvanceRow[];
-  totals: { months: Array<{ billed: number; paid: number; due: number }>; other: { billed: number; paid: number; due: number }; billed: number; paid: number; due: number };
+  totals: { months: Array<{ billed: number; paid: number; due: number }>; other: { billed: number; paid: number; due: number }; regul?: Array<{ billed: number; paid: number; due: number }>; autres?: { billed: number; paid: number; due: number }; billed: number; paid: number; due: number };
 }
 
 const emptyCell = (): AdvanceCell => ({ invoices: [], billed: 0, paid: 0, due: 0, state: "vide" });
+
+/** Trimestre (1 à 4) d'une régularisation citée dans le libellé (« Trimestre 3 », « T3 »), ou null. */
+export function regulQuarter(libelle: string): number | null {
+  const text = upperPlain(libelle);
+  const found = text.match(/TRIMESTRE\s*([1-4])\b/) ?? text.match(/\bT([1-4])\b/);
+  return found?.[1] ? Number(found[1]) : null;
+}
+
+type Bucket = { label: string; months: AdvanceCell[]; other: AdvanceCell; regul: AdvanceCell[]; autres: AdvanceCell };
+const emptyBucket = (label: string): Bucket => ({ label, months: Array.from({ length: 12 }, emptyCell), other: emptyCell(), regul: Array.from({ length: 4 }, emptyCell), autres: emptyCell() });
 
 function finish(cell: AdvanceCell): AdvanceCell {
   cell.billed = round2(cell.billed);
@@ -95,7 +109,7 @@ export async function advanceTable(actor: AuthUser, client: AdvanceClient, year:
     const linksOf = (legacyId: string): AdvanceInvoice["liens"] =>
       bankLines.filter((line) => line.invoiceRefs.some((ref) => ref.split(":")[0] === legacyId)).map((line) => ({ date: toIsoDate(line.date) ?? "", montant: decimalToNumber(line.montant), libelle: line.libelle }));
     const defs: Array<[string, string]> = client === "CAAT" ? CAAT_SUCCURSALES.map((name) => [upperPlain(name), name]) : [...CAAR_ROWS];
-    const table = new Map<string, { label: string; months: AdvanceCell[]; other: AdvanceCell }>(defs.map(([key, label]) => [key, { label, months: Array.from({ length: 12 }, emptyCell), other: emptyCell() }]));
+    const table = new Map<string, Bucket>(defs.map(([key, label]) => [key, emptyBucket(label)]));
     const yearsSeen = new Set<number>([year, Number(todayIso().slice(0, 4))]);
     for (const row of rows) {
       const payable = toPayable(row);
@@ -107,7 +121,7 @@ export async function advanceTable(actor: AuthUser, client: AdvanceClient, year:
       if (invoiceYear) yearsSeen.add(invoiceYear);
       if (invoiceYear !== year) continue;
       const bucketKey = key || "AUTRES";
-      if (!table.has(bucketKey)) table.set(bucketKey, { label: bucketKey === "AUTRES" ? "Direction / sans succursale" : label || bucketKey, months: Array.from({ length: 12 }, emptyCell), other: emptyCell() });
+      if (!table.has(bucketKey)) table.set(bucketKey, emptyBucket(bucketKey === "AUTRES" ? "Direction / sans succursale" : label || bucketKey));
       const bucket = table.get(bucketKey);
       if (!bucket) continue;
       const paid = payable.status === "REGLE" ? payable.montant : Math.max(0, payable.montant - remaining(payable));
@@ -124,19 +138,28 @@ export async function advanceTable(actor: AuthUser, client: AdvanceClient, year:
       };
       const monthly = Boolean(key) && period !== null && !NOT_MONTHLY.test(upperPlain(row.libelle));
       if (monthly && period) add(bucket.months[Number(period.slice(5, 7)) - 1] ?? bucket.other, entry);
-      else add(bucket.other, entry);
+      else {
+        add(bucket.other, entry);
+        const quarter = regulQuarter(row.libelle);
+        if (quarter && key) add(bucket.regul[quarter - 1] ?? bucket.autres, entry);
+        else add(bucket.autres, entry);
+      }
     }
     const out: AdvanceRow[] = [...table.entries()]
       .filter(([key, value]) => defs.some(([k]) => k === key) || value.months.some((c) => c.invoices.length) || value.other.invoices.length)
       .map(([key, value]) => {
         const months = value.months.map(finish);
         const other = finish(value.other);
+        const regul = value.regul.map(finish);
+        const autres = finish(value.autres);
         const all = [...months, other];
         return {
           key,
           label: value.label,
           months,
           other,
+          regul,
+          autres,
           billed: round2(all.reduce((s, c) => s + c.billed, 0)),
           paid: round2(all.reduce((s, c) => s + c.paid, 0)),
           due: round2(all.reduce((s, c) => s + c.due, 0)),
@@ -152,7 +175,7 @@ export async function advanceTable(actor: AuthUser, client: AdvanceClient, year:
       year,
       years: [...yearsSeen].sort((a, b) => b - a),
       rows: out,
-      totals: { months: Array.from({ length: 12 }, (_, m) => sum((r) => r.months[m] ?? emptyCell())), other: sum((r) => r.other), billed: sum((r) => r).billed, paid: sum((r) => r).paid, due: sum((r) => r).due },
+      totals: { months: Array.from({ length: 12 }, (_, m) => sum((r) => r.months[m] ?? emptyCell())), other: sum((r) => r.other), regul: Array.from({ length: 4 }, (_, q) => sum((r) => r.regul?.[q] ?? emptyCell())), autres: sum((r) => r.autres ?? emptyCell()), billed: sum((r) => r).billed, paid: sum((r) => r).paid, due: sum((r) => r).due },
     });
   } catch (error) {
     console.error("[avances] tableau :", error);
