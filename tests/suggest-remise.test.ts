@@ -59,3 +59,13 @@ describe("détail du payeur", () => {
     expect(matchTransferLines([168623], list)[0]?.ids).toEqual(["ancien"]);
   });
 });
+
+import { guessClient } from "@/features/cheques/lib/suggest-remise";
+
+describe("client probable d'un détail de virements", () => {
+  it("choisit le client dont le plus de factures ont l'un des montants", () => {
+    const list = [{ tiers: "GAM ASSURANCE", montant: 825782.65 }, { tiers: "GAM ASSURANCE", montant: 254367.03 }, { tiers: "CAAT", montant: 254367.03 }, { tiers: "TRUST", montant: 10 }];
+    expect(guessClient([825782.65, 254367.03], list)).toBe("GAM ASSURANCE");
+    expect(guessClient([1], list)).toBeNull();
+  });
+});

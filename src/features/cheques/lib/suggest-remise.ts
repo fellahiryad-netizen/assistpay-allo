@@ -141,3 +141,22 @@ export function matchTransferLines(amounts: readonly number[], candidates: reado
   }
   return result;
 }
+
+/**
+ * Devine le client qui paie à partir des montants du détail : celui dont le plus de factures en attente ont exactement l'un de ces montants.
+ * Renvoie null si aucune facture ne correspond.
+ */
+export function guessClient(amounts: readonly number[], candidates: ReadonlyArray<{ tiers: string; montant: number }>): string | null {
+  const wanted = new Set(amounts.map(cents));
+  const hits = new Map<string, number>();
+  for (const item of candidates) if (wanted.has(cents(item.montant))) hits.set(item.tiers, (hits.get(item.tiers) ?? 0) + 1);
+  let best: string | null = null;
+  let top = 0;
+  for (const [tiers, count] of hits) {
+    if (count > top) {
+      best = tiers;
+      top = count;
+    }
+  }
+  return best;
+}

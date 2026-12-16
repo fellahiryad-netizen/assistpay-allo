@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runAction } from "@/app/actions/action-helpers";
+import { getCurrentUser } from "@/lib/auth";
+import type { BankTransferList } from "@/features/cheques/lib/bank-transfer-list";
+import { readBankTransferPdf } from "@/features/cheques/services/bank-pdf-service";
 import { cancelChequeRemise, createChequeRemise, createVirementRemise } from "@/features/cheques/services/cheque-remise-service";
-import type { ActionResult } from "@/types";
+import { fail, type ActionResult } from "@/types";
 
 const createSchema = z.object({
   numero: z.string().trim().min(5, "Saisissez le numéro du chèque.").max(40),
@@ -47,4 +50,22 @@ export async function createVirementRemiseAction(input: z.input<typeof virementS
   const result = await runAction(virementSchema, input, createVirementRemise);
   if (result.success) refresh();
   return result;
+}
+
+const MAX_PDF_BYTES = 4 * 1024 * 1024;
+
+/** Lit le PDF « Liste des transactions » de la banque d'un payeur (virement groupé) pour préparer le rapprochement. */
+export async function readVirementPdfAction(formData: FormData): Promise<ActionResult<BankTransferList>> {
+  try {
+    const actor = await getCurrentUser();
+    if (!actor) return fail("Votre session a expiré, reconnectez-vous.", "UNAUTHENTICATED");
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) return fail("Choisissez un fichier PDF.", "VALIDATION");
+    if (!/\.pdf$/i.test(file.name)) return fail("Format non pris en charge : choisissez le PDF de la banque.", "VALIDATION");
+    if (file.size > MAX_PDF_BYTES) return fail("Fichier trop volumineux (4 Mo maximum).", "VALIDATION");
+    return await readBankTransferPdf(actor, new Uint8Array(await file.arrayBuffer()));
+  } catch (error) {
+    console.error("[virement] envoi du PDF :", error);
+    return fail("Le fichier n'a pas pu être traité.");
+  }
 }

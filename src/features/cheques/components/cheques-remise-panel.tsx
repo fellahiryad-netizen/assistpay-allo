@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { Banknote, CheckCircle2, Landmark, ChevronDown, ChevronRight, Plus, Undo2 } from "lucide-react";
-import { cancelChequeRemiseAction, createChequeRemiseAction, createVirementRemiseAction } from "@/app/actions/cheque-actions";
+import { cancelChequeRemiseAction, createChequeRemiseAction, createVirementRemiseAction, readVirementPdfAction } from "@/app/actions/cheque-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { remiseGap, remiseBalanced, virementBalanced } from "@/features/cheques/lib/cheques-remise";
-import { matchTransferLines, parseAmounts, suggestInvoiceSets } from "@/features/cheques/lib/suggest-remise";
+import { guessClient, matchTransferLines, parseAmounts, suggestInvoiceSets } from "@/features/cheques/lib/suggest-remise";
 import type { RemiseCandidate, RemiseView } from "@/features/cheques/services/cheque-remise-service";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -251,22 +251,51 @@ function NewVirementDialog({ candidates, today, open, onOpenChange, mode, onMode
     setPicked(new Map(ids.map((id) => [id, 1] as const)));
   }
 
-  /** Rapproche chaque montant du détail fourni par le payeur d'une facture ou d'un groupe de factures, et en fait un virement par ligne. */
+  /** Rapproche chaque montant d'un détail de virements d'une facture ou d'un groupe de factures, et en fait un virement par ligne. */
+  function applyMatches(lines: number[], pool: RemiseCandidate[], globalNow: number): void {
+    const matches = matchTransferLines(lines, pool);
+    const next = new Map<string, number>();
+    matches.forEach((match, index) => match.ids.forEach((id) => next.set(id, index + 1)));
+    setPicked(next);
+    const sum = Math.round(lines.reduce((acc, value) => acc + value, 0) * 100) / 100;
+    if (globalNow <= 0) setMontant(sum.toFixed(2).replace(".", ","));
+    const missing = matches.filter((match) => !match.found);
+    const base = `${matches.length - missing.length} virement(s) sur ${matches.length} rapproché(s) · total du détail ${formatDA(sum)}${globalNow > 0 && Math.abs(sum - globalNow) > 0.02 ? ` (différent du global saisi : ${formatDA(globalNow)})` : ""}.`;
+    setMatchNote({ tone: missing.length ? "warning" : "success", text: missing.length ? `${base} Sans facture trouvée : ${missing.map((match) => formatDA(match.montant)).join(", ")}.` : base });
+  }
+
   function matchDetail(): void {
     const lines = parseAmounts(detail);
     if (lines.length === 0) {
       setMatchNote({ tone: "warning", text: "Aucun montant lu : collez un montant par ligne (ex. 11 101 511,79)." });
       return;
     }
-    const matches = matchTransferLines(lines, scoped);
-    const next = new Map<string, number>();
-    matches.forEach((match, index) => match.ids.forEach((id) => next.set(id, index + 1)));
-    setPicked(next);
-    const sum = Math.round(lines.reduce((acc, value) => acc + value, 0) * 100) / 100;
-    if (global <= 0) setMontant(sum.toFixed(2).replace(".", ","));
-    const missing = matches.filter((match) => !match.found);
-    const base = `${matches.length - missing.length} virement(s) sur ${matches.length} rapproché(s) · total du détail ${formatDA(sum)}${global > 0 && Math.abs(sum - global) > 0.02 ? ` (différent du global saisi : ${formatDA(global)})` : ""}.`;
-    setMatchNote({ tone: missing.length ? "warning" : "success", text: missing.length ? `${base} Sans facture trouvée : ${missing.map((match) => formatDA(match.montant)).join(", ")}.` : base });
+    applyMatches(lines, scoped, global);
+  }
+
+  /** Importe le PDF « Liste des transactions » de la banque : remplit le global, la date, la référence et le détail, puis rapproche. */
+  function importPdf(file: File | undefined): void {
+    if (!file) return;
+    setMatchNote(null);
+    const body = new FormData();
+    body.set("file", file);
+    startTransition(async () => {
+      const result = await readVirementPdfAction(body);
+      if (!result.success) {
+        setMatchNote({ tone: "warning", text: result.error });
+        return;
+      }
+      const list = result.data;
+      const guessed = client || guessClient(list.montants, candidates) || "";
+      setClient(guessed);
+      if (!payeur.trim()) setPayeur(guessed ? guessed.split(" ")[0] ?? guessed : list.payeur);
+      if (list.reference && !reference.trim()) setReference(list.reference);
+      if (list.date) setDate(list.date);
+      setMontant(list.total.toFixed(2).replace(".", ","));
+      setDetail(list.montants.map((value) => value.toFixed(2).replace(".", ",")).join("\n"));
+      applyMatches(list.montants, guessed ? candidates.filter((item) => item.tiers === guessed) : candidates, list.total);
+      if (list.warnings.length) setError(list.warnings.join(" "));
+    });
   }
 
   function toggle(id: string): void {
@@ -322,6 +351,9 @@ function NewVirementDialog({ candidates, today, open, onOpenChange, mode, onMode
           </Field>
         </div>
         <div className="flex flex-col gap-2 rounded-md border p-3">
+          <Field id="vg-pdf" label="Importer le PDF de la banque (« Liste des transactions »)">
+            <input id="vg-pdf" type="file" accept="application/pdf,.pdf" disabled={pending} onChange={(event) => { importPdf(event.target.files?.[0]); event.target.value = ""; }} className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:py-1.5 file:text-sm" />
+          </Field>
           <Field id="vg-detail" label="Détail du payeur (facultatif) : collez les montants de chaque virement, un par ligne">
             <textarea id="vg-detail" rows={3} value={detail} onChange={(event) => setDetail(event.target.value)} className="w-full rounded-md border border-input bg-card px-3 py-2 font-mono text-xs" placeholder={"11 101 511,79\n825 782,65\n254 367,03"} />
           </Field>

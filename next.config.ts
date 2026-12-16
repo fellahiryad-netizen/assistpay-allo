@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  serverExternalPackages: ["pg", "@prisma/adapter-pg"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "unpdf"],
   experimental: {
     serverActions: { bodySizeLimit: "4mb" },
   },
