@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { readMlaDraft, type MlaDraftStored } from "@/features/mla/services/mla-store";
 import { getControlSettings } from "@/features/settings/services/settings-service";
 import type { Prisma } from "@/generated/prisma/client";
+import { applyTcdCorrection } from "@/features/caar/lib/tcd-correction";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { ALL_CLIENTS, BRANCHES, CLIENTS, CLIENT_LABELS, DEFAULT_REFACT_CLIENT, MODELS, PRESETS, presetById, presetFits, r2, num, type BillingRow } from "@/features/billing/config";
@@ -485,9 +486,13 @@ export async function saveDraft(actor: AuthUser, input: SaveBillingInput): Promi
       if (draft.caarProd) {
         const production = await tx.caarProduction.findUnique({ where: { id: draft.caarProd } });
         if (production) {
+          const current = obj(production.payload);
+          /* Le TCD de la production suit les lignes de la facture : on ne corrige qu'à un seul endroit, avec trace (avant / après, auteur, motif). */
+          const tcdRows = draft.rows.map((row) => ({ ag: str(row.ag).trim(), prime: num(row.prime) }));
+          const corrected = preset.m === "caar" ? applyTcdCorrection(current, tcdRows, { le: new Date().toISOString(), nom: actor.name, par: actor.id, motif: input.motif?.trim() || (existingDoc ? "" : "Facture établie : TCD repris tel que facturé") }) : null;
           await tx.caarProduction.update({
             where: { id: production.id },
-            data: { status: "facture", payload: { ...obj(production.payload), factureId: legacyId, factureNum: draft.num, factureTTC: totals.ttc, factureDate: draft.date } as Prisma.InputJsonObject },
+            data: { status: "facture", payload: { ...(corrected ?? current), factureId: legacyId, factureNum: draft.num, factureTTC: totals.ttc, factureDate: draft.date } as Prisma.InputJsonObject },
           });
         }
       }
@@ -545,4 +550,19 @@ export async function deleteIssued(actor: AuthUser, input: { id: string; motif: 
     console.error("[facturation] suppression impossible :", error);
     return fail("La facture n'a pas pu être supprimée.", "DATABASE");
   }
+}
+
+/**
+ * Pour une facture CAAR établie depuis une production, renvoie l'identifiant de la facture émise à rectifier : l'écran de rectification
+ * donne la main sur le TCD (lignes par agence), les totaux, la production et l'historique suivent. Null pour toute autre facture
+ * ou si le droit « Rectifier une facture établie » manque (l'écran de modification simple reste alors utilisé).
+ */
+export async function findCaarIssuedForInvoice(actor: AuthUser, invoiceId: string): Promise<string | null> {
+  if (!can(actor, "A_RECT", "EDIT") || !can(actor, "FACT", "EDIT")) return null;
+  const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, select: { legacyId: true } });
+  if (!invoice?.legacyId) return null;
+  const doc = await db.issuedInvoice.findFirst({ where: { invoiceLegacyId: invoice.legacyId, client: "CAAR" }, select: { id: true, payload: true } });
+  if (!doc) return null;
+  const payload = obj(doc.payload);
+  return str(payload.kind) === "avoir" || !str(payload.caarProd) ? null : doc.id;
 }

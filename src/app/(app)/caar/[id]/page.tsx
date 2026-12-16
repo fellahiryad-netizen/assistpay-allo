@@ -60,10 +60,18 @@ export default async function CaarDetailPage({
               Exporter en Excel
             </a>
             {p.invoice ? (
-              <Badge variant="success">
-                Facturée : N° {p.invoice.num} du {formatDate(p.invoice.date)} ·{" "}
-                {formatDA(p.invoice.ttc)}
-              </Badge>
+              <>
+                <Badge variant="success">
+                  Facturée : N° {p.invoice.num} du {formatDate(p.invoice.date)} ·{" "}
+                  {formatDA(p.invoice.ttc)}
+                </Badge>
+                {p.issuedId && p.canEdit ? (
+                  <Link href={`/facturation/${p.issuedId}/rectifier`} className={buttonVariants({ variant: "outline" })}>
+                    <FileText />
+                    Corriger le TCD et la facture
+                  </Link>
+                ) : null}
+              </>
             ) : p.canBill ? (
               <Link
                 href={`/facturation/nouvelle?caar=${p.id}`}
@@ -94,6 +102,24 @@ export default async function CaarDetailPage({
           </Card>
         ))}
       </div>
+      {p.corrections.length ? (
+        <section className="mt-4 rounded-lg border bg-card p-3">
+          <h2 className="mb-2 text-sm font-semibold">Corrections du TCD ({p.corrections.length})</h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {p.corrections.map((item) => (
+              <li key={item.le} className="flex flex-wrap justify-between gap-2">
+                <span>
+                  {formatDate(item.le.slice(0, 10))} · {item.nom}
+                  {item.motif ? ` · ${item.motif}` : ""}
+                </span>
+                <span className="tabular-nums text-muted-foreground">
+                  Prime nette {formatDA(item.avant)} → {formatDA(item.apres)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {p.checks.map((check) => {
         const gap = Math.round((check.ours - check.declared) * 100) / 100;
         return (

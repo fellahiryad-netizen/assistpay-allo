@@ -290,6 +290,11 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                 {text("destination", "Destination")}
               </>
             ) : null}
+            {issuedId && draft.caarProd ? (
+              <Notice tone="info" className="sm:col-span-2">
+                Les lignes par agence ci-dessous sont le TCD de la production : supprimez, ajoutez ou corrigez ici, et la production, ses totaux et son historique suivent avec la facture.
+              </Notice>
+            ) : null}
             {issuedId ? (
               <Field id="fx-motif" label="Motif de la rectification (obligatoire)" className="sm:col-span-2">
                 <Input id="fx-motif" value={motif} onChange={(event) => setMotif(event.target.value)} placeholder="Ex. erreur de montant signalée par le partenaire" />

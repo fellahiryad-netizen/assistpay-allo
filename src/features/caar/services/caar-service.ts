@@ -41,6 +41,10 @@ export interface CaarProductionDetail extends CaarProductionDTO {
   /** Détail de l'écart avec le total déclaré (null s'il n'y a pas d'écart). */
   gap: CaarGapDetail | null;
   message: string;
+  /** Facture émise liée à la production (pour la rectifier et corriger le TCD), si elle existe. */
+  issuedId: string | null;
+  /** Corrections du TCD faites après coup (la plus récente en dernier) : qui, quand, pourquoi, et le total de prime avant / après. */
+  corrections: Array<{ le: string; nom: string; motif: string; avant: number; apres: number; lignesAvant: number }>;
   anomalyLines: Array<{ line: number; agence: string; police: string; nom: string; prime: number | null; flags: string[]; basis: string }>;
   /** Agences du fichier qui ne sont pas dans la succursale (autre succursale ou code absent du réseau CAAR). */
   reseau: Array<{ agence: string; nom: string; succ: string | null; n: number; prime: number }>;
@@ -175,6 +179,15 @@ export async function getProduction(actor: AuthUser, id: string): Promise<Action
     checks: Array.isArray(payload.checks) ? payload.checks.map((check) => ({ label: String(obj(check).label ?? ""), declared: num(obj(check).declared), ours: num(obj(check).ours), src: String(obj(check).src ?? "") })) : [],
     gap: buildGap(payload, row.chunks),
     message: messageSansAgencesInconnues(String(payload.message ?? "")),
+    issuedId: payload.factureId ? ((await db.issuedInvoice.findFirst({ where: { invoiceLegacyId: String(payload.factureId) }, select: { id: true } }))?.id ?? null) : null,
+    corrections: (Array.isArray(payload.history) ? payload.history : []).map(obj).filter((entry) => entry.type === "tcd").map((entry) => ({
+      le: String(entry.le ?? ""),
+      nom: String(entry.nom ?? ""),
+      motif: String(entry.motif ?? ""),
+      avant: num(obj(entry.tot).prime),
+      apres: num(obj(entry.apres).prime),
+      lignesAvant: Array.isArray(entry.tcd) ? entry.tcd.length : 0,
+    })),
     reseau: (Array.isArray(payload.reseau) ? payload.reseau : []).map((entry) => {
       const item = obj(entry);
       return { agence: String(item.agence ?? ""), nom: String(item.nom ?? ""), succ: typeof item.succ === "string" ? item.succ : null, n: num(item.n), prime: num(item.prime) };
