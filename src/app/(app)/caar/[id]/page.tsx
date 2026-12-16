@@ -1,4 +1,3 @@
-import { RESEAU_LABELS, type ReseauSucc } from "@/features/caar/data/reseau";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, FileText } from "lucide-react";
@@ -17,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { GapDetail } from "@/features/caar/components/gap-detail";
+import { ProductionReseauTable } from "@/features/caar/components/production-reseau-table";
 import { CopyMessage } from "@/features/caar/components/copy-message";
 import { getProduction } from "@/features/caar/services/caar-service";
 import { formatDA, formatDate } from "@/utils/format";
@@ -238,31 +238,8 @@ export default async function CaarDetailPage({
       {p.reseau.length ? (
         <section className="mt-6">
           <h2 className="mb-2 text-lg font-semibold">Agences hors de la succursale ({p.reseau.length})</h2>
-          <p className="mb-2 text-sm text-muted-foreground">Contrôle au réseau CAAR : agences de ce fichier qui appartiennent à une autre succursale ou dont le code n&apos;est pas dans le réseau.</p>
-          <div className="overflow-auto rounded-lg border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Agence</TableHead>
-                  <TableHead>Directeur / agent</TableHead>
-                  <TableHead>Succursale du réseau</TableHead>
-                  <TableHead className="text-right">Lignes</TableHead>
-                  <TableHead className="text-right">Prime nette</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {p.reseau.map((entry) => (
-                  <TableRow key={entry.agence}>
-                    <TableCell className="font-medium">{entry.agence}</TableCell>
-                    <TableCell>{entry.nom || "—"}</TableCell>
-                    <TableCell>{entry.succ ? (RESEAU_LABELS[entry.succ as ReseauSucc] ?? entry.succ) : "Absente du réseau"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{entry.n}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatDA(entry.prime)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <p className="mb-2 text-sm text-muted-foreground">Agences de ce fichier qui appartiennent à une autre succursale ou dont le code n&apos;est pas dans le réseau. Pour un code absent du réseau, choisissez la succursale et le type puis ajoutez-le : c&apos;est interne, rien n&apos;est signalé à la succursale.</p>
+          <ProductionReseauTable productionId={p.id} succursale={p.succursale} entries={p.reseau} canEdit={p.canEdit} />
         </section>
       ) : null}
       {p.anomalyLines.length ? (

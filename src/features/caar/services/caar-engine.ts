@@ -454,7 +454,7 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
     const foreign = agences.filter((entry) => entry.succ && entry.succ !== ownSucc);
     parts.push(`- Agences d'une autre succursale que ${RESEAU_LABELS[ownSucc]} : ${foreign.map((entry) => `${entry.agence} (${entry.succ ? RESEAU_LABELS[entry.succ] : "?"}, ${entry.n} ligne${entry.n > 1 ? "s" : ""})`).join(", ")}.`);
   }
-  if (kinds.AG_INCONNUE) parts.push(`- Codes agence absents du réseau CAAR : ${agences.filter((entry) => !entry.succ).map((entry) => `${entry.agence} (${entry.n} ligne${entry.n > 1 ? "s" : ""})`).join(", ")}.`);
+  /* Un code agence absent du réseau est une affaire interne (base d'Allo Assistance) : il n'apparaît jamais dans le message envoyé à la succursale. */
   if (kinds.TOTAL) parts.push(`- Lignes de total ou d'en-tête recopiées dans les données : ligne(s) ${records.filter((record) => record.flags.includes("TOTAL")).map((record) => record.line).join(", ")}. Merci d'envoyer uniquement les lignes de détail, sans totaux.`);
   const message = parts.length
     ? `Bonjour,\n\nAprès contrôle du fichier « ${fileName.replace(/\.(xlsx|xls|xlsm|csv)$/i, "")} », merci de corriger les points suivants :\n\n${parts.join("\n")}\n\nCordialement.`
@@ -473,4 +473,16 @@ export function analyseCaarWorkbook(sheets: SheetData[], fileName: string, barem
     agences,
     impayees: { n: records.filter((record) => record.flags.includes("IMPAYE")).length, prime: round2(records.filter((record) => record.flags.includes("IMPAYE")).reduce((sum, record) => sum + (record.prime ?? 0), 0)) },
   };
+}
+
+/**
+ * Retire d'un message de contrôle déjà enregistré la ligne « Codes agence absents du réseau CAAR » (affaire interne, pas à envoyer à la succursale).
+ * S'il ne reste plus aucun point à corriger, renvoie le message « aucune anomalie bloquante ».
+ */
+export function messageSansAgencesInconnues(message: string): string {
+  if (!/Codes agence absents du réseau CAAR/.test(message)) return message;
+  const kept = message.split("\n").filter((line) => !/^- Codes agence absents du réseau CAAR/.test(line));
+  if (kept.some((line) => line.startsWith("- "))) return kept.join("\n");
+  const name = /« (.+?) »/.exec(message)?.[1] ?? "";
+  return `Bonjour,\n\nLe fichier « ${name} » a été contrôlé : aucune anomalie bloquante.\n\nCordialement.`;
 }

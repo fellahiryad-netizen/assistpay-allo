@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { firstIssue, runAction, runUploadAction } from "@/app/actions/action-helpers";
 import { caarAgenceSchema, caarArchiveSchema, caarBaremeSchema, caarSaveSchema, type CaarAgenceInput, type CaarArchiveInput, type CaarBaremeInput } from "@/features/caar/schemas";
 import type { CaarBareme } from "@/features/caar/services/caar-engine";
 import type { CaarReseauRow } from "@/features/caar/lib/reseau-merge";
 import type { ReseauAjout } from "@/features/caar/data/reseau";
 import { addAgence, archiveAgenceCaar, saveAgenceCaar } from "@/features/caar/services/caar-reseau";
-import { previewProduction, saveBareme, saveProduction, type CaarPreview } from "@/features/caar/services/caar-service";
+import { addAgenceToProduction, previewProduction, saveBareme, saveProduction, type CaarPreview } from "@/features/caar/services/caar-service";
 import { fail, type ActionResult } from "@/types";
 
 /** Aperçu du contrôle d'un fichier de production CAAR (rien n'est enregistré). */
@@ -67,5 +68,20 @@ export async function archiveCaarAgenceAction(input: CaarArchiveInput): Promise<
     revalidatePath("/caar", "layout");
     revalidatePath("/caar-regul");
   }
+  return result;
+}
+
+const productionAgenceSchema = z.object({
+  productionId: z.string().min(1),
+  code: z.string().trim().min(1, "Code agence requis.").max(12).regex(/^[0-9A-Za-z-]+$/, "Code agence invalide."),
+  succ: z.enum(["CHERAGA", "BOUZAREAH", "ANNABA", "CONSTANTINE", "ORAN"], { errorMap: () => ({ message: "Choisissez la succursale." }) }),
+  type: z.enum(["AGD", "AGA"]),
+  directeur: z.string().trim().max(120).default(""),
+});
+
+/** Ajoute au réseau CAAR une agence absente d'une production contrôlée et met cette production à jour. */
+export async function addAgenceToProductionAction(input: z.input<typeof productionAgenceSchema>): Promise<ActionResult<{ id: string }>> {
+  const result = await runAction(productionAgenceSchema, input, (actor, data) => addAgenceToProduction(actor, data));
+  if (result.success) revalidatePath("/caar", "layout");
   return result;
 }

@@ -3,9 +3,9 @@ import { readWorkbook } from "@/lib/spreadsheet";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { CAAR_FLAGS, DEFAULT_BAREME, DEFAULT_OPTIONS, DEFAULT_RATES, analyseCaarWorkbook, type CaarAnalysis, type CaarBareme, type CaarFlag } from "@/features/caar/services/caar-engine";
-import { reseauSucc } from "@/features/caar/data/reseau";
-import { loadAjouts } from "@/features/caar/services/caar-reseau";
+import { CAAR_FLAGS, DEFAULT_BAREME, DEFAULT_OPTIONS, DEFAULT_RATES, analyseCaarWorkbook, messageSansAgencesInconnues, type CaarAnalysis, type CaarBareme, type CaarFlag } from "@/features/caar/services/caar-engine";
+import { makeFinder, reseauSucc, type ReseauSucc, type ReseauType } from "@/features/caar/data/reseau";
+import { addAgence, loadAjouts } from "@/features/caar/services/caar-reseau";
 import { explainGap, type CaarGapDetail, type GapRow } from "@/features/caar/services/caar-gap";
 import { logAction } from "@/features/journal/services/journal-service";
 import { fail, ok, type ActionResult } from "@/types";
@@ -174,7 +174,7 @@ export async function getProduction(actor: AuthUser, id: string): Promise<Action
     }),
     checks: Array.isArray(payload.checks) ? payload.checks.map((check) => ({ label: String(obj(check).label ?? ""), declared: num(obj(check).declared), ours: num(obj(check).ours), src: String(obj(check).src ?? "") })) : [],
     gap: buildGap(payload, row.chunks),
-    message: String(payload.message ?? ""),
+    message: messageSansAgencesInconnues(String(payload.message ?? "")),
     reseau: (Array.isArray(payload.reseau) ? payload.reseau : []).map((entry) => {
       const item = obj(entry);
       return { agence: String(item.agence ?? ""), nom: String(item.nom ?? ""), succ: typeof item.succ === "string" ? item.succ : null, n: num(item.n), prime: num(item.prime) };
@@ -271,4 +271,69 @@ export async function saveProduction(actor: AuthUser, file: CaarFile, override: 
   });
   await logAction(actor, "Contrôle production CAAR", `${override.succursale} ${MONTHS_FR[override.mois - 1] ?? override.mois} ${override.annee} – ${analysis.totals.n} polices – prime ${formatDA(analysis.totals.prime)} – TTC ${formatDA(analysis.totals.ttc)}`);
   return ok({ id: saved.id });
+}
+
+/** Agence à ajouter au réseau depuis le détail d'une production. */
+export interface AddAgenceToProduction {
+  productionId: string;
+  code: string;
+  succ: ReseauSucc;
+  type: ReseauType;
+  directeur: string;
+}
+
+/**
+ * Ajoute au réseau CAAR une agence absente d'une production déjà contrôlée, puis met la production à jour : l'agence est reconnue,
+ * ses lignes ne sont plus marquées « agence absente » et la ligne correspondante disparaît du message à la succursale.
+ */
+export async function addAgenceToProduction(actor: AuthUser, input: AddAgenceToProduction): Promise<ActionResult<{ id: string }>> {
+  const guard = requireAccess(actor, "CAAR", "EDIT");
+  if (!guard.success) return guard;
+  const row = await db.caarProduction.findUnique({ where: { id: input.productionId }, include: { chunks: true } });
+  if (!row) return fail("Production introuvable.", "NOT_FOUND");
+  const added = await addAgence(actor, { code: input.code, succ: input.succ, type: input.type, directeur: input.directeur, adresse: "", wilaya: "", fichier: row.fichier });
+  if (!added.success && added.code !== "CONFLICT") return added;
+  try {
+    const find = makeFinder(await loadAjouts());
+    const payload = obj(row.payload);
+    const own = reseauSucc(row.succursale);
+    const reseau = (Array.isArray(payload.reseau) ? payload.reseau : []).map(obj);
+    const resolved = reseau.filter((entry) => entry.succ === null && find(String(entry.agence ?? "")));
+    const kept = reseau
+      .map((entry) => {
+        const known = find(String(entry.agence ?? ""));
+        return known ? { ...entry, succ: known.succ, nom: known.directeur } : entry;
+      })
+      .filter((entry) => entry.succ === null || entry.succ !== own);
+    const lines = resolved.reduce((sum, entry) => sum + num(entry.n), 0);
+    const stats = obj(payload.stats);
+    const kinds = { ...obj(stats.kinds) } as Record<string, unknown>;
+    if (lines > 0 && kinds.AG_INCONNUE !== undefined) {
+      const left = num(kinds.AG_INCONNUE) - lines;
+      if (left > 0) kinds.AG_INCONNUE = left;
+      else delete kinds.AG_INCONNUE;
+    }
+    const codes = new Set(resolved.map((entry) => String(entry.agence ?? "")));
+    const nextPayload = { ...payload, reseau: kept, stats: { ...stats, kinds }, message: messageSansAgencesInconnues(String(payload.message ?? "")) };
+    await db.$transaction(async (tx) => {
+      await tx.caarProduction.update({ where: { id: row.id }, data: { payload: JSON.parse(JSON.stringify(nextPayload)) as Prisma.InputJsonObject } });
+      for (const chunk of row.chunks) {
+        const rows = Array.isArray(chunk.rows) ? (chunk.rows as unknown as unknown[][]) : [];
+        const next = rows.map((line) => {
+          const flagText = line[11];
+          if (!codes.has(String(line[1] ?? "")) || typeof flagText !== "string") return line;
+          const flags = flagText.split(",").filter((entry) => entry && entry !== "AG_INCONNUE");
+          const known = find(String(line[1]));
+          if (known && own && known.succ !== own) flags.push("AG_AUTRE_SUCC");
+          return [...line.slice(0, 11), flags.join(","), ...line.slice(12)];
+        });
+        await tx.caarProductionChunk.update({ where: { id: chunk.id }, data: { rows: next as Prisma.InputJsonValue } });
+      }
+    });
+    await logAction(actor, "Production CAAR : agence rattachée au réseau", `${row.succursale} ${MONTHS_FR[row.mois - 1] ?? row.mois} ${row.annee} – agence ${input.code}`);
+    return ok({ id: row.id });
+  } catch (error) {
+    console.error("[caar] mise à jour de la production :", error);
+    return fail("L'agence est ajoutée au réseau, mais la production n'a pas pu être mise à jour : refaites le contrôle du fichier.", "DATABASE");
+  }
 }

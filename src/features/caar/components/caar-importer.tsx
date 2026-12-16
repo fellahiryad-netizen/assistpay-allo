@@ -184,7 +184,7 @@ export function CaarImporter({ year, month }: Readonly<{ year: number; month: nu
 }
 
 /** Ligne d'ajout d'une agence absente du réseau : succursale, type et nom du directeur ou de l'agent (facultatif). */
-function NewAgencyRow({ code, lignes, defaultSucc, disabled, onAdd }: Readonly<{ code: string; lignes: number; defaultSucc: ReseauSucc | null; disabled: boolean; onAdd: (code: string, succ: ReseauSucc, type: "AGD" | "AGA", directeur: string) => void }>): React.JSX.Element {
+export function NewAgencyRow({ code, lignes, defaultSucc, disabled, onAdd }: Readonly<{ code: string; lignes: number; defaultSucc: ReseauSucc | null; disabled: boolean; onAdd: (code: string, succ: ReseauSucc, type: "AGD" | "AGA", directeur: string) => void }>): React.JSX.Element {
   const [succ, setSucc] = useState<ReseauSucc | "">(defaultSucc ?? "");
   const [type, setType] = useState<"AGD" | "AGA">("AGD");
   const [directeur, setDirecteur] = useState("");
