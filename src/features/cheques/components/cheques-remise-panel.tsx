@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { Banknote, CheckCircle2, Landmark, ChevronDown, ChevronRight, Plus, Undo2 } from "lucide-react";
 import { cancelChequeRemiseAction, createChequeRemiseAction, createVirementRemiseAction } from "@/app/actions/cheque-actions";
 import { Notice } from "@/components/common/notice";
@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { remiseGap, remiseBalanced, virementBalanced } from "@/features/cheques/lib/cheques-remise";
+import { matchTransferLines, parseAmounts, suggestInvoiceSets } from "@/features/cheques/lib/suggest-remise";
 import type { RemiseCandidate, RemiseView } from "@/features/cheques/services/cheque-remise-service";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -228,6 +229,45 @@ function NewVirementDialog({ candidates, today, open, onOpenChange, mode, onMode
   const gap = remiseGap(global, amounts);
   const balanced = virementBalanced(global, amounts);
   const groups = [...new Set(chosen.map((item) => picked.get(item.id) ?? 1))].sort((a, b) => a - b);
+  const [detail, setDetail] = useState("");
+  const [matchNote, setMatchNote] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
+  /** Factures sur lesquelles porte la recherche : le client choisi, sinon celles dont le client ressemble au payeur, sinon toutes. */
+  const scoped = useMemo(() => {
+    if (client) return candidates.filter((item) => item.tiers === client);
+    const key = payeur.trim().toLowerCase();
+    const like = key.length >= 2 ? candidates.filter((item) => item.tiers.toLowerCase().includes(key)) : [];
+    return like.length ? like : candidates;
+  }, [candidates, client, payeur]);
+  const deferredGlobal = useDeferredValue(global);
+  const suggestions = useMemo(() => (picked.size === 0 ? suggestInvoiceSets(deferredGlobal, scoped) : []), [deferredGlobal, scoped, picked.size]);
+  const byId = useMemo(() => new Map(candidates.map((item) => [item.id, item])), [candidates]);
+  const label = (id: string): string => {
+    const item = byId.get(id);
+    return item ? item.numero || item.libelle.slice(0, 24) || item.tiers : id;
+  };
+
+  function applySuggestion(ids: string[]): void {
+    setMatchNote(null);
+    setPicked(new Map(ids.map((id) => [id, 1] as const)));
+  }
+
+  /** Rapproche chaque montant du détail fourni par le payeur d'une facture ou d'un groupe de factures, et en fait un virement par ligne. */
+  function matchDetail(): void {
+    const lines = parseAmounts(detail);
+    if (lines.length === 0) {
+      setMatchNote({ tone: "warning", text: "Aucun montant lu : collez un montant par ligne (ex. 11 101 511,79)." });
+      return;
+    }
+    const matches = matchTransferLines(lines, scoped);
+    const next = new Map<string, number>();
+    matches.forEach((match, index) => match.ids.forEach((id) => next.set(id, index + 1)));
+    setPicked(next);
+    const sum = Math.round(lines.reduce((acc, value) => acc + value, 0) * 100) / 100;
+    if (global <= 0) setMontant(sum.toFixed(2).replace(".", ","));
+    const missing = matches.filter((match) => !match.found);
+    const base = `${matches.length - missing.length} virement(s) sur ${matches.length} rapproché(s) · total du détail ${formatDA(sum)}${global > 0 && Math.abs(sum - global) > 0.02 ? ` (différent du global saisi : ${formatDA(global)})` : ""}.`;
+    setMatchNote({ tone: missing.length ? "warning" : "success", text: missing.length ? `${base} Sans facture trouvée : ${missing.map((match) => formatDA(match.montant)).join(", ")}.` : base });
+  }
 
   function toggle(id: string): void {
     setPicked((current) => {
@@ -281,6 +321,40 @@ function NewVirementDialog({ candidates, today, open, onOpenChange, mode, onMode
             <Input id="vg-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           </Field>
         </div>
+        <div className="flex flex-col gap-2 rounded-md border p-3">
+          <Field id="vg-detail" label="Détail du payeur (facultatif) : collez les montants de chaque virement, un par ligne">
+            <textarea id="vg-detail" rows={3} value={detail} onChange={(event) => setDetail(event.target.value)} className="w-full rounded-md border border-input bg-card px-3 py-2 font-mono text-xs" placeholder={"11 101 511,79\n825 782,65\n254 367,03"} />
+          </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={matchDetail} disabled={!detail.trim()}>
+              Rapprocher chaque virement
+            </Button>
+            <span className="text-xs text-muted-foreground">Chaque montant est rapproché d&apos;une facture, ou d&apos;un groupe de factures, en attente.</span>
+          </div>
+          {matchNote ? <Notice tone={matchNote.tone}>{matchNote.text}</Notice> : null}
+        </div>
+        {suggestions.length > 0 ? (
+          <div className="flex flex-col gap-2 rounded-md border border-primary/40 p-3" aria-live="polite">
+            <p className="text-sm font-medium">
+              {suggestions[0]?.exact ? "Combinaison de factures trouvée pour ce montant" : "Aucun compte exact : combinaisons proches, à vérifier"}
+              {suggestions.length > 1 ? ` (${suggestions.length} possibilités, vérifiez avec le détail du payeur)` : ""}
+            </p>
+            {suggestions.map((suggestion, index) => (
+              <div key={suggestion.ids.join("|")} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">
+                    {index + 1}. {suggestion.ids.length} facture(s) · {formatDA(suggestion.total)}
+                    {suggestion.gap !== 0 ? ` (écart ${formatDA(Math.abs(suggestion.gap))})` : ""}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">{suggestion.ids.map(label).join(" · ")}</span>
+                </span>
+                <Button type="button" size="sm" variant="outline" onClick={() => applySuggestion(suggestion.ids)}>
+                  Utiliser
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field id="vg-client" label="Client">
             <NativeSelect id="vg-client" value={client} onChange={(event) => setClient(event.target.value)}>
