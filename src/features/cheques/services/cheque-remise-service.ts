@@ -173,7 +173,10 @@ export async function createVirementRemise(actor: AuthUser, input: NewVirementIn
     const taken = new Set(items.filter((item) => item.status === "remise").flatMap((item) => item.invoiceIds));
     const bad = rows.find((row) => row.sens !== "CREDIT" || row.status !== "EN_ATTENTE" || taken.has(row.id));
     if (bad) return fail(`La facture ${bad.numero || bad.tiers} n'est plus disponible (déjà réglée ou déjà dans une remise).`, "CONFLICT");
-    const amountOf = (id: string): number => decimalToNumber(rows.find((row) => row.id === id)?.montant ?? 0);
+    const amountOf = (id: string): number => {
+      const row = rows.find((item) => item.id === id);
+      return row ? decimalToNumber(row.montant) : 0;
+    };
     const amounts = ids.map(amountOf);
     if (!virementBalanced(input.montant, amounts)) {
       const gap = remiseGap(input.montant, amounts);
