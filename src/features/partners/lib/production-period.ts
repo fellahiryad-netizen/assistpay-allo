@@ -16,3 +16,10 @@ export function productionPeriod(periode: string, libelle: string): string | nul
   const numeric = text.match(/\b(0?[1-9]|1[0-2])\s*\/\s*(20\d\d)\b/);
   return numeric?.[1] && numeric[2] ? `${numeric[2]}-${numeric[1].padStart(2, "0")}` : null;
 }
+
+/** Trimestre (1 à 4) d'une régularisation citée dans le libellé (« Trimestre 3 », « T3 »), ou null. */
+export function regulQuarter(libelle: string): number | null {
+  const text = upperPlain(libelle);
+  const found = text.match(/TRIMESTRE\s*([1-4])\b/) ?? text.match(/\bT([1-4])\b/);
+  return found?.[1] ? Number(found[1]) : null;
+}

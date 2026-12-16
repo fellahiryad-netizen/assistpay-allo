@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { regulQuarter } from "@/features/partners/services/advance-table";
+import { regulQuarter } from "@/features/partners/lib/production-period";
 
 describe("trimestre d'une régularisation", () => {
   it("lit le trimestre dans le libellé", () => {

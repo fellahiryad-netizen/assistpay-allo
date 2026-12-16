@@ -10,9 +10,9 @@ import { round2 } from "@/utils/amounts";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { MONTHS_FR, toIsoDate, todayIso } from "@/utils/dates";
 import { upperPlain } from "@/utils/text";
-import { NOT_MONTHLY, productionPeriod } from "@/features/partners/lib/production-period";
+import { NOT_MONTHLY, productionPeriod, regulQuarter } from "@/features/partners/lib/production-period";
 
-export { NOT_MONTHLY, productionPeriod };
+export { NOT_MONTHLY, productionPeriod, regulQuarter };
 
 /** Clients suivis par succursale. */
 export type AdvanceClient = "CAAT" | "CAAR";
@@ -67,13 +67,6 @@ export interface AdvanceTable {
 }
 
 const emptyCell = (): AdvanceCell => ({ invoices: [], billed: 0, paid: 0, due: 0, state: "vide" });
-
-/** Trimestre (1 à 4) d'une régularisation citée dans le libellé (« Trimestre 3 », « T3 »), ou null. */
-export function regulQuarter(libelle: string): number | null {
-  const text = upperPlain(libelle);
-  const found = text.match(/TRIMESTRE\s*([1-4])\b/) ?? text.match(/\bT([1-4])\b/);
-  return found?.[1] ? Number(found[1]) : null;
-}
 
 type Bucket = { label: string; months: AdvanceCell[]; other: AdvanceCell; regul: AdvanceCell[]; autres: AdvanceCell };
 const emptyBucket = (label: string): Bucket => ({ label, months: Array.from({ length: 12 }, emptyCell), other: emptyCell(), regul: Array.from({ length: 4 }, emptyCell), autres: emptyCell() });
