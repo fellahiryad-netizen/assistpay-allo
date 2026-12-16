@@ -253,7 +253,22 @@ function NewVirementDialog({ candidates, today, open, onOpenChange, mode, onMode
 
   /** Rapproche chaque montant d'un détail de virements d'une facture ou d'un groupe de factures, et en fait un virement par ligne. */
   function applyMatches(lines: number[], pool: RemiseCandidate[], globalNow: number): void {
+    /* D'abord parmi les factures du client deviné ; les virements restants sont cherchés parmi toutes les factures en attente (ex. factures TPA établies au nom d'Allo Assistance mais payées par GAM). */
     const matches = matchTransferLines(lines, pool);
+    if (pool.length < candidates.length && matches.some((match) => !match.found)) {
+      const used = new Set(matches.flatMap((match) => match.ids));
+      const rest = candidates.filter((item) => !used.has(item.id));
+      const names = [...new Set(rest.map((item) => item.tiers))].sort((x, y) => rest.filter((item) => item.tiers === y).length - rest.filter((item) => item.tiers === x).length);
+      for (const name of names) {
+        const pending = matches.flatMap((match, index) => (match.found ? [] : [index]));
+        if (pending.length === 0) break;
+        const retry = matchTransferLines(pending.map((index) => matches[index]?.montant ?? 0), rest.filter((item) => item.tiers === name && !matches.some((match) => match.ids.includes(item.id))));
+        retry.forEach((match, position) => {
+          const index = pending[position];
+          if (index !== undefined && match.found) matches[index] = match;
+        });
+      }
+    }
     const next = new Map<string, number>();
     matches.forEach((match, index) => match.ids.forEach((id) => next.set(id, index + 1)));
     setPicked(next);
