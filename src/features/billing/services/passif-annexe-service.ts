@@ -118,3 +118,11 @@ export async function exportPassifAnnexe(actor: AuthUser, issuedId: string): Pro
   );
   return ok({ name: `Detail_${doc.num.replace(/[^A-Za-z0-9-]/g, "_")}.xlsx`, bytes });
 }
+
+/** Vrai si la facture émise porte un détail de dossiers (refacturation de passifs) téléchargeable en Excel. */
+export async function hasPassifAnnexe(actor: AuthUser, issuedId: string): Promise<boolean> {
+  if (!requireAccess(actor, "FACT").success) return false;
+  const doc = await db.issuedInvoice.findUnique({ where: { id: issuedId }, select: { payload: true } });
+  const payload = record(doc?.payload);
+  return payload.preset === "r_passif" && Array.isArray(payload.annexe) && payload.annexe.length > 0;
+}

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, Printer } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/common/page-header";
 import { StateMessage } from "@/components/common/state-message";
 import { buttonVariants } from "@/components/ui/button";
 import { can } from "@/features/access/services/access-rules";
+import { hasPassifAnnexe } from "@/features/billing/services/passif-annexe-service";
 import { InvoiceDetail } from "@/features/invoices/components/invoice-detail";
 import { invoiceIdSchema } from "@/features/invoices/schemas";
 import { requestIdsForInvoice } from "@/features/payment-requests/services/payment-request-service";
@@ -28,6 +29,7 @@ export default async function InvoicePage({ params }: Readonly<{ params: Promise
   }
   const { invoice, canEdit } = result.data;
   const printId = await printableIdFor(user, invoice);
+  const withAnnexe = printId ? await hasPassifAnnexe(user, printId) : false;
   const requestIds = invoice.sens === "DEBIT" ? await requestIdsForInvoice(user, invoice.id) : [];
   return (
     <>
@@ -41,6 +43,12 @@ export default async function InvoicePage({ params }: Readonly<{ params: Promise
                 <Printer />
                 Imprimer la facture
               </Link>
+            ) : null}
+            {printId && withAnnexe ? (
+              <a href={`/api/facturation/${encodeURIComponent(printId)}/annexe`} className={buttonVariants({ variant: "outline" })}>
+                <FileSpreadsheet />
+                Détail en Excel
+              </a>
             ) : null}
             <Link href={`/factures?sens=${invoice.sens}`} className={buttonVariants({ variant: "ghost" })}>
               <ArrowLeft />
