@@ -553,16 +553,17 @@ export async function deleteIssued(actor: AuthUser, input: { id: string; motif: 
 }
 
 /**
- * Pour une facture CAAR établie depuis une production, renvoie l'identifiant de la facture émise à rectifier : l'écran de rectification
- * donne la main sur le TCD (lignes par agence), les totaux, la production et l'historique suivent. Null pour toute autre facture
- * ou si le droit « Rectifier une facture établie » manque (l'écran de modification simple reste alors utilisé).
+ * Pour une facture établie par la facturation (GAM, CAAT, CAAR, MLA, TRUST, refacturation…), renvoie l'identifiant de la facture émise
+ * à rectifier : « Modifier » rouvre alors la facture initiale dans l'éditeur complet (client, lignes, montants, dates, numéros), au lieu
+ * du formulaire simple de la ligne de suivi. Pour une facture CAAR issue d'une production, l'éditeur donne aussi la main sur le TCD.
+ * Null pour une facture saisie à la main, pour un avoir, ou si le droit « Rectifier une facture établie » manque
+ * (l'écran de modification simple reste alors utilisé).
  */
-export async function findCaarIssuedForInvoice(actor: AuthUser, invoiceId: string): Promise<string | null> {
+export async function findIssuedForInvoice(actor: AuthUser, invoiceId: string): Promise<string | null> {
   if (!can(actor, "A_RECT", "EDIT") || !can(actor, "FACT", "EDIT")) return null;
   const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, select: { legacyId: true } });
   if (!invoice?.legacyId) return null;
-  const doc = await db.issuedInvoice.findFirst({ where: { invoiceLegacyId: invoice.legacyId, client: "CAAR" }, select: { id: true, payload: true } });
+  const doc = await db.issuedInvoice.findFirst({ where: { invoiceLegacyId: invoice.legacyId }, select: { id: true, payload: true } });
   if (!doc) return null;
-  const payload = obj(doc.payload);
-  return str(payload.kind) === "avoir" || !str(payload.caarProd) ? null : doc.id;
+  return str(obj(doc.payload).kind) === "avoir" ? null : doc.id;
 }

@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/common/page-header";
 import { StateMessage } from "@/components/common/state-message";
 import { can } from "@/features/access/services/access-rules";
-import { findCaarIssuedForInvoice } from "@/features/billing/services/billing-service";
+import { findIssuedForInvoice } from "@/features/billing/services/billing-service";
 import { InvoiceForm } from "@/features/invoices/components/invoice-form";
 import { invoiceIdSchema } from "@/features/invoices/schemas";
 import { getInvoice, getInvoiceFilterOptions } from "@/features/invoices/services/invoice-service";
@@ -31,8 +31,8 @@ export default async function EditInvoicePage({ params }: Readonly<{ params: Pro
   if (can(user, "FCLI", "EDIT")) allowed.push("CREDIT");
   if (can(user, "FFOUR", "EDIT")) allowed.push("DEBIT");
   const { invoice } = result.data;
-  /* Facture CAAR établie depuis une production : la modification passe par la rectification, qui donne la main sur le TCD. */
-  const issuedId = await findCaarIssuedForInvoice(user, invoice.id);
+  /* Facture établie par la facturation : « Modifier » rouvre la facture initiale en entier (éditeur de rectification, motif obligatoire). */
+  const issuedId = await findIssuedForInvoice(user, invoice.id);
   if (issuedId) redirect(`/facturation/${issuedId}/rectifier`);
   return (
     <>

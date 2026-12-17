@@ -290,6 +290,11 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                 {text("destination", "Destination")}
               </>
             ) : null}
+            {issuedId && !draft.caarProd ? (
+              <Notice tone="info" className="sm:col-span-2">
+                Vous rouvrez la facture initiale : tous les détails (lignes, montants, dates, numéros, coordonnées) sont modifiables. L'ancienne version reste dans l'historique de la facture, avec le motif.
+              </Notice>
+            ) : null}
             {issuedId && draft.caarProd ? (
               <Notice tone="info" className="sm:col-span-2">
                 Les lignes par agence ci-dessous sont le TCD de la production : supprimez, ajoutez ou corrigez ici, et la production, ses totaux et son historique suivent avec la facture.
