@@ -2,6 +2,26 @@ import { z } from "zod";
 
 const text = (max: number) => z.string().max(max).default("");
 
+/** Dossier refacturé (annexe d'une refacturation des passifs). */
+const passifDossierSchema = z.object({
+  dos: z.string().trim().min(1).max(40),
+  dt: z.string().max(10),
+  pol: z.string().max(40),
+  ag: z.string().max(40),
+  succ: z.string().max(60),
+  mat: z.string().max(40),
+  nom: z.string().max(120),
+  veh: z.string().max(80),
+  nat: z.string().max(60),
+  ws: z.string().max(60),
+  cs: z.string().max(60),
+  wd: z.string().max(60),
+  cd: z.string().max(60),
+  pres: z.string().max(80),
+  km: z.number().min(0).max(100000),
+  ht: z.number().min(0).max(1e9),
+});
+
 /** Facture saisie dans l'éditeur. */
 export const billingDraftSchema = z.object({
   preset: z.string().min(1).max(40),
@@ -24,6 +44,7 @@ export const billingDraftSchema = z.object({
   caarProd: text(64),
   fromPrev: text(80),
   emAi: text(60).optional(),
+  annexe: z.array(passifDossierSchema).max(5000).optional(),
 });
 
 /** Enregistrement d'une facture (création, ou rectification d'une facture émise avec motif). */

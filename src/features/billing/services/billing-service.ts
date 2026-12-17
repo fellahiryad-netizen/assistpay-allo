@@ -17,6 +17,8 @@ import {
   presetRows,
   trackingLabel,
 } from "@/features/billing/services/billing-calc";
+import type { PassifDossier } from "@/features/billing/lib/passif-annexe";
+import { checkPassifAnnexe } from "@/features/billing/services/passif-annexe-service";
 import type { BillingClientInfo, BillingDraft, IssuedInvoiceDTO } from "@/features/billing/types";
 import { readExtra, writeExtra } from "@/features/invoices/services/invoice-extra";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
@@ -67,7 +69,19 @@ export function draftFromPayload(payload: Prisma.JsonValue): BillingDraft {
     caarProd: str(p.caarProd),
     fromPrev: "",
     emAi: str(p.emAi),
+    ...(Array.isArray(p.annexe) ? { annexe: annexeFromPayload(p.annexe) } : {}),
   };
+}
+
+/** Relit l'annexe d'une refacturation (tolérant : une ligne illisible est ignorée). */
+function annexeFromPayload(value: unknown[]): PassifDossier[] {
+  const out: PassifDossier[] = [];
+  for (const item of value) {
+    const o = obj(item as Prisma.JsonValue);
+    if (!str(o.dos)) continue;
+    out.push({ dos: str(o.dos), dt: str(o.dt), pol: str(o.pol), ag: str(o.ag), succ: str(o.succ), mat: str(o.mat), nom: str(o.nom), veh: str(o.veh), nat: str(o.nat), ws: str(o.ws), cs: str(o.cs), wd: str(o.wd), cd: str(o.cd), pres: str(o.pres), km: Number(o.km) || 0, ht: Number(o.ht) || 0 });
+  }
+  return out;
 }
 
 async function clientDefaults(client: string): Promise<BillingClientInfo> {
@@ -364,6 +378,8 @@ export async function saveDraft(actor: AuthUser, input: SaveBillingInput): Promi
   if (preset.succ && !draft.succ) return fail("Choisissez la succursale : elle figure sur la facture imprimée.", "VALIDATION");
   if (!(totals.ttc > 0)) return fail("Le total de la facture est nul : vérifiez les montants.", "VALIDATION");
   if (!draft.cli.nom || !draft.cli.nif) return fail("Coordonnées du partenaire incomplètes (raison sociale et NIF obligatoires).", "VALIDATION");
+  const annexeError = draft.preset === "r_passif" && draft.annexe ? await checkPassifAnnexe(draft.annexe, totals.ht, input.issuedId) : null;
+  if (annexeError) return fail(annexeError, "CONFLICT");
   const existingDoc = input.issuedId ? await db.issuedInvoice.findUnique({ where: { id: input.issuedId } }) : null;
   if (input.issuedId && !existingDoc) return fail("Facture introuvable.", "NOT_FOUND");
   if (existingDoc && str(obj(existingDoc.payload).kind) === "avoir") return fail("Un avoir ne se rectifie pas : annulez-le dans l'onglet Factures d'avoir, puis refaites-le.", "CONFLICT");

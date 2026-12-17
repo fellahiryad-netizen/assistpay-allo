@@ -12,8 +12,10 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ALL_CLIENTS, BDG_OVERRIDE_KEYS, bdgBases, BDG_TYPES, BRANCHES, CLIENT_LABELS, CLIENTS, PRESETS, presetById, presetFits, type BillingRow } from "@/features/billing/config";
+import { PassifAnnexePanel } from "@/features/billing/components/passif-annexe-panel";
 import { InvoiceDocument } from "@/features/billing/components/invoice-document";
 import { bdgWarnings, columnLabel, computeBilling, periodLabel, visibleColumns } from "@/features/billing/services/billing-calc";
+import { annexeTotals, type PassifDossier } from "@/features/billing/lib/passif-annexe";
 import type { BillingDraft } from "@/features/billing/types";
 import { amountInWords } from "@/utils/amounts";
 import { cn } from "@/utils/cn";
@@ -114,6 +116,16 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
     setDraft((current) => ({ ...current, rows: [...current.rows.filter((row) => keys.some((key) => String(row[key] ?? "").trim())), ...added] }));
     setPaste(null);
     setMessage({ tone: "success", text: `${added.length} ligne(s) ajoutée(s).` });
+  }
+
+  function applyAnnexe(dossiers: PassifDossier[]): void {
+    const totals = annexeTotals(dossiers);
+    setDraft((current) => {
+      const first = current.rows[0] ?? {};
+      const row: BillingRow = { ...first, des: first.des || preset.row?.des || "", nb: String(totals.nb), ht: String(totals.ht) };
+      return { ...current, annexe: dossiers, rows: [row] };
+    });
+    setMessage({ tone: "success", text: `${totals.nb} dossiers rattachés à la facture : le nombre de dossiers et le montant HT sont mis à jour.` });
   }
 
   function save(): void {
@@ -425,6 +437,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
               ))}
             </div>
           </details>
+          {preset.id === "r_passif" ? <PassifAnnexePanel annexe={draft.annexe} issuedId={issuedId} editable={editable} onApply={applyAnnexe} onRemove={() => setDraft((current) => ({ ...current, annexe: undefined }))} /> : null}
           {preset.m === "bdgpair" ? (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {draft.bdgType !== "fra" ? (

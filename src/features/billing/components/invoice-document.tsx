@@ -421,6 +421,69 @@ export function InvoiceDocument({ draft, entete }: Readonly<{ draft: BillingDraf
       </>
     );
   }
+  if (preset.id === "r_passif" && draft.annexe?.length) {
+    const dossiers = draft.annexe;
+    const totalHt = r2(dossiers.reduce((sum, item) => sum + item.ht, 0));
+    const place = (ville: string, commune: string): string => [ville, commune].filter(Boolean).join(" – ");
+    return (
+      <>
+        <Page draft={draft} presetId={draft.preset} number={draft.num} rows={rows} totals={totals.lines} ttc={totals.ttc} entete={entete} />
+        {withLetterhead(
+          <div className={`fx-page${entete ? ` fx-${entete}` : ""}`}>
+            <div className="fx-top">
+              <div>
+                <b style={{ fontSize: 16 }}>ANNEXE — DÉTAIL DES DOSSIERS REFACTURÉS</b>
+                <br />
+                Facture N° <b>{draft.num}</b> du {formatDate(draft.date)}
+                {draft.perTxt ? ` · ${draft.perTxt}` : ""}
+              </div>
+            </div>
+            <table className="fx-t wide fx-annexe-p">
+              <colgroup>
+                {[3.5, 7, 7, 8, 5.5, 8, 9, 9, 13, 13, 8, 4, 9].map((width, index) => (
+                  <col key={index} style={{ width: `${width}%` }} />
+                ))}
+              </colgroup>
+              <thead>
+                <tr>
+                  {["N", "N° dossier", "Date", "N° police", "Agence", "Immat.", "Assuré", "Nature", "Survenance", "Destination", "Prestation", "KM", "Montant HT"].map((label) => (
+                    <th key={label} className={label === "Montant HT" ? "fx-th-amt" : undefined}>
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {dossiers.map((item, index) => (
+                  <tr key={item.dos}>
+                    <td>{index + 1}</td>
+                    <td>{item.dos}</td>
+                    <td>{item.dt ? formatDate(item.dt) : ""}</td>
+                    <td>{item.pol}</td>
+                    <td>{item.ag}</td>
+                    <td>{item.mat}</td>
+                    <td>{item.nom}</td>
+                    <td>{item.nat}</td>
+                    <td>{place(item.ws, item.cs)}</td>
+                    <td>{place(item.wd, item.cd)}</td>
+                    <td>{item.pres}</td>
+                    <td className="n">{item.km || ""}</td>
+                    <td className="n">{money(item.ht)}</td>
+                  </tr>
+                ))}
+                <tr className="sum">
+                  <td colSpan={12}>Total : {dossiers.length} dossiers (HT)</td>
+                  <td className="n">{money(totalHt)}</td>
+                </tr>
+              </tbody>
+            </table>
+            {entete === "charte" ? <img className="fx-pied" src="/entete/pied.png" alt="EURL ALLO ASSISTANCE — coordonnées" /> : null}
+          </div>,
+          entete,
+        )}
+      </>
+    );
+  }
   // Toutes les factures, BDG comprises, suivent le mode demandé (charte ou papier à en-tête).
   return <Page draft={draft} presetId={draft.preset} number={draft.num} rows={rows} totals={totals.lines} ttc={totals.ttc} entete={entete} />;
 }

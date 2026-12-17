@@ -1,4 +1,5 @@
 import type { BillingRow, BillingTotals, ComputedRow } from "@/features/billing/config";
+import type { PassifDossier } from "@/features/billing/lib/passif-annexe";
 
 /** Coordonnées du partenaire imprimées sur la facture. */
 export interface BillingClientInfo {
@@ -34,6 +35,8 @@ export interface BillingDraft {
   fromPrev: string;
   /** Article d'imposition de l'émetteur imprimé sur la facture (paramètre « controle »). */
   emAi?: string;
+  /** Détail des dossiers refacturés (refacturation des passifs) : un dossier ne peut figurer que sur une seule facture. */
+  annexe?: PassifDossier[];
 }
 
 /** Résultat du calcul d'une facture. */

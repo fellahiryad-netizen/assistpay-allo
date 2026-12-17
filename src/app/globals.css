@@ -188,6 +188,13 @@
   .fx-page .fx-t.fx-annexe td:nth-child(2),
   .fx-page .fx-t.fx-annexe td:nth-child(7),
   .fx-page .fx-t.fx-annexe td:nth-child(8) { white-space: nowrap; }
+  .fx-page .fx-t.fx-annexe-p { table-layout: fixed; }
+  .fx-page .fx-t.fx-annexe-p td { font-size: 8px; padding: 3px 2px; overflow-wrap: anywhere; }
+  .fx-page .fx-t.fx-annexe-p th { font-size: 8px; padding: 3px 2px; letter-spacing: 0; }
+  .fx-page .fx-t.fx-annexe-p td:nth-child(2),
+  .fx-page .fx-t.fx-annexe-p td:nth-child(3) { white-space: nowrap; }
+  .fx-page .fx-t.fx-annexe-p thead { display: table-header-group; }
+  .fx-page .fx-t.fx-annexe-p tr { break-inside: avoid; }
   .fx-page .n { text-align: right; white-space: nowrap; }
   .fx-page .fx-t tr.info td { color: #6c6480; font-style: italic; }
   .fx-page .fx-t tr.sum td { font-weight: 700; background: #f1ebf6; }
