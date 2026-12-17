@@ -11,6 +11,7 @@ import { StateMessage } from "@/components/common/state-message";
 import { buttonVariants } from "@/components/ui/button";
 import { InvoiceDocument } from "@/features/billing/components/invoice-document";
 import { DeleteIssuedButton } from "@/features/billing/components/delete-issued-button";
+import { presetById } from "@/features/billing/config";
 import { getIssued } from "@/features/billing/services/billing-service";
 
 export const metadata: Metadata = { title: "Facture établie" };
@@ -54,7 +55,7 @@ export default async function IssuedPage({
                 Détail en Excel
               </a>
             ) : null}
-            {draft.preset === "r_passif" && draft.annexe?.length ? (
+            {presetById(draft.preset).m === "refglob" && draft.annexe?.length ? (
               <a href={`/api/facturation/${encodeURIComponent(result.data.id)}/annexe`} className={buttonVariants({ variant: "outline" })}>
                 <FileSpreadsheet />
                 Détail en Excel

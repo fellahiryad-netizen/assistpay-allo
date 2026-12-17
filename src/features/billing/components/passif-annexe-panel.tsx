@@ -14,6 +14,8 @@ import { formatDA } from "@/utils/format";
 export interface PassifAnnexePanelProps {
   annexe: PassifDossier[] | undefined;
   issuedId?: string;
+  /** Partenaire de la facture : un dossier n'est comparé qu'aux refacturations du même partenaire. */
+  client: string;
   editable: boolean;
   /** Reprend les dossiers retenus : l'éditeur met à jour l'annexe, le nombre de dossiers et le montant HT de la ligne. */
   onApply: (dossiers: PassifDossier[]) => void;
@@ -24,7 +26,7 @@ export interface PassifAnnexePanelProps {
  * Détail des dossiers d'une refacturation de passifs : import du fichier Excel, contrôle des dossiers déjà refacturés
  * (ils sont écartés) et du total. L'annexe est rattachée à la facture et imprimée à la suite.
  */
-export function PassifAnnexePanel({ annexe, issuedId, editable, onApply, onRemove }: Readonly<PassifAnnexePanelProps>): React.JSX.Element {
+export function PassifAnnexePanel({ annexe, issuedId, client, editable, onApply, onRemove }: Readonly<PassifAnnexePanelProps>): React.JSX.Element {
   const [preview, setPreview] = useState<PassifPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -35,6 +37,7 @@ export function PassifAnnexePanel({ annexe, issuedId, editable, onApply, onRemov
     setError(null);
     const form = new FormData();
     form.set("file", file);
+    form.set("client", client);
     if (issuedId) form.set("issuedId", issuedId);
     startTransition(async () => {
       const result = await previewPassifAnnexeAction(form);
@@ -60,7 +63,7 @@ export function PassifAnnexePanel({ annexe, issuedId, editable, onApply, onRemov
           ) : null}
         </p>
       ) : (
-        <p className="text-sm text-muted-foreground">Aucun détail rattaché. Importez le fichier Excel des dossiers : le site écarte ceux déjà refacturés.</p>
+        <p className="text-sm text-muted-foreground">Aucun détail rattaché : si vous avez un fichier Excel de détail, déposez-le ci-dessous (le site écarte les dossiers déjà refacturés). Sans fichier, saisissez simplement le nombre de dossiers et le montant : facture simple.</p>
       )}
       {editable ? (
         <>

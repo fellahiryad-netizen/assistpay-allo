@@ -27,13 +27,13 @@ const record = (value: Prisma.JsonValue | undefined): Record<string, Prisma.Json
  * Dossiers déjà refacturés dans les annexes des refacturations de passifs CAAR : clé du dossier → n° de la facture qui le porte.
  * `exceptIssuedId` : facture en cours de rectification (ses propres dossiers ne comptent pas).
  */
-export async function billedPassifDossiers(exceptIssuedId?: string): Promise<Map<string, string>> {
-  const docs = await db.issuedInvoice.findMany({ where: { client: "CAAR" }, select: { id: true, num: true, payload: true } });
+export async function billedPassifDossiers(client: string, exceptIssuedId?: string): Promise<Map<string, string>> {
+  const docs = await db.issuedInvoice.findMany({ where: { client }, select: { id: true, num: true, payload: true } });
   const billed = new Map<string, string>();
   for (const doc of docs) {
     if (doc.id === exceptIssuedId) continue;
     const payload = record(doc.payload);
-    if (payload.preset !== "r_passif" || !Array.isArray(payload.annexe)) continue;
+    if (!Array.isArray(payload.annexe)) continue;
     for (const item of payload.annexe) {
       const dos = String(record(item as Prisma.JsonValue).dos ?? "");
       if (dos && !billed.has(dossierKey(dos))) billed.set(dossierKey(dos), doc.num);
@@ -43,7 +43,7 @@ export async function billedPassifDossiers(exceptIssuedId?: string): Promise<Map
 }
 
 /** Lit un détail Excel de refacturation de passifs et indique ce qui a déjà été refacturé (rien n'est enregistré). */
-export async function previewPassifAnnexe(actor: AuthUser, bytes: Uint8Array, exceptIssuedId?: string): Promise<ActionResult<PassifPreview>> {
+export async function previewPassifAnnexe(actor: AuthUser, bytes: Uint8Array, client: string, exceptIssuedId?: string): Promise<ActionResult<PassifPreview>> {
   const guard = requireAccess(actor, "FACT", "EDIT");
   if (!guard.success) return guard;
   let parsed: ReturnType<typeof parsePassifSheet> | null = null;
@@ -60,7 +60,7 @@ export async function previewPassifAnnexe(actor: AuthUser, bytes: Uint8Array, ex
     return fail("Ce fichier n'a pas pu être lu : utilisez le détail Excel de la refacturation.", "VALIDATION");
   }
   if (!parsed || parsed.dossiers.length === 0) return fail(parsed?.warnings[0] ?? "Aucun dossier trouvé dans ce fichier.", "VALIDATION");
-  const { fresh, already } = splitAlreadyBilled(parsed.dossiers, await billedPassifDossiers(exceptIssuedId));
+  const { fresh, already } = splitAlreadyBilled(parsed.dossiers, await billedPassifDossiers(client, exceptIssuedId));
   const totals = annexeTotals(parsed.dossiers);
   return ok({
     fresh,
@@ -79,9 +79,9 @@ export async function previewPassifAnnexe(actor: AuthUser, bytes: Uint8Array, ex
  * Contrôle avant enregistrement : l'annexe d'une refacturation de passifs ne doit contenir aucun dossier déjà refacturé,
  * et son total doit être celui de la facture. Renvoie le message d'erreur, ou null si tout est bon.
  */
-export async function checkPassifAnnexe(annexe: readonly PassifDossier[], htFacture: number, exceptIssuedId?: string): Promise<string | null> {
+export async function checkPassifAnnexe(annexe: readonly PassifDossier[], htFacture: number, client: string, exceptIssuedId?: string): Promise<string | null> {
   if (annexe.length === 0) return null;
-  const { already } = splitAlreadyBilled(annexe, await billedPassifDossiers(exceptIssuedId));
+  const { already } = splitAlreadyBilled(annexe, await billedPassifDossiers(client, exceptIssuedId));
   if (already.length > 0) {
     const sample = already.slice(0, 3).map((item) => `${item.dos} (déjà sur ${item.facture})`).join(", ");
     return `${already.length} dossier${already.length > 1 ? "s ont" : " a"} déjà été refacturé${already.length > 1 ? "s" : ""} : ${sample}${already.length > 3 ? "…" : ""}. Retirez-les de l'annexe.`;
@@ -124,5 +124,5 @@ export async function hasPassifAnnexe(actor: AuthUser, issuedId: string): Promis
   if (!requireAccess(actor, "FACT").success) return false;
   const doc = await db.issuedInvoice.findUnique({ where: { id: issuedId }, select: { payload: true } });
   const payload = record(doc?.payload);
-  return payload.preset === "r_passif" && Array.isArray(payload.annexe) && payload.annexe.length > 0;
+  return Array.isArray(payload.annexe) && payload.annexe.length > 0;
 }

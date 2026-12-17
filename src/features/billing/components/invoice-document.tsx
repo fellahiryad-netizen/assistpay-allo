@@ -421,7 +421,7 @@ export function InvoiceDocument({ draft, entete }: Readonly<{ draft: BillingDraf
       </>
     );
   }
-  if (preset.id === "r_passif" && draft.annexe?.length) {
+  if (preset.m === "refglob" && draft.annexe?.length) {
     const dossiers = draft.annexe;
     const totalHt = r2(dossiers.reduce((sum, item) => sum + item.ht, 0));
     const place = (ville: string, commune: string): string => [ville, commune].filter(Boolean).join(" – ");

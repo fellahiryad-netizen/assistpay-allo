@@ -437,7 +437,10 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
               ))}
             </div>
           </details>
-          {preset.id === "r_passif" ? <PassifAnnexePanel annexe={draft.annexe} issuedId={issuedId} editable={editable} onApply={applyAnnexe} onRemove={() => setDraft((current) => ({ ...current, annexe: undefined }))} /> : null}
+          {preset.m === "refglob" ? <PassifAnnexePanel annexe={draft.annexe} issuedId={issuedId} client={draft.client} editable={editable} onApply={applyAnnexe} onRemove={() => setDraft((current) => ({ ...current, annexe: undefined }))} /> : null}
+          {preset.nature === "Production Refacturation" && preset.m !== "refglob" ? (
+            <Notice tone="info">Refacturation sans fichier à joindre : le détail est celui des lignes saisies ci-dessus. Pour joindre un fichier Excel de détail, choisissez le modèle « avec fichier Excel de détail à joindre ».</Notice>
+          ) : null}
           {preset.m === "bdgpair" ? (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {draft.bdgType !== "fra" ? (

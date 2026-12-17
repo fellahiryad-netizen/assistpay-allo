@@ -378,7 +378,7 @@ export async function saveDraft(actor: AuthUser, input: SaveBillingInput): Promi
   if (preset.succ && !draft.succ) return fail("Choisissez la succursale : elle figure sur la facture imprimée.", "VALIDATION");
   if (!(totals.ttc > 0)) return fail("Le total de la facture est nul : vérifiez les montants.", "VALIDATION");
   if (!draft.cli.nom || !draft.cli.nif) return fail("Coordonnées du partenaire incomplètes (raison sociale et NIF obligatoires).", "VALIDATION");
-  const annexeError = draft.preset === "r_passif" && draft.annexe ? await checkPassifAnnexe(draft.annexe, totals.ht, input.issuedId) : null;
+  const annexeError = preset.m === "refglob" && draft.annexe ? await checkPassifAnnexe(draft.annexe, totals.ht, draft.client, input.issuedId) : null;
   if (annexeError) return fail(annexeError, "CONFLICT");
   const existingDoc = input.issuedId ? await db.issuedInvoice.findUnique({ where: { id: input.issuedId } }) : null;
   if (input.issuedId && !existingDoc) return fail("Facture introuvable.", "NOT_FOUND");
