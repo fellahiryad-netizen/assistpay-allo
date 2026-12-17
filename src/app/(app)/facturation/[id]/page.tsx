@@ -54,6 +54,12 @@ export default async function IssuedPage({
                 Détail en Excel
               </a>
             ) : null}
+            {draft.preset === "r_passif" && draft.annexe?.length ? (
+              <a href={`/api/facturation/${encodeURIComponent(result.data.id)}/annexe`} className={buttonVariants({ variant: "outline" })}>
+                <FileSpreadsheet />
+                Détail en Excel
+              </a>
+            ) : null}
             {result.data.canEdit ? (
               <Link href={`/facturation/nouvelle?dupliquer=${result.data.id}`} className={buttonVariants({ variant: "outline" })}>
                 <Copy />
