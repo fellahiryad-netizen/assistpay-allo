@@ -64,6 +64,8 @@ export interface RegulIndex {
   lignes: Record<string, number>;
   maj: string;
   source: string;
+  /** Année de la production en base (celle du consolidé chargé) ; 2026 si absente (bases chargées avant 2027). */
+  annee?: number;
 }
 
 /** Base sinistres : clés « police sans avenant | immatriculation ». */

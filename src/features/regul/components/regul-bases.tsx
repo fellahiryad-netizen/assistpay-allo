@@ -10,6 +10,7 @@ import { readConso } from "@/features/regul/lib/conso-reader";
 import { consoControle, histControle, type ConsoRead } from "@/features/regul/services/regul-checks";
 import { basePolice, norm, REGUL_LABELS, REGUL_MOIS, REGUL_SUCCURSALES, type RegulIndex } from "@/features/regul/services/regul-engine";
 import { readWorkbook } from "@/lib/spreadsheet";
+import { todayIso } from "@/utils/dates";
 
 interface Props {
   index: RegulIndex | null;
@@ -27,6 +28,8 @@ export function RegulBases({ index, sin, isAdmin, onSaved }: Readonly<Props>): R
   const [msg, setMsg] = useState<{ tone: "info" | "error" | "success" | "warning"; text: string } | null>(null);
   const [conso, setConso] = useState<ConsoRead | null>(null);
   const [busy, setBusy] = useState(false);
+  const thisYear = Number(todayIso().slice(0, 4));
+  const [loadYear, setLoadYear] = useState(thisYear);
   const [, startTransition] = useTransition();
   const tot = Object.values(index?.lignes ?? {}).reduce((a, b) => a + b, 0);
   const histCount = Object.values(index?.faits ?? {}).reduce((a, m) => a + Object.keys(m).length, 0);
@@ -86,8 +89,8 @@ export function RegulBases({ index, sin, isAdmin, onSaved }: Readonly<Props>): R
     setBusy(true);
     try {
       setMsg({ tone: "info", text: `Lecture de « ${f.name} »…` });
-      const R = await readConso(f, (text) => setMsg({ tone: "info", text }));
-      if (!R.lignes) throw new Error("Aucune ligne 2026 trouvée dans l'onglet EXTRACTION CAAT VALID 25-26.");
+      const R = await readConso(f, (text) => setMsg({ tone: "info", text }), loadYear);
+      if (!R.lignes) throw new Error(`Aucune ligne ${loadYear} trouvée dans l'onglet EXTRACTION CAAT VALID. Vérifiez l'année choisie.`);
       setConso(R);
       setMsg(null);
     } catch (error) {
@@ -109,7 +112,7 @@ export function RegulBases({ index, sin, isAdmin, onSaved }: Readonly<Props>): R
           if (!res.success) throw new Error(`${REGUL_LABELS[s]} : ${res.error}`);
           lignes[s] = rows.length;
         }
-        const res = await saveIndexAction({ lignes, tcd: R.tcd, hist: R.hist, baseMois: R.baseMois, agences: R.agences, source: R.fichier, total: R.lignes });
+        const res = await saveIndexAction({ lignes, tcd: R.tcd, hist: R.hist, baseMois: R.baseMois, agences: R.agences, source: R.fichier, total: R.lignes, annee: R.annee ?? loadYear });
         if (!res.success) throw new Error(res.error);
         setConso(null);
         setMsg({ tone: "success", text: `Base mise à jour : ${f0(R.lignes)} lignes.` });
@@ -143,6 +146,16 @@ export function RegulBases({ index, sin, isAdmin, onSaved }: Readonly<Props>): R
         {isAdmin ? (
           <>
             <input ref={sinInput} type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onSinFile(f); e.target.value = ""; }} />
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              Année de la production
+              <select value={loadYear} onChange={(event) => setLoadYear(Number(event.target.value))} className="rounded-md border bg-background px-2 py-1" disabled={busy}>
+                {Array.from({ length: Math.max(1, thisYear - 2026 + 1) }, (_, k) => 2026 + k).map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Button type="button" variant="outline" className="mt-3" disabled={busy} onClick={() => sinInput.current?.click()}>Déposer la base sinistres (.xlsx)</Button>
             <span className="ml-2 text-xs text-muted-foreground">fichier activites-CAAT-AAAA-MM-JJ.xlsx</span>
           </>
@@ -152,11 +165,11 @@ export function RegulBases({ index, sin, isAdmin, onSaved }: Readonly<Props>): R
       </Card>
       <Card className="p-4">
         <h3 className="font-semibold">Production, avances mensuelles et historique des régularisations</h3>
-        <p className="text-sm text-muted-foreground">Consolidé CAAT : onglets EXTRACTION CAAT VALID 25-26 (production ligne par ligne), TCD (avances) et REGUL (régularisations passées).</p>
+        <p className="text-sm text-muted-foreground">Consolidé CAAT : onglets EXTRACTION CAAT VALID (production ligne par ligne), TCD (avances) et REGUL (régularisations passées).</p>
         <p className="mt-2 text-sm">
           {index?.maj ? (
             <>
-              {pill(true, "chargée")} <b>{f0(tot)}</b> lignes de production 2026 · {histCount} régularisations · mise à jour le {dateFr(index.maj)}
+              {pill(true, "chargée")} <b>{f0(tot)}</b> lignes de production {index.annee ?? 2026} · {histCount} régularisations · mise à jour le {dateFr(index.maj)}
               <span className="block text-xs text-muted-foreground">{index.source}</span>
             </>
           ) : (
@@ -175,7 +188,7 @@ export function RegulBases({ index, sin, isAdmin, onSaved }: Readonly<Props>): R
         {conso && H ? (
           <div className="mt-4 flex flex-col gap-3">
             <p>
-              <b>{f0(conso.lignes)} lignes 2026</b> lues dans « {conso.fichier} »{conso.ignorees ? ` (${conso.ignorees} ignorées : succursale inconnue)` : ""}.
+              <b>{f0(conso.lignes)} lignes {conso.annee ?? loadYear}</b> lues dans « {conso.fichier} »{conso.ignorees ? ` (${conso.ignorees} ignorées : succursale inconnue)` : ""}.
             </p>
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full min-w-[760px] text-sm">

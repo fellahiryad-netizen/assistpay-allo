@@ -14,6 +14,8 @@ export interface ConsoRead {
   lignes: number;
   ignorees: number;
   fichier: string;
+  /** Année de la production lue. */
+  annee?: number;
 }
 
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -41,7 +43,7 @@ export function consoControle(r: ConsoRead, idx: RegulIndex | null): Array<{ s: 
     const L = r.data[s] ?? [];
     const pa: Record<string, number> = {};
     for (const l of L) {
-      const k = `2026-${pad(l[0])}`;
+      const k = `${r.annee ?? 2026}-${pad(l[0])}`;
       pa[k] = (pa[k] ?? 0) + l[6];
     }
     const mois = Object.keys(pa).sort();
@@ -96,7 +98,7 @@ export function ctrlRows(idx: RegulIndex | null, saved: Record<string, RegulSave
   for (const v of Object.values(saved)) if (v?.succ && v.annee) keys.add(`${v.succ}|${v.annee}-${pad(v.mois)}`);
   const baseOf = (s: string, k: string, x: Fait): number => {
     const bm = idx?.baseMois?.[s]?.[k];
-    return Number(k.slice(0, 4)) === 2026 && bm != null ? bm : (x.base ?? x.total);
+    return Number(k.slice(0, 4)) >= 2026 && bm != null ? bm : (x.base ?? x.total);
   };
   const out: CtrlRow[] = [];
   for (const key of keys) {
@@ -115,7 +117,7 @@ export function ctrlRows(idx: RegulIndex | null, saved: Record<string, RegulSave
     if (fl.length && base > 0) {
       const other = REGUL_SUCCURSALES.filter((t) => t !== s).find((t) => {
         const f2 = faitsOf(idx, saved, t, k);
-        const b2 = Number(k.slice(0, 4)) === 2026 && idx?.baseMois?.[t]?.[k] != null ? (idx.baseMois[t]?.[k] ?? 0) : f2 ? (f2.base ?? f2.total) : 0;
+        const b2 = Number(k.slice(0, 4)) >= 2026 && idx?.baseMois?.[t]?.[k] != null ? (idx.baseMois[t]?.[k] ?? 0) : f2 ? (f2.base ?? f2.total) : 0;
         return b2 > 0 && Math.abs(x.regule - b2) / b2 < 0.0005 && Math.abs(x.regule - base) / base > 0.05;
       });
       if (other) fl.push(`montant régularisé = production de ${other} : lignes décalées ?`);

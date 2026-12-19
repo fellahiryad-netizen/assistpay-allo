@@ -67,6 +67,7 @@ export async function saveIndexAction(input: Record<string, unknown>): Promise<A
     agences: z.record(z.string(), z.string().max(200)),
     source: z.string().max(200),
     total: z.number().int(),
+    annee: z.number().int().min(2026).max(2100).optional(),
   });
   return runAction(schema, input, (actor, d) => saveIndex(actor, d));
 }

@@ -11,7 +11,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CompanyLogo } from "@/features/receivables/components/company-logo";
-import { PREVIOUS_YEARS, partnersOverview, previousReceivables } from "@/features/partners/services/partner-service";
+import { previousYears, yearsLabel } from "@/features/partners/lib/previous-years";
+import { partnersOverview, previousReceivables } from "@/features/partners/services/partner-service";
 import { FORECAST_BUCKETS } from "@/features/partners/types";
 import { cn } from "@/utils/cn";
 import { todayIso } from "@/utils/dates";
@@ -26,6 +27,7 @@ export default async function PartnersPage({
   const user = await requireUser();
   const raw = await searchParams;
   const currentYear = Number(todayIso().slice(0, 4));
+  const prevYears = previousYears(todayIso());
   const yearParam = Array.isArray(raw.annee) ? raw.annee[0] : raw.annee;
   const year: number | "all" = yearParam === "all" ? "all" : Number(yearParam) || currentYear;
   const [result, previous] = await Promise.all([partnersOverview(user, year), previousReceivables(user)]);
@@ -95,13 +97,13 @@ export default async function PartnersPage({
             <div>
               <h2 className="text-lg font-semibold">Créances restantes des exercices précédents</h2>
               <p className="text-sm text-muted-foreground">
-                Factures de {PREVIOUS_YEARS.join(" et ")} (et antérieures) encore impayées : {previous.data.count} facture(s), {formatDA(previous.data.total)} à suivre jusqu&apos;au règlement complet.
+                Factures de {yearsLabel(prevYears)} (et antérieures) encore impayées : {previous.data.count} facture(s), {formatDA(previous.data.total)} à suivre jusqu&apos;au règlement complet.
               </p>
             </div>
             {can(user, "A_EXPORT", "EDIT") ? (
               <a href="/api/partenaires/historique" className={buttonVariants({ variant: "outline" })}>
                 <Download />
-                Télécharger l&apos;historique 2024-2025 (Excel)
+                Télécharger l&apos;historique {prevYears[0]}-{prevYears[prevYears.length - 1]} (Excel)
               </a>
             ) : null}
           </div>
@@ -113,7 +115,7 @@ export default async function PartnersPage({
                 <TableHeader>
                   <TableRow>
                     <TableHead>Partenaire</TableHead>
-                    {[...PREVIOUS_YEARS, "Date inconnue"].map((label) => (
+                    {[...prevYears, "Date inconnue"].map((label) => (
                       <TableHead key={label} className="text-right">
                         {label}
                       </TableHead>
@@ -132,7 +134,7 @@ export default async function PartnersPage({
                           {item.key}
                         </Link>
                       </TableCell>
-                      {[...PREVIOUS_YEARS.map(String), "Date inconnue"].map((label) => (
+                      {[...prevYears.map(String), "Date inconnue"].map((label) => (
                         <TableCell key={label} className="whitespace-nowrap text-right tabular-nums">
                           {item.byYear[label] ? formatDA(item.byYear[label]) : "—"}
                         </TableCell>

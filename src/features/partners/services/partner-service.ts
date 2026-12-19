@@ -10,6 +10,7 @@ import type { PartnerQuery } from "@/features/partners/schemas";
 import { FORECAST_BUCKETS, type BranchStats, type ForecastBucket, type PartnerDetail, type PartnerForecast, type PartnerInvoice, type PartnerStats } from "@/features/partners/types";
 import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
+import { previousYears } from "@/features/partners/lib/previous-years";
 import { daysBetween, dayGap, shiftIsoDate, todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
 import { upperPlain } from "@/utils/text";
@@ -271,9 +272,6 @@ export async function partnerStatement(actor: AuthUser, query: PartnerQuery): Pr
   });
 }
 
-/** Années antérieures suivies (historique 2024 et 2025). */
-export const PREVIOUS_YEARS = [2024, 2025] as const;
-
 /** Créances restantes d'un partenaire au titre des exercices précédents. */
 export interface PreviousReceivable {
   key: string;
@@ -314,7 +312,7 @@ export async function previousReceivables(actor: AuthUser): Promise<ActionResult
   return ok({ items, total: round2(items.reduce((s, i) => s + i.total, 0)), count: items.reduce((s, i) => s + i.count, 0) });
 }
 
-/** Excel de l'historique des factures partenaires 2024 et 2025 avec les créances restantes à suivre jusqu'au règlement. */
+/** Excel de l'historique des factures partenaires des années précédentes (2024 à l'année dernière) avec les créances restantes à suivre jusqu'au règlement. */
 export async function exportPreviousYears(actor: AuthUser): Promise<ActionResult<{ name: string; bytes: Uint8Array }>> {
   const guard = requireAccess(actor, "PART");
   if (!guard.success) return guard;
@@ -322,6 +320,7 @@ export async function exportPreviousYears(actor: AuthUser): Promise<ActionResult
   if (!allowed.success) return allowed;
   const rows = await creditRows();
   const today = todayIso();
+  const years = previousYears(today);
   const header = ["Partenaire", "Succursale", "N° facture", "Libellé", "Date de facture", "Montant", "Déjà encaissé", "Reste à encaisser", "État", "Date de règlement", "Ancienneté (jours)"];
   const line = (row: CreditRow): Array<string | number | Date | null> => {
     const date = invoiceDate(row);
@@ -345,8 +344,8 @@ export async function exportPreviousYears(actor: AuthUser): Promise<ActionResult
   const widths = [14, 22, 18, 50, 14, 16, 16, 18, 12, 16, 14];
   const sheets = [
     { name: "Créances restantes", widths, rows: [header, ...open.map(line), [], ["TOTAL RESTE À ENCAISSER", "", "", "", "", "", "", round2(open.reduce((s, r) => s + remaining(r), 0))]] },
-    ...PREVIOUS_YEARS.map((year) => ({ name: `Historique ${year}`, widths, rows: [header, ...byYear(year).map(line)] })),
+    ...years.map((year) => ({ name: `Historique ${year}`, widths, rows: [header, ...byYear(year).map(line)] })),
   ];
-  await logAction(actor, "Export historique partenaires", `Créances restantes et historique ${PREVIOUS_YEARS.join(" – ")} (${open.length} facture(s) en attente)`);
-  return ok({ name: `HISTORIQUE_PARTENAIRES_${PREVIOUS_YEARS.join("_")}.xlsx`, bytes: writeWorkbook(sheets) });
+  await logAction(actor, "Export historique partenaires", `Créances restantes et historique ${years.join(" – ")} (${open.length} facture(s) en attente)`);
+  return ok({ name: `HISTORIQUE_PARTENAIRES_${years.join("_")}.xlsx`, bytes: writeWorkbook(sheets) });
 }

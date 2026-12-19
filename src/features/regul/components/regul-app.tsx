@@ -35,7 +35,7 @@ export function RegulApp({ overview, isAdmin, canEdit, canExport, policesSlot, r
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
         {sin ? chip(true, `Sinistres arrêtés au ${dateFr(sin.jusqua)} · ${f0(sin.cles)} clés`) : chip(false, "Base sinistres non chargée")}
-        {index?.maj ? chip(true, `Production 2026 : ${f0(total)} lignes · mise à jour le ${dateFr(index.maj)}`) : chip(false, "Base production non chargée")}
+        {index?.maj ? chip(true, `Production ${index.annee ?? 2026} : ${f0(total)} lignes · mise à jour le ${dateFr(index.maj)}`) : chip(false, "Base production non chargée")}
         {index?.maj ? chip(histCount > 0, `Historique des régularisations : ${histCount} mois`) : null}
       </div>
       <div className="flex flex-wrap gap-1" role="group">

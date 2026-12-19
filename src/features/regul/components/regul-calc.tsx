@@ -46,11 +46,12 @@ interface Props {
   onFilesKept?: () => void;
 }
 
-const YEAR = 2026;
 const ZIP_OK = /\.(csv|txt|xlsx|xls|xlsm|xltx|xltm)$/i;
 
 /** Onglet « Régulariser » : succursale, période, dépôt des fichiers, calcul 10 % + TVA, contrôles et export. */
 export function RegulCalc({ index, sinMeta, canEdit, canExport, initialSucc, reseauCodes, onSaved, onFilesKept }: Readonly<Props>): React.JSX.Element {
+  /** Année de la production en base (celle du dernier consolidé chargé). */
+  const YEAR = index?.annee ?? 2026;
   const input = useRef<HTMLInputElement>(null);
   const [succ, setSucc] = useState(initialSucc);
   const [per, setPer] = useState("T3");

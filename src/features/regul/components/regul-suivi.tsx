@@ -6,9 +6,11 @@ import { faitsOf } from "@/features/regul/services/regul-checks";
 import { REGUL_LABELS, REGUL_MOIS, REGUL_SUCCURSALES, type RegulIndex, type RegulSaved } from "@/features/regul/services/regul-engine";
 import { cn } from "@/utils/cn";
 
-/** Onglet « Suivi » : Part Assisteur régularisée par succursale et par mois, pour 2026, 2025 et décembre 2024. */
+/** Onglet « Suivi » : Part Assisteur régularisée par succursale et par mois, pour l'année en cours, les années précédentes et décembre 2024. */
 export function RegulSuivi({ index, saved, onOpen }: Readonly<{ index: RegulIndex | null; saved: Record<string, RegulSaved>; onOpen: (succ: string) => void }>): React.JSX.Element {
-  const [year, setYear] = useState(2026);
+  const lastYear = index?.annee ?? 2026;
+  const [year, setYear] = useState(lastYear);
+  const years = Array.from({ length: lastYear - 2024 }, (_, k) => lastYear - k);
   const mm = Array.from({ length: 12 }, (_, k) => k + 1);
   const totM: Record<number, number> = {};
   let grand = 0;
@@ -19,7 +21,7 @@ export function RegulSuivi({ index, saved, onOpen }: Readonly<{ index: RegulInde
     const cells = mm.map((m) => {
       const k = `${year}-${String(m).padStart(2, "0")}`;
       const st = faitsOf(index, saved, s, k);
-      const has = year === 2026 && Boolean(index?.tcd?.[s]?.[k]);
+      const has = year >= 2026 && Boolean(index?.tcd?.[s]?.[k]);
       if (st) {
         tot += st.pa;
         totM[m] = (totM[m] ?? 0) + st.pa;
@@ -45,7 +47,7 @@ export function RegulSuivi({ index, saved, onOpen }: Readonly<{ index: RegulInde
         ))}
       </div>
       <div className="flex gap-1">
-        {[2026, 2025, 2024].map((y) => (
+        {[...years, 2024].map((y) => (
           <button key={y} type="button" onClick={() => setYear(y)} className={cn("rounded-md border px-3 py-1 text-sm", year === y && "bg-primary text-primary-foreground")}>
             {y === 2024 ? "Déc. 2024" : y}
           </button>

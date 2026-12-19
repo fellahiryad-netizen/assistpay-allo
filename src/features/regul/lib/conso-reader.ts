@@ -21,8 +21,8 @@ function succName(raw: string): string {
 
 const isSucc = (s: string): boolean => (REGUL_SUCCURSALES as readonly string[]).includes(s);
 
-/** Lit le consolidé CAAT : onglets TCD (total, avance), REGUL (historique) et EXTRACTION CAAT VALID (production 2026 ligne par ligne). */
-export async function readConso(file: File, progress: (message: string) => void): Promise<ConsoRead> {
+/** Lit le consolidé CAAT : onglets TCD (total, avance), REGUL (historique) et EXTRACTION CAAT VALID (production de l'année choisie ligne par ligne). */
+export async function readConso(file: File, progress: (message: string) => void, year = 2026): Promise<ConsoRead> {
   const wb = await openWorkbook(file);
   const tcdPath = wb.sheets.TCD;
   const extName = Object.keys(wb.sheets).find((n) => n.startsWith("EXTRACTION CAAT VALID"));
@@ -42,7 +42,7 @@ export async function readConso(file: File, progress: (message: string) => void)
     if (typeof a === "number" && a > 40000) {
       const d = serial(a);
       curK = `${d.y}-${pad(d.m)}`;
-      cur = d.y === 2026 ? curK : null;
+      cur = d.y === year ? curK : null;
       return;
     }
     if (typeof a === "string" && curK) {
@@ -82,13 +82,13 @@ export async function readConso(file: File, progress: (message: string) => void)
   const agences: Record<string, string> = {};
   let n = 0;
   let ignorees = 0;
-  progress("Lecture de la production 2026…");
+  progress(`Lecture de la production ${year}…`);
   await sheetRows(file, extEntry, sst, (rn, c) => {
     if (rn < 3) return;
     const a = c[0];
     if (typeof a !== "number") return;
     const d = serial(a);
-    if (d.y !== 2026) return;
+    if (d.y !== year) return;
     const s = String(c[1] ?? "").trim().replace(/^SUCCURSALE\s+/i, "").toUpperCase();
     if (!isSucc(s)) {
       ignorees++;
@@ -105,9 +105,9 @@ export async function readConso(file: File, progress: (message: string) => void)
   for (const s of Object.keys(data)) {
     const o: Record<string, number> = (baseMois[s] = {});
     for (const l of data[s] ?? []) {
-      const k = `2026-${pad(l[0])}`;
+      const k = `${year}-${pad(l[0])}`;
       o[k] = r2((o[k] ?? 0) + l[6]);
     }
   }
-  return { data, tcd, hist, conflits, baseMois, agences, lignes: n, ignorees, fichier: file.name };
+  return { data, tcd, hist, conflits, baseMois, agences, lignes: n, ignorees, fichier: file.name, annee: year };
 }

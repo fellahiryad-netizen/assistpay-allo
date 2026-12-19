@@ -147,6 +147,8 @@ export interface IndexMerge {
   agences: Record<string, string>;
   source: string;
   total: number;
+  /** Année du consolidé chargé. */
+  annee?: number;
 }
 
 /** Fusionne le TCD, l'historique et les totaux mensuels du consolidé dans l'index (administrateur). */
@@ -167,7 +169,8 @@ export async function saveIndex(actor: AuthUser, merge: IndexMerge): Promise<Act
       agences: { ...old.agences, ...merge.agences },
       lignes: { ...old.lignes, ...merge.lignes },
       maj: todayIso(),
-      source: `${merge.source} (onglets TCD et EXTRACTION CAAT VALID 25-26, 2026)`,
+      source: `${merge.source} (onglets TCD et EXTRACTION CAAT VALID, ${merge.annee ?? old.annee ?? 2026})`,
+      annee: merge.annee ?? old.annee ?? 2026,
     };
     await write(KEY_INDEX, next);
     await logAction(actor, "Régul CAAT : base production mise à jour", `${merge.total} lignes (${merge.source})`, true);

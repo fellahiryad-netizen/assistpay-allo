@@ -11,14 +11,15 @@ export function RegulCtrl({ index, saved }: Readonly<{ index: RegulIndex | null;
   const rows = useMemo(() => ctrlRows(index, saved), [index, saved]);
   const bad = rows.filter((r) => r.fl.length);
   const shown = all ? rows : bad;
-  const impact = bad.filter((r) => r.gap < 0 && r.y === 2026).reduce((a, r) => a + r.impact, 0);
+  const lastYear = rows.reduce((max, r) => Math.max(max, r.y), 2026);
+  const impact = bad.filter((r) => r.gap < 0 && r.y === lastYear).reduce((a, r) => a + r.impact, 0);
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-2 sm:grid-cols-3">
         {[
-          [String(rows.length), "régularisations contrôlées (déc. 2024 → 2026)"],
+          [String(rows.length), `régularisations contrôlées (déc. 2024 → ${lastYear})`],
           [String(bad.length), "à justifier"],
-          [`${f0(impact)} DA`, "Part Assisteur 2026 en jeu si la production absente est confirmée"],
+          [`${f0(impact)} DA`, `Part Assisteur ${lastYear} en jeu si la production absente est confirmée`],
         ].map(([v, l]) => (
           <div key={l} className="rounded-lg border bg-card p-3">
             <span className="block text-lg font-semibold tabular-nums">{v}</span>
@@ -60,7 +61,7 @@ export function RegulCtrl({ index, saved }: Readonly<{ index: RegulIndex | null;
                   <td className="px-2 py-1.5">
                     {r.fl.length ? r.fl.map((x) => <span key={x} className="mr-1 inline-block rounded-full bg-warning/25 px-2 py-0.5 text-xs">{x}</span>) : <span className="rounded-full bg-success/15 px-2 py-0.5 text-xs text-success">conforme</span>}
                     {r.top ? <div className="text-xs text-muted-foreground">Agences : {r.top}</div> : null}
-                    {r.impact && r.fl.length && r.y === 2026 ? <div className="text-xs text-muted-foreground">Impact potentiel : +{f0(r.impact)} DA</div> : null}
+                    {r.impact && r.fl.length && r.y === lastYear ? <div className="text-xs text-muted-foreground">Impact potentiel : +{f0(r.impact)} DA</div> : null}
                   </td>
                 </tr>
               ))

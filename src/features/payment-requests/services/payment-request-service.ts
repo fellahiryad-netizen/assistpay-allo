@@ -1,3 +1,4 @@
+import { refYear, requestLegacyId, requestRef } from "@/features/payment-requests/lib/request-ref";
 import { db } from "@/lib/db";
 import { readWorkbook } from "@/lib/spreadsheet";
 import type { Prisma, PaymentRequest } from "@/generated/prisma/client";
@@ -27,10 +28,7 @@ export interface DpFile {
   bytes: Uint8Array;
 }
 
-/** Référence d'une demande : « 0815/2026AS ». */
-export function requestRef(num: number, year: number): string {
-  return `${String(num).padStart(4, "0")}/${year}AS`;
-}
+export { requestRef, requestLegacyId, refYear };
 
 const invoiceNumberKey = (value: string): string => upperPlain(value).replace(/[^A-Z0-9]/g, "").replace(/^(FACTURE|FACT|FAC|N)+/, "");
 
@@ -163,7 +161,7 @@ export async function listRequests(
     const [found, toValidate, next, light] = await Promise.all([
       db.paymentRequest.findMany({ where, orderBy: [{ createdAt: "desc" }, { num: "desc" }] }),
       db.paymentRequest.count({ where: { status: "a_valider" } }),
-      nextNumber(),
+      nextNumber(Number(todayIso().slice(0, 4))),
       db.paymentRequest.findMany({ select: { extra: true, nature: true } }),
     ]);
     const incomplete = light.filter((request) => refundStatus(request.extra, request.nature) === "incomplet").length;
@@ -206,10 +204,12 @@ export async function getRequest(actor: AuthUser, id: string): Promise<ActionRes
   return ok({ request: toDTO(request, linkedInvoices(request, maps.byLegacy, maps.debitByNumber)), canEdit: can(actor, "DP", "EDIT"), isAdmin: actor.isAdmin });
 }
 
-async function nextNumber(): Promise<number> {
-  const max = await db.paymentRequest.aggregate({ _max: { num: true } });
+/** Prochain numéro de l'année : la numérotation repart à 0001 chaque 1er janvier (« 0001/2027AS »). */
+async function nextNumber(year: number): Promise<number> {
+  const max = await db.paymentRequest.aggregate({ _max: { num: true }, where: { ref: { endsWith: `/${year}AS` } } });
   return (max._max.num ?? 0) + 1;
 }
+
 
 /** Enregistre les modifications d'une demande ; `validate` la passe « émise ». */
 export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Promise<ActionResult<PaymentRequestDTO>> {
@@ -263,9 +263,9 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
 export async function createWithNextNumber(data: Omit<Prisma.PaymentRequestCreateInput, "num" | "ref" | "legacyId">): Promise<PaymentRequest> {
   const year = Number(todayIso().slice(0, 4));
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    const num = (await nextNumber()) + attempt;
+    const num = (await nextNumber(year)) + attempt;
     try {
-      return await db.paymentRequest.create({ data: { ...data, num, ref: requestRef(num, year), legacyId: `dp-${String(num).padStart(4, "0")}` } });
+      return await db.paymentRequest.create({ data: { ...data, num, ref: requestRef(num, year), legacyId: requestLegacyId(num, year) } });
     } catch (error) {
       if (!(error instanceof Error) || !/Unique constraint|P2002/.test(`${error.message} ${(error as { code?: string }).code ?? ""}`)) throw error;
     }
@@ -539,7 +539,12 @@ async function buildPlan(file: DpFile): Promise<ActionResult<{ plan: DpImportPla
   for (const item of items) {
     const occurrence = seen.get(item.num) ?? 0;
     seen.set(item.num, occurrence + 1);
-    const match = byNum.get(item.num)?.[occurrence];
+    const itemYear = refYear(item.ref);
+    const candidates = (byNum.get(item.num) ?? []).filter((request) => {
+      const known = refYear(request.ref);
+      return itemYear === null || known === null || known === itemYear;
+    });
+    const match = candidates[occurrence];
     if (!match) {
       plan.add.push(item);
       continue;
@@ -579,10 +584,11 @@ export async function applyRequestImport(actor: AuthUser, file: DpFile): Promise
   try {
     for (const item of plan.add) {
       let suffix = "";
-      while (await db.paymentRequest.findUnique({ where: { legacyId: `dp-${String(item.num).padStart(4, "0")}${suffix}` } })) suffix += "b";
+      const baseId = requestLegacyId(item.num, refYear(item.ref) ?? Number(todayIso().slice(0, 4)));
+      while (await db.paymentRequest.findUnique({ where: { legacyId: `${baseId}${suffix}` } })) suffix += "b";
       const row = await db.paymentRequest.create({
         data: {
-          legacyId: `dp-${String(item.num).padStart(4, "0")}${suffix}`,
+          legacyId: `${baseId}${suffix}`,
           num: item.num,
           ref: item.ref,
           beneficiaire: item.beneficiaire,
