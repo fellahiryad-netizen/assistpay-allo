@@ -13,6 +13,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { matchBranch } from "@/features/courrier/lib/address-book";
 import { getAddressBook } from "@/features/courrier/services/courrier-service";
+import { PartnerStopPanel } from "@/features/partners/components/partner-stop-panel";
+import { readPartnerStops } from "@/features/partners/services/partner-status-service";
+import { todayIso } from "@/utils/dates";
 import { ReminderButton } from "@/features/partners/components/reminder-button";
 import { partnerQuerySchema } from "@/features/partners/schemas";
 import { partnerDetail } from "@/features/partners/services/partner-service";
@@ -39,6 +42,7 @@ export default async function PartnerPage({
     return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Fiche indisponible" message={result.error} />;
   }
   const data = result.data;
+  const stops = await readPartnerStops();
   // Courrier des originaux : l'enveloppe n'est proposée que si la succursale des factures correspond à une seule fiche du carnet d'adresses.
   const book = query.succ ? await getAddressBook(user) : null;
   const mailBranch = book?.success ? matchBranch(book.data.branches, query.key, query.succ) : null;
@@ -59,6 +63,7 @@ export default async function PartnerPage({
           </Link>
         }
       />
+      <PartnerStopPanel partner={query.key} stop={stops[query.key] ?? null} balance={data.stats.balance} pending={data.stats.pending} oldestDays={data.stats.oldestDays} isAdmin={user.isAdmin} today={todayIso()} />
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <form method="get" className="flex gap-2">
           <input type="hidden" name="annee" value={String(query.annee)} />

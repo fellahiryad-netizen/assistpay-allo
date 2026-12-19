@@ -28,6 +28,8 @@ export interface BillingEditorProps {
   canEdit: boolean;
   /** Limite le choix aux factures BDG (onglet BDG) ou BDG GAM. */
   scope?: "all" | "bdg" | "gam";
+  /** Partenaires arrêtés : retirés du choix pour une nouvelle facture (une facture déjà émise reste modifiable). */
+  stoppedClients?: readonly string[];
 }
 
 /** Facture TPA : renseignements du client, imprimés au-dessus du tableau. */
@@ -49,7 +51,7 @@ const DETAIL_FIELDS: ReadonlyArray<[string, string]> = [
 ];
 
 /** Éditeur de facture : modèle du client, lignes, totaux et aperçu en direct ; enregistrement au Crédit. */
-export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Readonly<BillingEditorProps>): React.JSX.Element {
+export function BillingEditor({ initial, issuedId, canEdit, scope = "all", stoppedClients = [] }: Readonly<BillingEditorProps>): React.JSX.Element {
   const router = useRouter();
   const [draft, setDraft] = useState<BillingDraft>(initial);
   const [motif, setMotif] = useState("");
@@ -68,7 +70,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
     return { ...auto, sumDeb: lines.debHT, sumNb: lines.nb };
   }, [draft.rows, draft.details]);
   const editable = canEdit;
-  const clientKeys = Object.keys(CLIENTS);
+  const clientKeys = Object.keys(CLIENTS).filter((key) => key === draft.client || !stoppedClients.includes(key));
   const presetChoices = PRESETS.filter((entry) => presetFits(entry, draft.client) && (scope === "bdg" ? entry.m === "bdgpair" : scope === "gam" ? entry.m === "bdggam" : true));
 
   function set<K extends keyof BillingDraft>(key: K, value: BillingDraft[K]): void {
@@ -166,6 +168,7 @@ export function BillingEditor({ initial, issuedId, canEdit, scope = "all" }: Rea
                     {clientKeys.map((key) => (
                       <option key={key} value={key}>
                         {CLIENT_LABELS[key] ?? key}
+                        {stoppedClients.includes(key) ? " (arrêté)" : ""}
                       </option>
                     ))}
                   </NativeSelect>

@@ -12,6 +12,7 @@ import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { previousYears } from "@/features/partners/lib/previous-years";
 import { daysBetween, dayGap, shiftIsoDate, todayIso } from "@/utils/dates";
+import { readPartnerStops } from "@/features/partners/services/partner-status-service";
 import { formatDA } from "@/utils/format";
 import { upperPlain } from "@/utils/text";
 
@@ -121,6 +122,7 @@ export async function partnersOverview(actor: AuthUser, year: number | "all"): P
   const guard = requireAccess(actor, "PART");
   if (!guard.success) return guard;
   const today = todayIso();
+  const stops = await readPartnerStops();
   const rows = await creditRows();
   const groups = new Map<string, CreditRow[]>();
   for (const row of rows) groups.set(partnerKey(row.categorie), [...(groups.get(partnerKey(row.categorie)) ?? []), row]);
@@ -128,6 +130,7 @@ export async function partnersOverview(actor: AuthUser, year: number | "all"): P
   const partners = [...groups.entries()]
     .map(([key, list]) => statsOf(key, list, year, today))
     .filter((stats) => known.has(stats.key) || stats.balance > 0.5)
+    .map((stats) => (stops[stats.key] ? { ...stats, arrete: stops[stats.key]?.date } : stats))
     .sort((a, b) => b.balance - a.balance || b.invoiced - a.invoiced);
   const empty = (): Record<ForecastBucket, number> => Object.fromEntries(FORECAST_BUCKETS.map(([key]) => [key, 0])) as Record<ForecastBucket, number>;
   const forecast: PartnerForecast = { totals: empty(), byPartner: {} };

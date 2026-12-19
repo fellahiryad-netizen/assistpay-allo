@@ -70,7 +70,10 @@ export default async function PartnersPage({
             <Card className="flex h-full flex-col gap-1.5 p-4 transition-colors hover:border-primary">
               <div className="flex items-center gap-2.5">
                 <CompanyLogo company={partner.key} />
-                <p className="font-semibold">{partner.key}</p>
+                <p className="font-semibold">
+                  {partner.key}
+                  {partner.arrete ? <span className="ml-2 rounded border-2 px-1.5 py-0.5 text-xs font-bold">Arrêté</span> : null}
+                </p>
               </div>
               {(
                 [

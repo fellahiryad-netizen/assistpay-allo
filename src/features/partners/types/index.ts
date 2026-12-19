@@ -8,6 +8,8 @@ export interface PartnerStats {
   medianDelay: number | null;
   oldestDays: number;
   noDate: number;
+  /** Date d'arrêt du partenaire (`AAAA-MM-JJ`), s'il est arrêté. */
+  arrete?: string;
 }
 
 /** Tranches de la prévision des encaissements. */

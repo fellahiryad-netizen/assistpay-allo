@@ -6,6 +6,7 @@ import { fail, ok, type ActionResult } from "@/types";
 import { MONTHS_FR, todayIso } from "@/utils/dates";
 import { upperPlain } from "@/utils/text";
 
+import { readPartnerStops } from "@/features/partners/services/partner-status-service";
 import { CAAT_SUCCURSALES } from "@/features/invoices/caat-constants";
 
 export { CAAT_SUCCURSALES };
@@ -76,6 +77,9 @@ export async function ensureCaatAdvance(actor: AuthUser, period: string, succurs
 
 /** Crée les lignes d'avance manquantes d'un mois (aucun doublon : une ligne par succursale et par mois). */
 async function createMissing(period: string, userId: string | null): Promise<{ created: number; existing: number }> {
+  // CAAT arrêté : plus de ligne d'avance pour les mois qui suivent l'arrêt (les anciennes lignes restent).
+  const stops = await readPartnerStops();
+  if (stops.CAAT && period > stops.CAAT.date.slice(0, 7)) return { created: 0, existing: CAAT_SUCCURSALES.length };
   const [year, month] = period.split("-").map(Number) as [number, number];
   const monthName = MONTHS_FR[month - 1] ?? "";
   const found = await db.invoice.findMany({
