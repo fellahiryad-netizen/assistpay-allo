@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { computeMla, mlaInvoiceRows, monthLabel, paramsForYear, parseActivities, parseFleet, type ActivityFile, type FleetFile, type MlaParamsByYear } from "@/features/mla/services/mla-engine";
 import { readWorkbook } from "@/lib/spreadsheet";
+import { todayIso } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
 /** Onglet « Facture MLA » : flotte du mois + activité → mensualité et retraits sinistrés → facture au modèle MLA. */
@@ -25,7 +26,7 @@ export function MlaCalc({ canEdit, isAdmin, paramsByYear, current }: Readonly<{ 
   const [monthSel, setMonthSel] = useState("");
   const [fleetFile, setFleetFile] = useState<File | null>(null);
   const [actFile, setActFile] = useState<File | null>(null);
-  const [paramYear, setParamYear] = useState(2026);
+  const [paramYear, setParamYear] = useState(Number(todayIso().slice(0, 4)));
   const [off, setOff] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState<{ tone: "error" | "info"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();

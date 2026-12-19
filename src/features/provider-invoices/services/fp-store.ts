@@ -97,7 +97,7 @@ export async function fpCreate(actor: AuthUser, input: FpCreateInput): Promise<A
   if (!parsed.success) return fail("Renseignez le prestataire et le numéro de facture.", "VALIDATION");
   const data = parsed.data;
   const n = parseNum(data.num);
-  if (!n || n.p !== data.p) return fail(`Numéro incorrect : attendu ${data.p === "A" ? "FACT00000/2026" : "BDG00000/2026"}.`, "VALIDATION");
+  if (!n || n.p !== data.p) return fail(`Numéro incorrect : attendu ${data.p === "A" ? "FACT00000" : "BDG00000"}/${todayIso().slice(0, 4)}.`, "VALIDATION");
   const num = formatNum(n.p, n.n, n.year);
   try {
     const reqs = await readReqs();
