@@ -4,6 +4,8 @@ import { useState, useTransition, type FormEvent } from "react";
 import { assignLinesAction, searchInvoicesForLinesAction } from "@/app/actions/statement-actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { NativeSelect } from "@/components/ui/native-select";
+import { PARTNERS, guessPartner, partnerConfig, type PartnerKey } from "@/features/statement/lib/partner-choice";
 import type { InvoiceForLines } from "@/features/statement/services/statement-service";
 import type { StatementLineDTO } from "@/features/statement/types";
 import { formatDA, formatDate } from "@/utils/format";
@@ -14,6 +16,8 @@ export function MultiAssignPanel({ lines }: Readonly<{ lines: StatementLineDTO[]
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
+  const [partenaire, setPartenaire] = useState<PartnerKey | null>(null);
+  const [succursale, setSuccursale] = useState("");
   const [invoices, setInvoices] = useState<InvoiceForLines[] | null>(null);
   const [invoiceId, setInvoiceId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -23,23 +27,60 @@ export function MultiAssignPanel({ lines }: Readonly<{ lines: StatementLineDTO[]
   const total = credits.filter((line) => picked.has(line.id)).reduce((sum, line) => sum + line.montant, 0);
   const chosen = invoices?.find((invoice) => invoice.invoiceId === invoiceId);
 
-  function toggle(id: string): void {
-    setPicked((previous) => {
-      const next = new Set(previous);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  /** Cherche les factures : compagnie et succursale choisies, la facture au même total en premier. */
+  function load(next: { partenaire: PartnerKey | null; succursale: string; q: string; total: number }): void {
+    setError(null);
+    startTransition(async () => {
+      const config = next.partenaire ? partnerConfig(next.partenaire) : null;
+      const result = await searchInvoicesForLinesAction({
+        q: next.q,
+        ...(next.partenaire ? { partenaire: next.partenaire } : {}),
+        ...(config && config.branches.length > 0 && next.succursale ? { succursale: next.succursale } : {}),
+        total: next.total,
+      });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setInvoices(result.data);
+      const exact = result.data.find((invoice) => invoice.exact);
+      setInvoiceId((current) => (result.data.some((invoice) => invoice.invoiceId === current) ? current : exact?.invoiceId ?? ""));
     });
   }
 
-  function search(event?: FormEvent<HTMLFormElement>): void {
-    event?.preventDefault();
-    setError(null);
-    startTransition(async () => {
-      const result = await searchInvoicesForLinesAction({ q: query });
-      if (!result.success) setError(result.error);
-      else setInvoices(result.data);
-    });
+  function search(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    load({ partenaire, succursale, q: query, total });
+  }
+
+  /** Change la compagnie ou la succursale : la liste est rechargée. */
+  function choose(next: PartnerKey | null, branch: string): void {
+    setPartenaire(next);
+    setSuccursale(branch);
+    const config = next ? partnerConfig(next) : null;
+    if (!next || (config && config.branches.length > 0 && !branch)) {
+      setInvoices(null);
+      setInvoiceId("");
+      return;
+    }
+    load({ partenaire: next, succursale: branch, q: query, total });
+  }
+
+  function toggle(id: string): void {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setPicked(next);
+    const sum = credits.filter((line) => next.has(line.id)).reduce((acc, line) => acc + line.montant, 0);
+    // Première sélection : on propose la compagnie reconnue dans le libellé du virement.
+    let current = partenaire;
+    if (!current && next.size > 0) {
+      const first = credits.find((line) => next.has(line.id));
+      current = first ? guessPartner(first.libelle) : null;
+      if (current) setPartenaire(current);
+    }
+    const config = current ? partnerConfig(current) : null;
+    if (current && config && (config.branches.length === 0 || succursale)) load({ partenaire: current, succursale, q: query, total: sum });
   }
 
   function confirm(): void {
@@ -85,9 +126,27 @@ export function MultiAssignPanel({ lines }: Readonly<{ lines: StatementLineDTO[]
       <p className="text-sm font-bold">
         {picked.size} virement(s) choisi(s) — total {formatDA(total)}
       </p>
-      <p className="text-sm font-bold">2. Cherche la facture (nom, n° de facture, succursale ou montant)</p>
+      <p className="text-sm font-bold">2. Choisis la compagnie{partenaire && partnerConfig(partenaire).branches.length > 0 ? " et la succursale" : ""}</p>
+      <div className="flex flex-wrap gap-2">
+        {PARTNERS.map((partner) => (
+          <Button key={partner.key} type="button" size="sm" variant={partenaire === partner.key ? "default" : "outline"} aria-pressed={partenaire === partner.key} onClick={() => choose(partner.key, partner.key === partenaire ? succursale : "")}>
+            {partner.label}
+          </Button>
+        ))}
+      </div>
+      {partenaire && partnerConfig(partenaire).branches.length > 0 ? (
+        <NativeSelect value={succursale} onChange={(event) => choose(partenaire, event.target.value)} aria-label={`Succursale ${partenaire}`}>
+          <option value="">Choisir la succursale…</option>
+          {partnerConfig(partenaire).branches.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </NativeSelect>
+      ) : null}
+      <p className="text-sm font-bold">3. La facture : celle au même total est proposée en premier, sinon choisis le mois (tape par exemple « septembre »)</p>
       <form onSubmit={search} className="flex gap-2">
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ex. CAAR Annaba septembre" className="h-9 flex-1 rounded-md border bg-background px-2 text-sm" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mois, n° de facture ou montant" className="h-9 flex-1 rounded-md border bg-background px-2 text-sm" />
         <Button type="submit" variant="outline" disabled={busy}>
           Chercher
         </Button>
@@ -102,12 +161,14 @@ export function MultiAssignPanel({ lines }: Readonly<{ lines: StatementLineDTO[]
                 <label className="flex cursor-pointer items-center gap-3 p-2 text-sm">
                   <input type="radio" name="facture" checked={invoiceId === invoice.invoiceId} onChange={() => setInvoiceId(invoice.invoiceId)} />
                   <span className="min-w-0 flex-1 truncate">{invoice.label}</span>
-                  <span className="shrink-0 font-medium tabular-nums">reste {formatDA(invoice.remaining)}</span>
+                  <span className="shrink-0 font-medium tabular-nums">{invoice.exact ? "= total · " : ""}reste {formatDA(invoice.remaining)}</span>
                 </label>
               </li>
             ))}
           </ul>
         )
+      ) : !partenaire ? (
+        <p className="text-xs text-muted-foreground">Choisis la compagnie pour voir ses factures.</p>
       ) : null}
       {chosen && picked.size > 0 ? (
         <p className="text-sm font-bold">

@@ -96,7 +96,16 @@ export const assignLinesSchema = z.object({
 export type AssignLinesInput = z.infer<typeof assignLinesSchema>;
 
 /** Recherche de factures pour le rapprochement de plusieurs virements. */
-export const invoiceSearchSchema = z.object({ q: z.string().trim().max(120).default("") });
+export const invoiceSearchSchema = z.object({
+  q: z.string().trim().max(120).default(""),
+  /** Partenaire (compagnie) choisi : seules ses factures sont proposées. */
+  partenaire: z.enum(["CAAT", "CAAR", "GAM", "TRUST", "MLA", "AUTRE"]).optional(),
+  /** Succursale choisie (CAAT, CAAR). */
+  succursale: z.string().trim().max(60).optional(),
+  /** Total des virements cochés : la facture au même reste à régler passe en premier. */
+  total: z.number().nonnegative().optional(),
+});
+export type InvoiceSearchInput = z.infer<typeof invoiceSearchSchema>;
 
 /** Création d'une facture à partir d'une ligne du relevé (paiement absent du suivi). */
 export const createFromLineSchema = z.object({

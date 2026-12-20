@@ -27,6 +27,7 @@ import {
   type AssignCaatMonthsInput,
   type AssignLineInput,
   type AssignLinesInput,
+  type InvoiceSearchInput,
   type AssignSearchInput,
   type CreateFromLineInput,
   type DoubleEntryInput,
@@ -143,7 +144,7 @@ export async function assignLinesAction(input: AssignLinesInput): Promise<Action
 }
 
 /** Factures en attente proposées pour le rapprochement de plusieurs virements. */
-export async function searchInvoicesForLinesAction(input: { q: string }): Promise<ActionResult<InvoiceForLines[]>> {
+export async function searchInvoicesForLinesAction(input: InvoiceSearchInput): Promise<ActionResult<InvoiceForLines[]>> {
   return runAction(invoiceSearchSchema, input, searchInvoicesForLines);
 }
 

@@ -38,7 +38,7 @@ import type {
   StatementPreview,
 } from "@/features/statement/types";
 import { productLabel } from "@/features/transfers/services/transfer-lines";
-import { branchKey, partnerOfCategory, productOfCategory, sameBranch } from "@/features/statement/lib/partner-choice";
+import { branchKey, partnerOfCategory, productOfCategory, sameBranch, type PartnerKey } from "@/features/statement/lib/partner-choice";
 import { branchLabel } from "@/features/invoices/services/branch";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
@@ -755,10 +755,12 @@ export interface InvoiceForLines {
   label: string;
   /** Reste à régler. */
   remaining: number;
+  /** Le reste à régler est égal au total des virements cochés. */
+  exact: boolean;
 }
 
 /** Recherche des factures clients en attente (nom, n° de facture, succursale, libellé ou montant) pour y rapprocher plusieurs virements. */
-export async function searchInvoicesForLines(actor: AuthUser, input: { q: string }): Promise<ActionResult<InvoiceForLines[]>> {
+export async function searchInvoicesForLines(actor: AuthUser, input: { q: string; partenaire?: PartnerKey; succursale?: string; total?: number }): Promise<ActionResult<InvoiceForLines[]>> {
   const guard = guardEdit(actor);
   if (!guard.success) return guard;
   const rows = await db.invoice.findMany({ where: { sens: "CREDIT", status: "EN_ATTENTE", payroll: false }, orderBy: { dateFacture: "desc" } });
@@ -769,14 +771,19 @@ export async function searchInvoicesForLines(actor: AuthUser, input: { q: string
     const invoice = toPayable(row);
     const left = remaining(invoice);
     if (left <= 0.5 || isSplit(invoice)) continue;
+    if (input.partenaire && partnerOfCategory(invoice.categorie) !== input.partenaire) continue;
+    if (input.succursale && !sameBranch(branchLabel(invoice), input.succursale)) continue;
     const text = upperPlain(`${invoice.tiers} ${invoice.categorie} ${invoice.numero} ${invoice.libelle} ${invoice.succursale}`);
     const byAmount = Number.isFinite(typed) && typed > 0 && Math.abs(Math.max(invoice.montant, left) - typed) <= 0.5;
     if (words.length > 0 && !byAmount && !words.every((word) => text.includes(word))) continue;
     const branch = invoice.succursale ? ` · ${invoice.succursale}` : "";
-    out.push({ invoiceId: invoice.id, label: `${invoice.tiers || invoice.categorie}${invoice.numero ? ` · ${invoice.numero}` : ""}${branch} · ${invoice.libelle}`, remaining: left });
-    if (out.length >= 40) break;
+    const exact = input.total !== undefined && input.total > 0 && Math.abs(left - input.total) <= 0.5;
+    out.push({ invoiceId: invoice.id, label: `${invoice.tiers || invoice.categorie}${invoice.numero ? ` · ${invoice.numero}` : ""}${branch} · ${invoice.libelle}`, remaining: left, exact });
   }
-  return ok(out);
+  // La facture au même montant que le total coché d'abord, puis celles qui peuvent encore le recevoir.
+  const total = input.total ?? 0;
+  const rank = (entry: InvoiceForLines): number => (entry.exact ? 0 : entry.remaining >= total - 0.5 ? 1 : 2);
+  return ok(out.sort((a, b) => rank(a) - rank(b)).slice(0, 40));
 }
 
 /**
