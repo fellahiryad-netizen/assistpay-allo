@@ -68,6 +68,11 @@ describe("récapitulatif", () => {
     expect(lineOf("Paiement ligne VOIP novembre")).toBe("Voix IP");
     expect(lineOf("PAIEMENT LIGNE FIXE")).toBe("Ligne fixe");
     expect(lineOf("PAIEMENT LIGNE TELECOM")).toBe("");
+    expect(lineOf("paiement mars avril la ligne 023135937")).toBe("Ligne fixe");
+    expect(lineOf("lignes 0982 300517-0982300938-0982301191")).toBe("Voix IP");
+    expect(lineOf("0982300517 et 023135937")).toBe("");
+    expect(monthsFromText("Paiement 06/2025 jusqu au 06/2026 ligne 0982 300517", 2026, 9)).toHaveLength(13);
+    expect(monthsFromText("Paiement 06/2025 jusqu au 06/2026", 2026, 9)[0]).toBe("2025-06");
     const mixed = coverageRows([...at, item({ id: "n", operateur: "Algérie Télécom", ligne: "", months: ["2026-10"], paye: true })], 2026, today).filter((entry) => entry.operateur === "Algérie Télécom");
     expect(mixed.map((entry) => entry.ligne)).toEqual(["Voix IP", "Ligne fixe"]);
     expect(untypedAt([...at, item({ id: "n", operateur: "Algérie Télécom", ligne: "" })])).toHaveLength(1);

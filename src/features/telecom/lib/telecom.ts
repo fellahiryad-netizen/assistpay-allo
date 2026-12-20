@@ -57,8 +57,11 @@ export const AT_LINES = ["Voix IP", "Ligne fixe"] as const;
 /** Type de ligne Algérie Télécom lu dans un texte libre (« voix ip », « VOIP », « ligne fixe »…), vide si rien de reconnu. */
 export function lineOf(text: string): string {
   const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (/VOIX ?(SUR )?IP|\bVOIP\b|\bV\.?O\.?I\.?P\b|\bIP\b/.test(t)) return "Voix IP";
-  if (/\bFIXE\b|\bADSL\b|\bFILAIRE\b|\bLF\b/.test(t)) return "Ligne fixe";
+  const voip = /VOIX ?(SUR )?IP|\bVOIP\b|\bV\.?O\.?I\.?P\b|\bIP\b|\b0?982 ?\d{6}\b/.test(t);
+  const fixe = /\bFIXE\b|\bADSL\b|\bFILAIRE\b|\bLF\b|\b0?23 ?\d{6}\b/.test(t);
+  // Les numéros en 0982 sont des lignes voix IP, ceux en 023 des lignes fixes ; si les deux sont cités, on ne tranche pas.
+  if (voip && !fixe) return "Voix IP";
+  if (fixe && !voip) return "Ligne fixe";
   return "";
 }
 
@@ -111,6 +114,13 @@ export function monthsFromText(text: string, fallbackYear: number, payMonth?: nu
   const found = MONTH_WORDS.filter(([word]) => word.test(t)).map(([, month]) => month);
   // Sans année écrite, un mois postérieur au mois de paiement ne peut être que de l'année précédente (« nov et décembre » payé en janvier).
   const key = (month: number): string => `${written ?? (payMonth !== undefined && month > payMonth ? fallbackYear - 1 : fallbackYear)}-${String(month).padStart(2, "0")}`;
+  // « 06/2025 jusqu'au 06/2026 » : de mois/année à mois/année.
+  const span = /\b(\d{1,2}) ?\/ ?(20\d{2})\b.*?\b(\d{1,2}) ?\/ ?(20\d{2})\b/.exec(t);
+  if (span) {
+    const from = `${span[2]}-${String(span[1]).padStart(2, "0")}`;
+    const to = `${span[4]}-${String(span[3]).padStart(2, "0")}`;
+    if (PERIOD.test(from) && PERIOD.test(to) && to >= from) return monthsBetween(from, to);
+  }
   if (/\bJUSQU/.test(t) && found.length > 0) {
     const end = Math.max(...found);
     const start = payMonth !== undefined && payMonth <= end ? payMonth : 1;
