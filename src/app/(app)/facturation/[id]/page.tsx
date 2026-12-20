@@ -61,6 +61,12 @@ export default async function IssuedPage({
                 Détail en Excel
               </a>
             ) : null}
+            {presetById(draft.preset).m === "refglob" && draft.annexe?.length ? (
+              <Link href={`/imprimer/factures?ids=${encodeURIComponent(result.data.id)}&partie=detail`} target="_blank" className={buttonVariants({ variant: "outline" })}>
+                <Printer />
+                Imprimer le détail
+              </Link>
+            ) : null}
             {result.data.canEdit ? (
               <Link href={`/facturation/nouvelle?dupliquer=${result.data.id}`} className={buttonVariants({ variant: "outline" })}>
                 <Copy />

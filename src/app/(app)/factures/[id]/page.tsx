@@ -50,6 +50,12 @@ export default async function InvoicePage({ params }: Readonly<{ params: Promise
                 Détail en Excel
               </a>
             ) : null}
+            {printId && withAnnexe ? (
+              <Link href={`/imprimer/factures?ids=${encodeURIComponent(printId)}&partie=detail`} target="_blank" className={buttonVariants({ variant: "outline" })}>
+                <Printer />
+                Imprimer le détail
+              </Link>
+            ) : null}
             <Link href={`/factures?sens=${invoice.sens}`} className={buttonVariants({ variant: "ghost" })}>
               <ArrowLeft />
               Retour à la liste

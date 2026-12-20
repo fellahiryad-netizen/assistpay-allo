@@ -329,7 +329,7 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
  * Facture imprimable. Facture BDG « débours + frais » : deux pages (une facture chacune, n° consécutifs).
  * BDG GAM : page de synthèse + annexe détaillée des dossiers.
  */
-export function InvoiceDocument({ draft, entete }: Readonly<{ draft: BillingDraft; entete?: LetterheadMode }>): React.JSX.Element {
+export function InvoiceDocument({ draft, entete, annexeOnly = false }: Readonly<{ draft: BillingDraft; entete?: LetterheadMode; /** Imprime seulement l'annexe (détail des dossiers), sans la facture. */ annexeOnly?: boolean }>): React.JSX.Element {
   const preset = presetById(draft.preset);
   const { rows, totals } = computeBilling(draft);
   if (preset.m === "bdgpair") {
@@ -427,7 +427,7 @@ export function InvoiceDocument({ draft, entete }: Readonly<{ draft: BillingDraf
     const place = (ville: string, commune: string): string => [ville, commune].filter(Boolean).join(" – ");
     return (
       <>
-        <Page draft={draft} presetId={draft.preset} number={draft.num} rows={rows} totals={totals.lines} ttc={totals.ttc} entete={entete} />
+        {annexeOnly ? null : <Page draft={draft} presetId={draft.preset} number={draft.num} rows={rows} totals={totals.lines} ttc={totals.ttc} entete={entete} />}
         {withLetterhead(
           <div className={`fx-page${entete ? ` fx-${entete}` : ""}`}>
             <div className="fx-top">
