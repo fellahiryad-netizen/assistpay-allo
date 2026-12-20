@@ -6,7 +6,7 @@ const entry = (over: Partial<TelecomEntry>): TelecomEntry => ({ id: "a", operate
 describe("suivi télécom", () => {
   it("ignore les entrées mal formées", () => {
     expect(parseTelecom("x")).toEqual([]);
-    expect(parseTelecom([{ id: "a", operateur: "Djezzy", montant: 1, periode: "2026-11" }, { id: "b", operateur: "Mobilis", montant: 5, periode: "2026-13" }, { id: "c", operateur: "Mobilis", montant: 5, periode: "2026-12", payeLe: "pas une date" }])).toMatchObject([{ id: "c", payeLe: "" }]);
+    expect(parseTelecom([{ id: "a", operateur: "Orange", montant: 1, periode: "2026-11" }, { id: "b", operateur: "Mobilis", montant: 5, periode: "2026-13" }, { id: "c", operateur: "Mobilis", montant: 5, periode: "2026-12", payeLe: "pas une date" }])).toMatchObject([{ id: "c", payeLe: "" }]);
   });
   it("déduit l'état", () => {
     expect(statusOf(entry({}))).toBe("a_recuperer");
@@ -34,6 +34,8 @@ describe("reconnaissance de l'opérateur", () => {
     expect(operatorOf("Execution virement électronique en Faveur:  SPA ALGERIE  TELECOM")).toBe("Algérie Télécom");
     expect(operatorOf("MOBILIS")).toBe("Mobilis");
     expect(operatorOf("Ooredoo Algérie")).toBe("Ooredoo");
+    expect(operatorOf("WATANIYA TELECOM ALGERIE")).toBe("Ooredoo");
+    expect(operatorOf("ORASCOM TELECOM ALGERIE")).toBe("Djezzy");
     expect(operatorOf("Virt Telecompens/donneur d'ordre: CAAT SUCCURSALE SETIF")).toBeNull();
   });
 });
@@ -54,5 +56,20 @@ describe("paiement de plusieurs mois", () => {
   it("totalise un paiement multi-mois une seule fois", () => {
     const ooredoo = summarize([entry({ periode: "2026-11", periodeFin: "2026-12", montant: 3000, payeLe: "2026-11-02" })], 2026, "2026-12-20").find((item) => item.operateur === "Ooredoo");
     expect(ooredoo?.paid).toBe(3000);
+  });
+});
+
+import { natureWithMonths, readDpMonths } from "@/features/telecom/lib/telecom";
+describe("mois payés dans la demande de paiement", () => {
+  it("ajoute la mention des mois sans la répéter, et la retire si ce n'est plus un opérateur", () => {
+    const once = natureWithMonths("Facture internet", { periode: "2026-11", periodeFin: "2027-02" });
+    expect(once).toBe("Facture internet – Mois payés : novembre 2026 à février 2027");
+    expect(natureWithMonths(once, { periode: "2026-12", periodeFin: "" })).toBe("Facture internet – Mois payés : décembre 2026");
+    expect(natureWithMonths(once, null)).toBe("Facture internet");
+  });
+  it("lit les mois enregistrés de façon tolérante", () => {
+    expect(readDpMonths({ telecom: { periode: "2026-11", periodeFin: "2026-10", ligne: "Siège" } })).toEqual({ periode: "2026-11", periodeFin: "", ligne: "Siège" });
+    expect(readDpMonths({ telecom: { periode: "n'importe quoi" } })).toBeNull();
+    expect(readDpMonths({})).toBeNull();
   });
 });

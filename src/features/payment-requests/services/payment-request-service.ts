@@ -13,6 +13,7 @@ import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/fea
 import { checkTwins, settledInvoiceMessage } from "@/features/payment-requests/services/twin-check";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { getRefundCompanies } from "@/features/refunds/services/refund-service";
+import { natureWithMonths, operatorOf, readDpMonths } from "@/features/telecom/lib/telecom";
 import { normalizeCompany, readRefund, requestDate, refundNature, refundStatus } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
@@ -134,6 +135,7 @@ function toDTO(request: PaymentRequest, invoices: InvoiceLite[]): PaymentRequest
     remboursement: readRefund(request.extra),
     remboursementIncomplet: refundStatus(request.extra, request.nature) === "incomplet",
     retenue: readRetenue(request.extra),
+    telecom: readDpMonths(request.extra),
   };
 }
 
@@ -231,6 +233,16 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
       nature = refundNature(info);
     } else {
       delete extra.remboursement;
+    }
+    if (operatorOf(input.beneficiaire)) {
+      // Opérateur télécom : les mois payés sont obligatoires, pour savoir quels mois ont été réglés.
+      if (!input.telecom) return fail("Pour un opérateur télécom, indiquez les mois payés (premier mois, et dernier mois si plusieurs mois à la fois).", "VALIDATION");
+      const months = { periode: input.telecom.periode, periodeFin: input.telecom.periodeFin > input.telecom.periode ? input.telecom.periodeFin : "", ligne: input.telecom.ligne };
+      extra.telecom = months;
+      nature = natureWithMonths(nature, months);
+    } else {
+      delete extra.telecom;
+      nature = natureWithMonths(nature, null);
     }
     if (input.retenue) extra.retenue = { lignes: input.retenue.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: round2(line.montant) })), motif: input.retenue.motif };
     else delete extra.retenue;

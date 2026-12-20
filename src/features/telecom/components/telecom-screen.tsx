@@ -60,7 +60,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
 
   function fromSuggestion(item: TelecomSuggestion): void {
     setError(null);
-    setForm({ ...empty, operateur: item.operateur, periode: item.date.slice(0, 7), periodeFin: "", montant: String(item.montant), payeLe: item.date, recueLe: item.date, commentaire: `${item.source} : ${item.libelle}` });
+    setForm({ ...empty, operateur: item.operateur, ligne: item.ligne, periode: item.periode || item.date.slice(0, 7), periodeFin: item.periodeFin, montant: String(item.montant), payeLe: item.date, recueLe: item.date, commentaire: `${item.source} : ${item.libelle}` });
   }
 
   function submit(): void {
@@ -139,7 +139,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {summary.map((item) => (
           <Card key={item.operateur} className="p-4">
             <p className="text-sm font-semibold">{item.operateur}</p>
@@ -260,6 +260,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
                 <span className="font-medium">{item.operateur}</span>
                 <span>{formatDate(item.date)}</span>
                 <span className="font-semibold">{formatDA(item.montant)}</span>
+                {item.periode ? <Badge variant="success">{periodLabel(item.periode, item.periodeFin)}</Badge> : <Badge variant="warning">mois non précisés</Badge>}
                 <span className="max-w-96 truncate text-xs text-muted-foreground">{item.libelle}</span>
                 <Button type="button" size="sm" variant="outline" onClick={() => fromSuggestion(item)}>
                   Reprendre

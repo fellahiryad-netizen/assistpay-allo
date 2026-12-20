@@ -3,7 +3,7 @@ import { can } from "@/features/access/services/access-rules";
 import { requireTreasury } from "@/features/treasury/services/treasury-access";
 import type { AuthUser } from "@/features/access/types";
 import { logAction } from "@/features/journal/services/journal-service";
-import { OPERATORS, operatorOf, parseTelecom, type TelecomEntry, type TelecomSuggestion } from "@/features/telecom/lib/telecom";
+import { OPERATORS, operatorOf, readDpMonths, parseTelecom, type TelecomEntry, type TelecomSuggestion } from "@/features/telecom/lib/telecom";
 import { fail, ok, type ActionResult } from "@/types";
 import { formatDA } from "@/utils/format";
 
@@ -97,7 +97,8 @@ export async function telecomSuggestions(actor: AuthUser): Promise<ActionResult<
       for (const row of rows) {
         const operateur = operatorOf(row.beneficiaire);
         if (!operateur || !row.date) continue;
-        out.push({ source: "Demande de paiement", operateur, date: row.date.toISOString().slice(0, 10), montant: Number(row.montant), libelle: `${row.ref || `DP ${row.num}`} – ${row.beneficiaire}` });
+        const months = readDpMonths(row.extra);
+        out.push({ source: "Demande de paiement", operateur, periode: months?.periode ?? "", periodeFin: months?.periodeFin ?? "", ligne: months?.ligne ?? "", date: row.date.toISOString().slice(0, 10), montant: Number(row.montant), libelle: `${row.ref || `DP ${row.num}`} – ${row.beneficiaire}` });
       }
     }
     if (can(actor, "RELEVE")) {
@@ -105,7 +106,7 @@ export async function telecomSuggestions(actor: AuthUser): Promise<ActionResult<
       for (const row of rows) {
         const operateur = operatorOf(row.libelle);
         if (!operateur) continue;
-        out.push({ source: "Relevé bancaire", operateur, date: row.date.toISOString().slice(0, 10), montant: Number(row.montant), libelle: row.libelle.slice(0, 90) });
+        out.push({ source: "Relevé bancaire", operateur, periode: "", periodeFin: "", ligne: "", date: row.date.toISOString().slice(0, 10), montant: Number(row.montant), libelle: row.libelle.slice(0, 90) });
       }
     }
     // Un paiement présent dans une demande et dans le relevé (même opérateur, même montant) n'est proposé qu'une fois : la demande d'abord.

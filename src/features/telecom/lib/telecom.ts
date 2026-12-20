@@ -1,7 +1,7 @@
 import { daysBetween } from "@/utils/dates";
 
 /** Opérateurs suivis. */
-export const OPERATORS = ["Algérie Télécom", "Ooredoo", "Mobilis"] as const;
+export const OPERATORS = ["Algérie Télécom", "Ooredoo", "Mobilis", "Djezzy"] as const;
 /** Nom d'un opérateur suivi. */
 export type Operator = (typeof OPERATORS)[number];
 
@@ -117,20 +117,56 @@ export function summarize(entries: readonly TelecomEntry[], year: number, today:
 export interface TelecomSuggestion {
   source: "Demande de paiement" | "Relevé bancaire";
   operateur: Operator;
+  /** Mois payés, quand la demande de paiement les indique (sinon vides). */
+  periode: string;
+  periodeFin: string;
+  ligne: string;
   date: string;
   montant: number;
   libelle: string;
 }
 
-/** Opérateur reconnu dans un libellé (bénéficiaire d'une demande de paiement ou libellé bancaire), `null` si aucun. */
+/** Opérateur reconnu dans un libellé (bénéficiaire d'une demande de paiement ou libellé bancaire), `null` si aucun. Ooredoo = Wataniya / Nedjma ; Djezzy = Orascom Telecom Algérie. */
 export function operatorOf(text: string): Operator | null {
-  const t = text.toUpperCase().replace(/\s+/g, " ");
-  if (/OOREDOO|OREDOO/.test(t)) return "Ooredoo";
+  const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  if (/OOREDOO|OREDOO|WATANIYA|WATANYA|WATANIA|NEDJMA/.test(t)) return "Ooredoo";
   if (/MOBILIS/.test(t)) return "Mobilis";
-  if (/ALGERIE ?TEL|ALG[ÉE]RIE T[ÉE]L[ÉE]COM|\bATM ?MOBILIS\b/.test(t) && !/TELECOMPENS/.test(t.replace(/ALGERIE ?TEL/g, ""))) return "Algérie Télécom";
+  if (/DJEZZY|DJEZZ|ORASCOM|\bOTA\b/.test(t)) return "Djezzy";
+  if (/ALGERIE ?TELECOM|\bA\.?T\.?\b ?(SPA|ALGERIE)|ALGERIE TEL\b|ALGERIE TELE\b/.test(t)) return "Algérie Télécom";
   return null;
 }
 
+/** Mois payés saisis dans une demande de paiement (stockés dans les données complémentaires de la demande). */
+export interface DpMonths {
+  periode: string;
+  periodeFin: string;
+  ligne: string;
+}
+
+/** Lit les mois payés d'une demande ; `null` s'ils n'ont pas été saisis. */
+export function readDpMonths(extra: unknown): DpMonths | null {
+  const raw = extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>).telecom : null;
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.periode !== "string" || !PERIOD.test(r.periode)) return null;
+  const fin = typeof r.periodeFin === "string" && PERIOD.test(r.periodeFin) && r.periodeFin > r.periode ? r.periodeFin : "";
+  return { periode: r.periode, periodeFin: fin, ligne: typeof r.ligne === "string" ? r.ligne : "" };
+}
+
+const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const monthText = (periode: string): string => `${MONTHS[Number(periode.slice(5, 7)) - 1] ?? ""} ${periode.slice(0, 4)}`;
+const MARK = " – Mois payés : ";
+
+/** Texte des mois payés, ajouté à la nature de la demande pour qu'il figure sur la demande imprimée. */
+export function monthsText(months: Pick<DpMonths, "periode" | "periodeFin">): string {
+  return months.periodeFin ? `${monthText(months.periode)} à ${monthText(months.periodeFin)}` : monthText(months.periode);
+}
+
+/** Nature de la demande avec (ou sans, si `months` est null) la mention des mois payés, sans jamais la répéter. */
+export function natureWithMonths(nature: string, months: Pick<DpMonths, "periode" | "periodeFin"> | null): string {
+  const base = nature.includes(MARK) ? nature.slice(0, nature.indexOf(MARK)) : nature;
+  return months ? `${base}${MARK}${monthsText(months)}` : base;
+}
 /** Ligne de la grille de couverture : un opérateur + une ligne, avec l'état de chacun des 12 mois de l'année. */
 export interface CoverageRow {
   operateur: Operator;
@@ -154,3 +190,4 @@ export function coverage(entries: readonly TelecomEntry[], year: number, today: 
   }
   return [...rows.values()].sort((a, b) => a.operateur.localeCompare(b.operateur) || a.ligne.localeCompare(b.ligne, "fr"));
 }
+

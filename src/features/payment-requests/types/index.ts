@@ -39,6 +39,8 @@ export interface PaymentRequestDTO {
   remboursement: { compagnie: string; succursale: string } | null;
   /** Remboursement dont la compagnie (ou la succursale) reste à choisir : à signaler en rouge. */
   remboursementIncomplet: boolean;
+  /** Mois payés d'une facture d'opérateur télécom ; null si non saisis ou si le bénéficiaire n'est pas un opérateur. */
+  telecom: { periode: string; periodeFin: string; ligne: string } | null;
   /** Trop-versé déduit du prestataire (dossiers à tort) ; `montant` est alors le net à payer. Null sans retenue. */
   retenue: Retenue | null;
 }

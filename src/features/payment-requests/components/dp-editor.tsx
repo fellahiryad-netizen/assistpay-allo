@@ -19,6 +19,7 @@ import { grossAmount, netAmount, retenueTotal } from "@/features/payment-request
 import { dpUpdateSchema } from "@/features/payment-requests/schemas";
 import { DP_PRODUCTS, type DpMode, type DpProduct, type PaymentRequestDTO } from "@/features/payment-requests/types";
 import { REFUND_NATURE, refundNature, type RefundCompany } from "@/features/refunds/lib/refunds";
+import { natureWithMonths, operatorOf } from "@/features/telecom/lib/telecom";
 import { parseLooseAmount } from "@/utils/amounts";
 import { formatDA } from "@/utils/format";
 
@@ -59,6 +60,8 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     lignes: request.retenue?.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: String(line.montant) })) ?? [{ dossier: "", facture: "", date: "", montant: "" }],
     motif: request.retenue?.motif ?? "",
   });
+  const [telecom, setTelecom] = useState({ periode: request.telecom?.periode ?? "", periodeFin: request.telecom?.periodeFin ?? "", ligne: request.telecom?.ligne ?? "" });
+  const operator = operatorOf(values.beneficiaire);
   const [companies, setCompanies] = useState(initialCompanies);
   const [newCompany, setNewCompany] = useState<{ open: boolean; nom: string; succursales: string }>({ open: false, nom: "", succursales: "" });
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -78,11 +81,16 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
       montant: Number.isFinite(amount) ? amount : values.montant,
       pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),
       validate,
+      telecom: operator ? telecom : null,
       retenue: retenue.on ? { lignes: retenueLines.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: Number.isFinite(line.montant) ? line.montant : 0 })), motif: retenue.motif } : null,
       remboursement: refund.on ? { compagnie: refund.compagnie, succursale: refund.succursale } : null,
     });
     if (!parsed.success) {
       setMessage({ tone: "error", text: parsed.error.issues[0]?.message ?? "Formulaire incomplet." });
+      return;
+    }
+    if (operator && !telecom.periode) {
+      setMessage({ tone: "error", text: `Facture ${operator} : indiquez les mois payés avant d'enregistrer ou de valider.` });
       return;
     }
     if (retenue.on && deduction >= gross) {
@@ -144,6 +152,23 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
             {field("date", "Date", "date")}
             {field("montant", retenue.on ? "Montant brut (DA)" : "Montant (DA)")}
             <div className="sm:col-span-2">{field("beneficiaire", "Bénéficiaire (nom et prénom ou raison sociale)")}</div>
+            {operator ? (
+              <div className="rounded-md border border-warning/50 bg-warning/10 p-3 sm:col-span-2">
+                <p className="text-sm font-semibold">Facture {operator} : précisez les mois payés (obligatoire)</p>
+                <p className="mb-2 text-xs text-muted-foreground">Un mois : remplissez seulement le premier. Bimestre ou plusieurs mois payés ensemble : remplissez aussi le dernier mois.</p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Field id="dp-tel-debut" label="Premier mois payé">
+                    <Input id="dp-tel-debut" type="month" value={telecom.periode} disabled={!canEdit} onChange={(event) => setTelecom((current) => ({ ...current, periode: event.target.value }))} />
+                  </Field>
+                  <Field id="dp-tel-fin" label="Dernier mois (si plusieurs)">
+                    <Input id="dp-tel-fin" type="month" value={telecom.periodeFin} min={telecom.periode} disabled={!canEdit} onChange={(event) => setTelecom((current) => ({ ...current, periodeFin: event.target.value }))} />
+                  </Field>
+                  <Field id="dp-tel-ligne" label="Ligne, contrat ou agence">
+                    <Input id="dp-tel-ligne" value={telecom.ligne} maxLength={120} disabled={!canEdit} onChange={(event) => setTelecom((current) => ({ ...current, ligne: event.target.value }))} />
+                  </Field>
+                </div>
+              </div>
+            ) : null}
             <div className="sm:col-span-2">{field("adresse", "Adresse")}</div>
             <Field id="dp-nature-type" label="Nature de la dépense" className="sm:col-span-2">
               <NativeSelect
@@ -366,7 +391,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
               beneficiaire: values.beneficiaire.toUpperCase(),
               adresse: values.adresse,
               montant: Number.isFinite(amount) ? amount : 0,
-              nature: refund.on ? (refund.compagnie ? refundNature({ compagnie: refund.compagnie, succursale: refund.succursale }) : `${REFUND_NATURE} client`) : values.nature,
+              nature: operator && telecom.periode ? natureWithMonths(values.nature, telecom) : refund.on ? (refund.compagnie ? refundNature({ compagnie: refund.compagnie, succursale: refund.succursale }) : `${REFUND_NATURE} client`) : values.nature,
               mode: values.mode,
               produit: values.produit,
               pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),
