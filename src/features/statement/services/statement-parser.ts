@@ -180,7 +180,28 @@ export function readStatementLines(rows: SheetCell[][], headerRow: number, mappi
     if (credit > 0) push(credit, "CREDIT");
     else if (debit > 0) push(debit, "DEBIT");
   }
-  return lines;
+  return distinctKeys(lines);
+}
+
+/** Suffixe ajouté à la clé de la 2e, 3e… ligne identique d'un même fichier (« #2 »). */
+const REPEAT_SUFFIX = /#\d+$/;
+
+/** Clé de base d'une ligne, sans le suffixe des lignes identiques. */
+export function baseLineKey(key: string): string {
+  return key.replace(REPEAT_SUFFIX, "");
+}
+
+/**
+ * Plusieurs virements identiques le même jour (même sens, même montant, même libellé) ont la même clé de base :
+ * la première garde la clé habituelle, les suivantes reçoivent « #2 », « #3 »… pour rester des lignes distinctes.
+ */
+export function distinctKeys(lines: ParsedLine[]): ParsedLine[] {
+  const seen = new Map<string, number>();
+  return lines.map((line) => {
+    const count = (seen.get(line.key) ?? 0) + 1;
+    seen.set(line.key, count);
+    return count === 1 ? line : { ...line, key: `${line.key}#${count}` };
+  });
 }
 
 /** Texte des cellules (aperçu). */

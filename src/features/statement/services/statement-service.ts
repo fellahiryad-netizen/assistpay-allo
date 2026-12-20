@@ -20,6 +20,7 @@ import {
   BANK_FEE_PATTERN,
   PAYROLL_PATTERN,
   aliasKnownKeys,
+  baseLineKey,
   SALARY_WORD,
   detectHeaderRow,
   guessMapping,
@@ -140,7 +141,7 @@ async function linkedInvoiceIds(): Promise<Set<string>> {
  * ou celle d'une ligne déjà enregistrée le même jour, avec le même sens et le même montant (libellé rallongé par la banque).
  */
 async function lineKeysValid(lines: ReadonlyArray<{ key: string; date: string; sens: "CREDIT" | "DEBIT"; montant: number; libelle: string }>): Promise<boolean> {
-  const odd = lines.filter((line) => statementLineKey(line) !== line.key);
+  const odd = lines.filter((line) => statementLineKey(line) !== baseLineKey(line.key));
   if (odd.length === 0) return true;
   const rows = await db.bankStatementLine.findMany({ where: { legacyId: { in: odd.map((line) => line.key) } }, select: { legacyId: true, date: true, sens: true, montant: true } });
   const byKey = new Map(rows.map((row) => [row.legacyId, row]));

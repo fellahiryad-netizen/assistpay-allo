@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aliasKnownKeys, sameStatementLabel, statementLineKey } from "@/features/statement/services/statement-parser";
+import { aliasKnownKeys, baseLineKey, distinctKeys, sameStatementLabel, statementLineKey } from "@/features/statement/services/statement-parser";
 import type { ParsedLine } from "@/features/statement/types";
 
 function parsed(date: string, montant: number, libelle: string, sens: "CREDIT" | "DEBIT" = "DEBIT"): ParsedLine {
@@ -51,5 +51,15 @@ describe("lignes de relevé déjà connues sous un libellé plus court", () => {
   it("compare les libellés sans tenir compte des espaces ni de la casse", () => {
     expect(sameStatementLabel("Virt  Telecompens/donneur d'ordre: GENERALE", "VIRT TELECOMPENS/DONNEUR D'ORDRE: GENERALE ASSURANCE MEDITER")).toBe(true);
     expect(sameStatementLabel("CNAS", "AUTORITE")).toBe(false);
+  });
+});
+
+describe("virements identiques le même jour", () => {
+  it("garde chaque ligne : la 2e et la 3e reçoivent un suffixe, la 1re garde la clé habituelle", () => {
+    const base = { date: "2026-12-17", sens: "CREDIT" as const, montant: 900000, libelle: "Virt Telecompens/donneur d'ordre: COMPAGNIE ALGERIENNE D ASSURANCE ET", type: "VIRMT" as const, numero: "" };
+    const key = statementLineKey(base);
+    const out = distinctKeys([1, 2, 3].map(() => ({ ...base, key })));
+    expect(out.map((line) => line.key)).toEqual([key, `${key}#2`, `${key}#3`]);
+    expect(out.map((line) => baseLineKey(line.key))).toEqual([key, key, key]);
   });
 });
