@@ -97,7 +97,8 @@ describe("import d'un relevé AGB depuis la Trésorerie (flux du relevé bancair
     if (!again.success) throw new Error(again.error);
     expect(again.data.newLines).toBe(0);
     expect(again.data.alreadyKnown).toBe(OPS.length - 1 - again.data.grouped);
-    expect(again.data.grouped).toBe(1);
+    // Les virements identiques du même jour ne sont plus regroupés : chacun reste une ligne.
+    expect(again.data.grouped).toBe(0);
     expect(hooks.upserts).toBe(upsertsBefore);
     expect(again.data.balance).toMatchObject({ status: "enregistre", amount: 10_844_167.64 });
     expect(parseSolde(settings.get("tresorerie:solde")?.value).current?.balance).toBe(10_844_167.64);
