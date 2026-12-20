@@ -122,7 +122,7 @@ export function ReceivablesFilters({
             className={cn(buttonVariants({ variant: "outline" }))}
           >
             <Download />
-            État en PDF (avec logo)
+            État en PDF
           </button>
         </form>
       ) : null}
