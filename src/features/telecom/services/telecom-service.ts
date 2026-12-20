@@ -65,7 +65,8 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
           monthsFrom = "date";
         }
       }
-      const ligne = operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === fromDp?.ligne) ?? AT_LINES.find((name) => name === readExtraLine(invoice.extra)) ?? lineOf(`${invoice.libelle} ${invoice.periode} ${invoice.tiers}`)) : "";
+      // Algérie Télécom : « ligne fixe » seulement si le libellé le dit ou cite un numéro en 023 ; tout le reste est de la voix IP.
+      const ligne = operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === fromDp?.ligne) ?? AT_LINES.find((name) => name === readExtraLine(invoice.extra)) ?? (lineOf(`${invoice.libelle} ${invoice.periode} ${invoice.tiers}`) || "Voix IP")) : "";
       items.push({ id: invoice.id, source: "Facture fournisseur", href: `/factures/${invoice.id}`, operateur, ligne, ref: invoice.numero, libelle: invoice.libelle, montant: Number(invoice.montant), months, monthsFrom, dateFacture, payeLe, paye: invoice.status === "REGLE" });
     }
     for (const request of requests) {
@@ -74,7 +75,7 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
       const operateur = operatorOf(request.beneficiaire);
       const dp = readDpMonths(request.extra);
       if (!operateur || !dp) continue;
-      items.push({ id: request.id, source: "Demande de paiement", href: `/demandes/${request.id}`, operateur, ligne: operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === dp.ligne) ?? "") : "", ref: request.ref || `DP ${request.num}`, libelle: request.nature, montant: Number(request.montant), months: monthsBetween(dp.periode, dp.periodeFin), monthsFrom: "demande", dateFacture: day(request.date), payeLe: "", paye: false });
+      items.push({ id: request.id, source: "Demande de paiement", href: `/demandes/${request.id}`, operateur, ligne: operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === dp.ligne) ?? "Voix IP") : "", ref: request.ref || `DP ${request.num}`, libelle: request.nature, montant: Number(request.montant), months: monthsBetween(dp.periode, dp.periodeFin), monthsFrom: "demande", dateFacture: day(request.date), payeLe: "", paye: false });
     }
     return ok(items);
   } catch (error) {

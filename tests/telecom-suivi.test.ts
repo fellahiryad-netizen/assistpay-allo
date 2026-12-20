@@ -64,7 +64,7 @@ describe("récapitulatif", () => {
     const rows = coverageRows(at, 2026, today).filter((entry) => entry.operateur === "Algérie Télécom");
     expect(rows.map((entry) => entry.label)).toEqual(["Algérie Télécom – Voix IP", "Algérie Télécom – Ligne fixe"]);
     expect(rows[0]?.states.slice(9)).toEqual(["manque", "payee", "payee"]);
-    expect(rows[1]?.states.slice(9)).toEqual(["manque", "manque", "payee"]);
+    expect(rows[1]?.states.slice(9)).toEqual([null, null, "payee"]);
     expect(lineOf("Paiement ligne VOIP novembre")).toBe("Voix IP");
     expect(lineOf("PAIEMENT LIGNE FIXE")).toBe("Ligne fixe");
     expect(lineOf("PAIEMENT LIGNE TELECOM")).toBe("");

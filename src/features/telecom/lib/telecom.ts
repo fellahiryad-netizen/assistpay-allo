@@ -195,7 +195,8 @@ export function coverageRows(items: readonly TelecomItem[], year: number, today:
         const covering = scope.filter((item) => item.months.includes(key));
         if (covering.some((item) => item.paye)) return "payee";
         if (covering.length > 0) return "a_payer";
-        return key <= today.slice(0, 7) ? "manque" : null;
+        // La ligne fixe d'Algérie Télécom est à jour par nature (très peu de factures) : on la montre, sans jamais la signaler « Manque ».
+        return key <= today.slice(0, 7) && ligne !== "Ligne fixe" ? "manque" : null;
       });
       rows.push({
         operateur,
