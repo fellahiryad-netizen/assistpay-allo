@@ -137,7 +137,9 @@ export function useInvoiceForm(initial: InvoiceFormValues, invoiceId: string | n
     const telecom = values.telecomDebut ? { periode: values.telecomDebut, periodeFin: values.telecomFin, ligne: values.telecomLigne } : null;
     const telecomProblem = values.sens === "DEBIT" ? telecomInputProblem(values.tiers, telecom, invoiceId === null) : null;
     if (telecomProblem) {
-      setErrors({ [telecomField(telecomProblem)]: telecomProblem });
+      const next: InvoiceFormErrors = {};
+      next[telecomField(telecomProblem)] = telecomProblem;
+      setErrors(next);
       return;
     }
     const parsed = invoiceInputSchema.safeParse({ ...payload, telecom });
