@@ -54,6 +54,8 @@ export interface InvoiceDTO {
   activite: Activity | null;
   /** L'activité est-elle écrite sur la facture (et non déduite de la catégorie) ? */
   activiteExplicite: boolean;
+  /** Mois payés et type de ligne d'une facture d'opérateur télécom (Algérie Télécom, Ooredoo, Mobilis) ; `null` s'ils n'ont pas été saisis. */
+  telecom?: { periode: string; periodeFin: string; ligne: string } | null;
   /** Dernière personne ayant saisi ou modifié la facture. */
   par: string;
   /** Règlement partiel en cours (acomptes reçus, facture encore en attente). */

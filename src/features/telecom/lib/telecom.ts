@@ -54,6 +54,29 @@ export function natureWithMonths(nature: string, months: Pick<DpMonths, "periode
 /** Types de lignes d'Algérie Télécom suivis séparément. */
 export const AT_LINES = ["Voix IP", "Ligne fixe"] as const;
 
+/** Mois payés et type de ligne saisis sur une facture fournisseur d'opérateur. */
+export interface TelecomInput {
+  periode: string;
+  periodeFin: string;
+  ligne: string;
+}
+
+/**
+ * Contrôle de la saisie télécom d'une facture fournisseur. Rien à contrôler si le tiers n'est pas un opérateur ;
+ * `required` : à la création, les mois (et le type de ligne pour Algérie Télécom) sont obligatoires.
+ * Renvoie le message d'erreur en français, ou `null` si tout est bon.
+ */
+export function telecomInputProblem(tiers: string, telecom: TelecomInput | null | undefined, required: boolean): string | null {
+  const operator = operatorOf(tiers);
+  if (!operator) return null;
+  if (!telecom || !telecom.periode) return required ? "Opérateur télécom : indiquez le premier mois payé (et le dernier si plusieurs mois à la fois)." : null;
+  if (!PERIOD.test(telecom.periode)) return "Premier mois payé invalide.";
+  if (telecom.periodeFin && !PERIOD.test(telecom.periodeFin)) return "Dernier mois payé invalide.";
+  if (telecom.periodeFin && telecom.periodeFin < telecom.periode) return "Le dernier mois doit être après le premier.";
+  if (operator === "Algérie Télécom" && !AT_LINES.some((name) => name === telecom.ligne)) return "Algérie Télécom : choisissez le type de ligne (voix IP ou ligne fixe).";
+  return null;
+}
+
 /** Type de ligne Algérie Télécom lu dans un texte libre (« voix ip », « VOIP », « ligne fixe »…), vide si rien de reconnu. */
 export function lineOf(text: string): string {
   const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

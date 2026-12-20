@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { AT_LINES, operatorOf } from "@/features/telecom/lib/telecom";
 import { ActivityChoice } from "@/features/invoices/components/activity-choice";
 import { bdgSplitAmounts, bdgSplitProblem } from "@/features/invoices/lib/bdg-split";
 import { formatDA } from "@/utils/format";
@@ -39,7 +40,7 @@ function isStatus(value: string): value is InvoiceStatusKey {
   return (INVOICE_STATUS_KEYS as readonly string[]).includes(value);
 }
 
-type TextKey = Exclude<keyof InvoiceFormValues, "sens" | "status" | "mode" | "activite">;
+type TextKey = Exclude<keyof InvoiceFormValues, "sens" | "status" | "mode" | "activite" | "telecomDebut" | "telecomFin" | "telecomLigne">;
 
 function isMode(value: string): value is PaymentModeKey | "" {
   return value === "" || (PAYMENT_MODE_KEYS as readonly string[]).includes(value);
@@ -53,6 +54,7 @@ export function InvoiceForm({ invoice, defaultSens, allowedSens, categories, tod
   const amounts = split ? bdgSplitAmounts(numberOf(values.debours), Math.round(numberOf(values.dossiers))) : null;
   const problem = amounts ? bdgSplitProblem(amounts) : null;
   const suggested = suggestActivity(values.categorie);
+  const operator = values.sens === "DEBIT" ? operatorOf(values.tiers) : null;
 
   function onSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -112,6 +114,29 @@ export function InvoiceForm({ invoice, defaultSens, allowedSens, categories, tod
           ) : (
             text("montant", "Montant (DA)", { inputMode: "decimal", placeholder: "0,00" })
           )}
+          {operator ? (
+            <div className="grid grid-cols-1 gap-4 rounded-md border p-3 sm:col-span-2 sm:grid-cols-3 lg:col-span-3">
+              <p className="text-sm font-semibold sm:col-span-3">Suivi télécom – {operator} : quels mois payez-vous ?</p>
+              {operator === "Algérie Télécom" ? (
+                <Field id="f-telecomLigne" label="Type de ligne" error={errors.telecomLigne}>
+                  <NativeSelect id="f-telecomLigne" value={values.telecomLigne} onChange={(event) => setValue("telecomLigne", event.target.value)}>
+                    <option value="">— Choisir —</option>
+                    {AT_LINES.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              ) : null}
+              <Field id="f-telecomDebut" label="Mois payés : du" error={errors.telecomDebut}>
+                <Input id="f-telecomDebut" type="month" value={values.telecomDebut} onChange={(event) => setValue("telecomDebut", event.target.value)} />
+              </Field>
+              <Field id="f-telecomFin" label="au (vide si un seul mois)" error={errors.telecomFin}>
+                <Input id="f-telecomFin" type="month" value={values.telecomFin} min={values.telecomDebut} onChange={(event) => setValue("telecomFin", event.target.value)} />
+              </Field>
+            </div>
+          ) : null}
           {text("categorie", "Catégorie", { list: "categories-list" })}
           <datalist id="categories-list">
             {categories.map((categorie) => (

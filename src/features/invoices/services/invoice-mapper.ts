@@ -2,7 +2,7 @@ import type { Invoice } from "@/generated/prisma/client";
 import type { InvoiceDTO } from "@/features/invoices/types";
 import { branchLabel } from "@/features/invoices/services/branch";
 import { activityOf, explicitActivityOf, type ActivityHints } from "@/features/invoices/lib/activity";
-import { authorOf, readExtra } from "@/features/invoices/services/invoice-extra";
+import { authorOf, readExtra, readTelecom } from "@/features/invoices/services/invoice-extra";
 import { toIsoDate } from "@/utils/dates";
 
 type DecimalLike = { toNumber(): number };
@@ -45,6 +45,7 @@ export function toInvoiceDTO(row: Invoice, hints?: ActivityHints): InvoiceDTO {
     origine: row.origine,
     activite: row.sens === "DEBIT" ? activityOf({ categorie: row.categorie, extra: row.extra, nature: row.nature, tiers: row.tiers, libelle: row.libelle }, hints) : null,
     activiteExplicite: row.sens === "DEBIT" && explicitActivityOf(row.extra) !== null,
+    telecom: row.sens === "DEBIT" ? readTelecom(row.extra) : null,
     par: authorOf(extra),
     partiel: row.status === "EN_ATTENTE" && acomptes > 0,
     geste: row.status === "ANNULE" ? (extra.geste?.motif ?? "") : "",

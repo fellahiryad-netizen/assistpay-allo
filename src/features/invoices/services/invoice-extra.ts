@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { operatorOf, type TelecomInput } from "@/features/telecom/lib/telecom";
 import { mergeActivityIntoExtra, type Activity } from "@/features/invoices/lib/activity";
 
 const loose = <T extends z.ZodTypeAny>(schema: T) => schema.optional().catch(undefined);
@@ -75,4 +76,27 @@ export function authorOf(extra: Record<string, unknown>): string {
 /** `extra` à écrire pour fixer l'activité : fusionne avec l'extra existant (aucune autre clé n'est perdue). */
 export function extraWithActivity(current: Prisma.JsonValue, activity: Activity): Prisma.InputJsonObject {
   return JSON.parse(JSON.stringify(mergeActivityIntoExtra(current, activity))) as Prisma.InputJsonObject;
+}
+
+/**
+ * `extra` avec les mois payés et le type de ligne d'un opérateur télécom (clés `moisTelecom` et `ligneTelecom`), fusionnés avec l'existant :
+ * aucune autre clé n'est perdue. Sans saisie (`telecom` vide), l'extra reste tel quel.
+ */
+export function extraWithTelecom(current: Prisma.JsonValue, tiers: string, telecom: TelecomInput | null | undefined): Prisma.InputJsonObject {
+  const base = current && typeof current === "object" && !Array.isArray(current) ? (JSON.parse(JSON.stringify(current)) as Record<string, unknown>) : {};
+  const operator = operatorOf(tiers);
+  if (!operator || !telecom || !telecom.periode) return base as Prisma.InputJsonObject;
+  base.moisTelecom = { periode: telecom.periode, periodeFin: telecom.periodeFin > telecom.periode ? telecom.periodeFin : "" };
+  if (operator === "Algérie Télécom") base.ligneTelecom = telecom.ligne;
+  else delete base.ligneTelecom;
+  return base as Prisma.InputJsonObject;
+}
+
+/** Mois payés et type de ligne notés sur une facture (`null` s'ils n'ont pas été saisis). */
+export function readTelecom(extra: Prisma.JsonValue): TelecomInput | null {
+  const raw = extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>) : {};
+  const mois = raw.moisTelecom && typeof raw.moisTelecom === "object" ? (raw.moisTelecom as Record<string, unknown>) : null;
+  if (!mois || typeof mois.periode !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mois.periode)) return null;
+  const fin = typeof mois.periodeFin === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(mois.periodeFin) ? mois.periodeFin : "";
+  return { periode: mois.periode, periodeFin: fin, ligne: typeof raw.ligneTelecom === "string" ? raw.ligneTelecom : "" };
 }

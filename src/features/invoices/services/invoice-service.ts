@@ -15,7 +15,8 @@ import { activityOf, activityToStore, explicitActivityOf, ACTIVITY_LABELS, type 
 import { activityHintsFor, loadActivityHints } from "@/features/invoices/services/activity-hints";
 import { bdgSplitAmounts, bdgSplitProblem } from "@/features/invoices/lib/bdg-split";
 import { familyWhere, SUPPLIER_FAMILIES, type SupplierFamily } from "@/features/invoices/lib/families";
-import { extraWithActivity } from "@/features/invoices/services/invoice-extra";
+import { extraWithActivity, extraWithTelecom } from "@/features/invoices/services/invoice-extra";
+import { telecomInputProblem } from "@/features/telecom/lib/telecom";
 import { toInvoiceDTO, decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { canOnInvoice, invoiceYear, isPayrollInvoice, moduleForSens, visibleSens } from "@/features/invoices/services/invoice-rules";
 import {
@@ -448,7 +449,11 @@ export async function createInvoice(actor: AuthUser, input: InvoiceInput): Promi
     }
     const single = await checkSingleAdvance(input);
     if (!single.success) return single;
-    const extra = input.sens === "DEBIT" && input.activite ? { extra: extraWithActivity({}, input.activite) } : {};
+    // Facture d'un opérateur télécom : mois payés (et type de ligne pour Algérie Télécom) obligatoires.
+    const telecomProblem = input.sens === "DEBIT" ? telecomInputProblem(input.tiers, input.telecom, true) : null;
+    if (telecomProblem) return fail(telecomProblem, "VALIDATION");
+    const withActivity = input.sens === "DEBIT" && input.activite ? extraWithActivity({}, input.activite) : {};
+    const extra = input.sens === "DEBIT" ? { extra: extraWithTelecom(withActivity, input.tiers, input.telecom) } : {};
     const row = await db.invoice.create({
       data: { ...data, ...extra, legacyId: `n-${crypto.randomUUID()}`, origine: "saisie", createdById: actor.id, updatedById: actor.id },
     });
@@ -538,6 +543,13 @@ export async function updateInvoice(actor: AuthUser, id: string, input: InvoiceI
       split = { montant: amounts.total, debours: amounts.deboursTTC, frais: amounts.fraisTTC };
       const base = extra.extra ?? (current.extra && typeof current.extra === "object" && !Array.isArray(current.extra) ? (current.extra as Prisma.InputJsonObject) : {});
       extra = { extra: { ...base, deboursHT: amounts.deboursHT, fraisHT: amounts.fraisHT, fraisNb: amounts.dossiers } };
+    }
+    // Mois payés et type de ligne d'un opérateur télécom : fusionnés avec l'extra existant (rien n'est perdu).
+    const telecomProblem = input.sens === "DEBIT" ? telecomInputProblem(input.tiers, input.telecom, false) : null;
+    if (telecomProblem) return fail(telecomProblem, "VALIDATION");
+    if (input.sens === "DEBIT" && input.telecom?.periode) {
+      const base = extra.extra ?? (current.extra && typeof current.extra === "object" && !Array.isArray(current.extra) ? (current.extra as Prisma.InputJsonObject) : {});
+      extra = { extra: extraWithTelecom(base, input.tiers, input.telecom) };
     }
     const row = await guardedUpdate(current, { ...data, ...(split ?? {}), ...extra, classe: current.classe ?? data.classe, updatedById: actor.id });
     if (!row) return fail(CONCURRENT_MESSAGE, "CONFLICT");

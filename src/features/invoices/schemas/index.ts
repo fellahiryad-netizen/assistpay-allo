@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ACTIVITIES } from "@/features/invoices/lib/activity";
+import { telecomInputProblem } from "@/features/telecom/lib/telecom";
 import { INVOICE_STATUS_KEYS, PAYMENT_MODE_KEYS, SENS_KEYS } from "@/features/invoices/types";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide (AAAA-MM-JJ).");
@@ -71,9 +72,13 @@ export const invoiceInputSchema = z
     /** Facture BDG scindée : débours TTC et nombre de dossiers (frais = dossiers × 800 DA HT + TVA) ; le montant total en est déduit. */
     debours: z.coerce.number().finite().min(0).max(1e12).optional(),
     dossiers: z.coerce.number().int("Le nombre de dossiers doit être un nombre entier.").min(0).max(100000).optional(),
+    /** Facture d'un opérateur télécom : premier et dernier mois payés (« AAAA-MM »), et type de ligne pour Algérie Télécom. */
+    telecom: z.object({ periode: z.string().max(7).default(""), periodeFin: z.string().max(7).default(""), ligne: z.string().trim().max(120).default("") }).nullish(),
     activite: z.enum(ACTIVITIES, { errorMap: () => ({ message: "Choisissez l'activité : Assistance, BDG ou Autre." }) }).optional(),
   })
   .superRefine((value, ctx) => {
+    const telecomProblem = value.sens === "DEBIT" ? telecomInputProblem(value.tiers, value.telecom, false) : null;
+    if (telecomProblem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["telecom"], message: telecomProblem });
     if (value.sens === "DEBIT" && !value.activite) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["activite"], message: "Choisissez l'activité : Assistance, BDG ou Autre." });
     }

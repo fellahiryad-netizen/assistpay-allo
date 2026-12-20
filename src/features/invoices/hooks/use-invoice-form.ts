@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { createInvoiceAction, updateInvoiceAction } from "@/app/actions/invoice-actions";
 import { suggestActivity, type Activity } from "@/features/invoices/lib/activity";
 import { bdgSplitAmounts, dossiersFromFrais } from "@/features/invoices/lib/bdg-split";
+import { telecomInputProblem } from "@/features/telecom/lib/telecom";
 import { invoiceInputSchema } from "@/features/invoices/schemas";
 import type { InvoiceDTO, InvoiceStatusKey, PaymentModeKey, SensKey } from "@/features/invoices/types";
 
@@ -30,6 +31,10 @@ export interface InvoiceFormValues {
   dossiers: string;
   /** Activité (facture fournisseur) ; vide tant qu'elle n'est pas choisie ni suggérée. */
   activite: Activity | "";
+  /** Facture d'opérateur télécom : premier mois, dernier mois (« AAAA-MM ») et type de ligne (Algérie Télécom). */
+  telecomDebut: string;
+  telecomFin: string;
+  telecomLigne: string;
 }
 
 /** Erreurs par champ. */
@@ -66,6 +71,9 @@ export function initialInvoiceValues(invoice: InvoiceDTO | null, sens: SensKey |
       debours: "",
       dossiers: "",
       activite: "",
+      telecomDebut: "",
+      telecomFin: "",
+      telecomLigne: "",
     };
   }
   return {
@@ -87,7 +95,17 @@ export function initialInvoiceValues(invoice: InvoiceDTO | null, sens: SensKey |
     debours: invoice.debours !== null || invoice.frais !== null ? String(invoice.debours ?? 0) : "",
     dossiers: invoice.debours !== null || invoice.frais !== null ? String(dossiersFromFrais(invoice.frais ?? 0) ?? "") : "",
     activite: invoice.activite ?? "",
+    telecomDebut: invoice.telecom?.periode ?? "",
+    telecomFin: invoice.telecom?.periodeFin ?? "",
+    telecomLigne: invoice.telecom?.ligne ?? "",
   };
+}
+
+/** Champ du formulaire à signaler pour une erreur de saisie télécom. */
+function telecomField(problem: string): "telecomDebut" | "telecomFin" | "telecomLigne" {
+  if (problem.includes("type de ligne")) return "telecomLigne";
+  if (problem.startsWith("Dernier") || problem.startsWith("Le dernier")) return "telecomFin";
+  return "telecomDebut";
 }
 
 /**
@@ -116,7 +134,13 @@ export function useInvoiceForm(initial: InvoiceFormValues, invoiceId: string | n
     const number = (text: string): number => Number(text.replace(/\s/g, "").replace(",", ".")) || 0;
     const amounts = split ? bdgSplitAmounts(number(values.debours), Math.round(number(values.dossiers))) : null;
     const payload = { ...values, montant: amounts ? String(amounts.total) : values.montant.replace(/\s/g, "").replace(",", "."), debours: amounts ? number(values.debours) : undefined, dossiers: amounts ? number(values.dossiers) : undefined, activite: values.sens === "DEBIT" && values.activite ? values.activite : undefined };
-    const parsed = invoiceInputSchema.safeParse(payload);
+    const telecom = values.telecomDebut ? { periode: values.telecomDebut, periodeFin: values.telecomFin, ligne: values.telecomLigne } : null;
+    const telecomProblem = values.sens === "DEBIT" ? telecomInputProblem(values.tiers, telecom, invoiceId === null) : null;
+    if (telecomProblem) {
+      setErrors({ [telecomField(telecomProblem)]: telecomProblem });
+      return;
+    }
+    const parsed = invoiceInputSchema.safeParse({ ...payload, telecom });
     if (!parsed.success) {
       const next: InvoiceFormErrors = {};
       for (const issue of parsed.error.issues) {

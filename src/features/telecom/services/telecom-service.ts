@@ -3,7 +3,7 @@ import type { AuthUser } from "@/features/access/types";
 import { AT_LINES, lineOf, monthsBetween, monthsFromText, operatorOf, readDpMonths, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { fail, ok, type ActionResult } from "@/types";
 
-const WORDS = ["mobilis", "ooredoo", "oredoo", "telecom", "wataniya", "watanya", "nedjma"];
+const WORDS = ["mobilis", "ooredoo", "oredoo", "telecom", "wataniya", "watanya", "nedjma", "djezzy", "orascom"];
 /** Type de ligne noté sur la facture elle-même (données complémentaires), pour les anciens paiements dont le libellé ne le dit pas. */
 function readExtraLine(extra: unknown): string {
   const value = extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>).ligneTelecom : null;
