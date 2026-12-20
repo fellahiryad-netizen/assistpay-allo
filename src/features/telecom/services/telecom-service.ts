@@ -45,7 +45,7 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
         months = monthsBetween(fromDp.periode, fromDp.periodeFin);
         monthsFrom = "demande";
       } else {
-        const text = monthsFromText(`${invoice.libelle} ${invoice.periode}`, fallbackYear);
+        const text = monthsFromText(`${invoice.libelle} ${invoice.periode}`, fallbackYear, reference.getUTCMonth() + 1);
         if (text.length > 0) {
           months = text;
           monthsFrom = "libelle";

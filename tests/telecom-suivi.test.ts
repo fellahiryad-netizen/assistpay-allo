@@ -27,6 +27,13 @@ describe("mois lus dans les libellés réels", () => {
     expect(monthsFromText("TELE JANV FEV 2023", 2000)).toEqual(["2023-01", "2023-02"]);
     expect(monthsFromText("Règlement de facture prestataire", 2026)).toEqual([]);
   });
+  it("lit un paiement annuel et une avance « jusqu'à décembre »", () => {
+    expect(monthsFromText("Paiement annuel des sim ooredoo 8 sim", 2026)).toHaveLength(12);
+    expect(monthsFromText("Paiement annuel des sim ooredoo 8 sim", 2026)[0]).toBe("2026-01");
+    expect(monthsFromText("Paiement avance 8 numero annuelle", 2025).at(-1)).toBe("2025-12");
+    expect(monthsFromText("Paiement des 3 lignes avance jusqu a decembre 2026", 2026)).toHaveLength(12);
+    expect(monthsFromText("avance jusqu'à décembre 2026", 2026, 5)).toEqual(["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
+  });
   it("liste les mois entre deux bornes, même à cheval sur deux années", () => {
     expect(monthsBetween("2026-11", "")).toEqual(["2026-11"]);
     expect(monthsBetween("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);

@@ -86,13 +86,23 @@ const MONTH_WORDS: ReadonlyArray<readonly [RegExp, number]> = [
 
 /**
  * Mois cités dans un libellé libre (« Mensualité Mars Avril 2025 », « PAIEMENT JUILLET / AOUT2026 », « SEP+OCT 2023 »).
- * L'année est celle écrite dans le libellé, à défaut `fallbackYear`. Vide si aucun mois n'est reconnu.
+ * L'année est celle écrite dans le libellé, à défaut `fallbackYear`. Reconnaît aussi un paiement annuel (« Paiement annuel des sim »,
+ * les 12 mois de l'année) et une avance « jusqu'à décembre 2026 » (du mois de paiement `startMonth`, ou janvier, jusqu'au mois cité).
+ * Vide si aucun mois n'est reconnu.
  */
-export function monthsFromText(text: string, fallbackYear: number): string[] {
+export function monthsFromText(text: string, fallbackYear: number, startMonth = 1): string[] {
   const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/(\d)([A-Z])/g, "$1 $2").replace(/([A-Z])(\d)/g, "$1 $2");
   const year = /\b(20\d{2})\b/.exec(t)?.[1] ?? String(fallbackYear);
+  const key = (month: number): string => `${year}-${String(month).padStart(2, "0")}`;
   const found = MONTH_WORDS.filter(([word]) => word.test(t)).map(([, month]) => month);
-  return found.map((month) => `${year}-${String(month).padStart(2, "0")}`);
+  if (/\bJUSQU/.test(t) && found.length > 0) {
+    const end = Math.max(...found);
+    const start = startMonth <= end ? startMonth : 1;
+    return Array.from({ length: end - start + 1 }, (_, index) => key(start + index));
+  }
+  if (found.length > 0) return found.map(key);
+  if (/\bANNUEL|\bANNUELLE|\bANNUELLEMENT|\bPAR AN\b|\bANNEE\b/.test(t)) return Array.from({ length: 12 }, (_, index) => key(index + 1));
+  return [];
 }
 
 /** Mois « AAAA-MM » couverts entre deux bornes (le dernier mois seul si `fin` est vide), 36 au plus. */
