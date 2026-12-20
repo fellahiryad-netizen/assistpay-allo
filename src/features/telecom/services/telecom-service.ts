@@ -24,6 +24,7 @@ export interface TelecomInput {
   operateur: (typeof OPERATORS)[number];
   ligne: string;
   periode: string;
+  periodeFin: string;
   montant: number;
   echeance: string;
   recueLe: string;
@@ -47,7 +48,7 @@ export async function saveTelecom(actor: AuthUser, input: TelecomInput, id?: str
   try {
     const entries = await read();
     const now = new Date().toISOString();
-    const base = { operateur: input.operateur, ligne: input.ligne.trim(), periode: input.periode, montant: Math.round(input.montant * 100) / 100, echeance: input.echeance, recueLe: input.recueLe, payeLe: input.payeLe, commentaire: input.commentaire.trim(), par: actor.name, le: now };
+    const base = { operateur: input.operateur, ligne: input.ligne.trim(), periode: input.periode, periodeFin: input.periodeFin > input.periode ? input.periodeFin : "", montant: Math.round(input.montant * 100) / 100, echeance: input.echeance, recueLe: input.recueLe, payeLe: input.payeLe, commentaire: input.commentaire.trim(), par: actor.name, le: now };
     if (id) {
       const index = entries.findIndex((entry) => entry.id === id);
       if (index < 0) return fail("Cette ligne n'existe plus.", "NOT_FOUND");
@@ -56,7 +57,7 @@ export async function saveTelecom(actor: AuthUser, input: TelecomInput, id?: str
       entries.push({ id: `tel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, ...base });
     }
     await save(entries);
-    await logAction(actor, id ? "Suivi télécom modifié" : "Suivi télécom ajouté", `${base.operateur} ${base.periode}${base.ligne ? ` (${base.ligne})` : ""} – ${formatDA(base.montant)}${base.payeLe ? ` payé le ${base.payeLe}` : ""}`);
+    await logAction(actor, id ? "Suivi télécom modifié" : "Suivi télécom ajouté", `${base.operateur} ${base.periode}${base.periodeFin ? ` à ${base.periodeFin}` : ""}${base.ligne ? ` (${base.ligne})` : ""} – ${formatDA(base.montant)}${base.payeLe ? ` payé le ${base.payeLe}` : ""}`);
     return ok(entries);
   } catch (error) {
     console.error("[telecom] enregistrement :", error);

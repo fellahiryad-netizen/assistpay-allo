@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { alertOf, OPERATORS, statusOf, summarize, type TelecomEntry, type TelecomSuggestion } from "@/features/telecom/lib/telecom";
+import { alertOf, coverage, coversYear, monthsOf, OPERATORS, statusOf, summarize, type TelecomEntry, type TelecomSuggestion } from "@/features/telecom/lib/telecom";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -18,6 +18,7 @@ interface Form {
   operateur: string;
   ligne: string;
   periode: string;
+  periodeFin: string;
   montant: string;
   echeance: string;
   recueLe: string;
@@ -25,7 +26,10 @@ interface Form {
   commentaire: string;
 }
 
-const periodLabel = (periode: string): string => `${MONTHS_FR[Number(periode.slice(5, 7)) - 1] ?? ""} ${periode.slice(0, 4)}`;
+const monthName = (periode: string): string => `${MONTHS_FR[Number(periode.slice(5, 7)) - 1] ?? ""} ${periode.slice(0, 4)}`;
+const periodLabel = (periode: string, fin = ""): string => (fin ? `${monthName(periode)} → ${monthName(fin)}` : monthName(periode));
+const CELL = { payee: "bg-success/20 text-success", a_payer: "bg-warning/20 text-warning", a_recuperer: "bg-muted text-muted-foreground", retard: "bg-destructive/20 text-destructive" } as const;
+const CELL_TEXT = { payee: "Payé", a_payer: "À payer", a_recuperer: "À récup.", retard: "Retard" } as const;
 const field = "h-10 rounded-md border border-input bg-card px-3 text-sm";
 
 /** Suivi télécom : synthèse par opérateur, alertes de retard, tableau des factures et formulaire de saisie. */
@@ -33,7 +37,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const year = Number(today.slice(0, 4));
-  const empty: Form = { id: "", operateur: "", ligne: "", periode: today.slice(0, 7), montant: "", echeance: "", recueLe: "", payeLe: "", commentaire: "" };
+  const empty: Form = { id: "", operateur: "", ligne: "", periode: today.slice(0, 7), periodeFin: "", montant: "", echeance: "", recueLe: "", payeLe: "", commentaire: "" };
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [operator, setOperator] = useState("");
@@ -42,20 +46,21 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
 
   const years = useMemo(() => [...new Set([year, ...entries.map((entry) => Number(entry.periode.slice(0, 4)))])].sort((a, b) => b - a), [entries, year]);
   const summary = useMemo(() => summarize(entries, Number(showYear), today), [entries, showYear, today]);
+  const grid = useMemo(() => coverage(entries.filter((entry) => !operator || entry.operateur === operator), Number(showYear), today), [entries, operator, showYear, today]);
   const alerts = entries.filter((entry) => alertOf(entry, today) !== null).sort((a, b) => a.echeance.localeCompare(b.echeance));
   const toRecover = entries.filter((entry) => statusOf(entry) === "a_recuperer");
   const rows = entries
-    .filter((entry) => entry.periode.startsWith(`${showYear}-`) && (!operator || entry.operateur === operator) && (!onlyOpen || !entry.payeLe))
+    .filter((entry) => coversYear(entry, Number(showYear)) && (!operator || entry.operateur === operator) && (!onlyOpen || !entry.payeLe))
     .sort((a, b) => b.periode.localeCompare(a.periode) || a.operateur.localeCompare(b.operateur) || a.ligne.localeCompare(b.ligne));
 
   function edit(entry: TelecomEntry): void {
     setError(null);
-    setForm({ id: entry.id, operateur: entry.operateur, ligne: entry.ligne, periode: entry.periode, montant: String(entry.montant), echeance: entry.echeance, recueLe: entry.recueLe, payeLe: entry.payeLe, commentaire: entry.commentaire });
+    setForm({ id: entry.id, operateur: entry.operateur, ligne: entry.ligne, periode: entry.periode, periodeFin: entry.periodeFin, montant: String(entry.montant), echeance: entry.echeance, recueLe: entry.recueLe, payeLe: entry.payeLe, commentaire: entry.commentaire });
   }
 
   function fromSuggestion(item: TelecomSuggestion): void {
     setError(null);
-    setForm({ ...empty, operateur: item.operateur, periode: item.date.slice(0, 7), montant: String(item.montant), payeLe: item.date, recueLe: item.date, commentaire: `${item.source} : ${item.libelle}` });
+    setForm({ ...empty, operateur: item.operateur, periode: item.date.slice(0, 7), periodeFin: "", montant: String(item.montant), payeLe: item.date, recueLe: item.date, commentaire: `${item.source} : ${item.libelle}` });
   }
 
   function submit(): void {
@@ -63,7 +68,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
     startTransition(async () => {
       setError(null);
       const montant = Number(form.montant.replace(/\s/g, "").replace(",", "."));
-      const result = await saveTelecomAction({ ...(form.id ? { id: form.id } : {}), operateur: form.operateur as never, ligne: form.ligne, periode: form.periode, montant: Number.isFinite(montant) && form.montant.trim() !== "" ? montant : (undefined as never), echeance: form.echeance, recueLe: form.recueLe, payeLe: form.payeLe, commentaire: form.commentaire });
+      const result = await saveTelecomAction({ ...(form.id ? { id: form.id } : {}), operateur: form.operateur as never, ligne: form.ligne, periode: form.periode, periodeFin: form.periodeFin, montant: Number.isFinite(montant) && form.montant.trim() !== "" ? montant : (undefined as never), echeance: form.echeance, recueLe: form.recueLe, payeLe: form.payeLe, commentaire: form.commentaire });
       if (!result.success) {
         setError(result.error);
         return;
@@ -74,7 +79,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
   }
 
   function remove(entry: TelecomEntry): void {
-    if (!window.confirm(`Supprimer définitivement ${entry.operateur} – ${periodLabel(entry.periode)} (${formatDA(entry.montant)}) ?`)) return;
+    if (!window.confirm(`Supprimer définitivement ${entry.operateur} – ${periodLabel(entry.periode, entry.periodeFin)} (${formatDA(entry.montant)}) ?`)) return;
     startTransition(async () => {
       const result = await deleteTelecomAction({ id: entry.id });
       if (!result.success) setError(result.error);
@@ -95,7 +100,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {alerts.map((entry) => (
               <li key={entry.id}>
-                <strong>{entry.operateur}</strong> {entry.ligne ? `(${entry.ligne}) ` : ""}– {periodLabel(entry.periode)} – {formatDA(entry.montant)} :{" "}
+                <strong>{entry.operateur}</strong> {entry.ligne ? `(${entry.ligne}) ` : ""}– {periodLabel(entry.periode, entry.periodeFin)} – {formatDA(entry.montant)} :{" "}
                 {alertOf(entry, today) === "retard" ? `échéance dépassée (${formatDate(entry.echeance)})` : `à payer avant le ${formatDate(entry.echeance)}`}
               </li>
             ))}
@@ -168,8 +173,12 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
               <input className={field} value={form.ligne} maxLength={120} onChange={set("ligne")} placeholder="Ex. ligne 023… / siège" />
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium">
-              Mois facturé
+              Premier mois couvert
               <input className={field} type="month" value={form.periode} onChange={set("periode")} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium">
+              Dernier mois (si plusieurs mois payés ensemble)
+              <input className={field} type="month" value={form.periodeFin} min={form.periode} onChange={set("periodeFin")} />
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium">
               Montant (DA)
@@ -206,6 +215,40 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
         <p className="text-xs font-medium text-destructive">{error}</p>
       ) : null}
 
+      {grid.length > 0 ? (
+        <Card className="overflow-x-auto p-4">
+          <p className="mb-2 text-sm font-semibold">Mois couverts en {showYear}</p>
+          <table className="w-full text-xs">
+            <thead>
+              <tr>
+                <th className="p-1 text-left">Opérateur / ligne</th>
+                {MONTHS_FR.map((name) => (
+                  <th key={name} className="p-1 font-medium">
+                    {name.slice(0, 3)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {grid.map((row) => (
+                <tr key={`${row.operateur}-${row.ligne}`}>
+                  <td className="whitespace-nowrap p-1 font-medium">
+                    {row.operateur}
+                    {row.ligne ? ` – ${row.ligne}` : ""}
+                  </td>
+                  {row.months.map((state, index) => (
+                    <td key={index} className={`p-1 text-center font-semibold ${state ? CELL[state] : "text-muted-foreground"}`}>
+                      {state ? CELL_TEXT[state] : "–"}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-muted-foreground">Un paiement de plusieurs mois (bimestre, trimestre…) colore tous les mois qu&apos;il couvre. Un « – » veut dire que rien n&apos;est saisi pour ce mois.</p>
+        </Card>
+      ) : null}
+
       {suggestions.length > 0 ? (
         <Card className="p-4">
           <p className="text-sm font-semibold">Paiements déjà passés (demandes de paiement et relevé), pas encore dans le suivi</p>
@@ -233,7 +276,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
             <TableRow>
               <TableHead>Opérateur</TableHead>
               <TableHead>Ligne / contrat</TableHead>
-              <TableHead>Mois</TableHead>
+              <TableHead>Mois couverts</TableHead>
               <TableHead className="text-right">Montant</TableHead>
               <TableHead>Échéance</TableHead>
               <TableHead>Récupérée</TableHead>
@@ -258,7 +301,7 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
                   <TableRow key={entry.id}>
                     <TableCell className="font-medium">{entry.operateur}</TableCell>
                     <TableCell>{entry.ligne || "–"}</TableCell>
-                    <TableCell>{periodLabel(entry.periode)}</TableCell>
+                    <TableCell>{periodLabel(entry.periode, entry.periodeFin)}{entry.periodeFin ? <span className="ml-1 text-xs text-muted-foreground">({monthsOf(entry).length} mois)</span> : null}</TableCell>
                     <TableCell className="text-right font-medium">{formatDA(entry.montant)}</TableCell>
                     <TableCell className={alert === "retard" ? "font-semibold text-destructive" : ""}>{entry.echeance ? formatDate(entry.echeance) : "–"}</TableCell>
                     <TableCell>{entry.recueLe ? formatDate(entry.recueLe) : "–"}</TableCell>

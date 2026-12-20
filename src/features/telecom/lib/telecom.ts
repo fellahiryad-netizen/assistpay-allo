@@ -11,8 +11,10 @@ export interface TelecomEntry {
   operateur: Operator;
   /** Ligne, contrat ou agence concernée (texte libre). */
   ligne: string;
-  /** Mois facturé, « AAAA-MM ». */
+  /** Premier mois couvert, « AAAA-MM ». */
   periode: string;
+  /** Dernier mois couvert (paiement de plusieurs mois à la fois, bimestre…), « AAAA-MM » ; vide si un seul mois. */
+  periodeFin: string;
   /** Montant de la facture ou du paiement, en DA. */
   montant: number;
   /** Date limite de paiement (avant blocage des lignes), « AAAA-MM-JJ » ou vide. */
@@ -45,9 +47,33 @@ export function parseTelecom(value: unknown): TelecomEntry[] {
     if (!operateur || montant === null || typeof r.id !== "string" || typeof r.periode !== "string" || !PERIOD.test(r.periode)) continue;
     const text = (key: string): string => (typeof r[key] === "string" ? (r[key] as string) : "");
     const date = (key: string): string => (DATE.test(text(key)) ? text(key) : "");
-    out.push({ id: r.id, operateur, ligne: text("ligne"), periode: r.periode, montant, echeance: date("echeance"), recueLe: date("recueLe"), payeLe: date("payeLe"), commentaire: text("commentaire"), par: text("par"), le: text("le") });
+    const fin = PERIOD.test(text("periodeFin")) && text("periodeFin") > r.periode ? text("periodeFin") : "";
+    out.push({ id: r.id, operateur, ligne: text("ligne"), periode: r.periode, periodeFin: fin, montant, echeance: date("echeance"), recueLe: date("recueLe"), payeLe: date("payeLe"), commentaire: text("commentaire"), par: text("par"), le: text("le") });
   }
   return out;
+}
+
+/** Mois « AAAA-MM » couverts par une entrée (un seul, ou de `periode` à `periodeFin`, 36 mois au plus). */
+export function monthsOf(entry: Pick<TelecomEntry, "periode" | "periodeFin">): string[] {
+  const out = [entry.periode];
+  if (!entry.periodeFin) return out;
+  let [year, month] = [Number(entry.periode.slice(0, 4)), Number(entry.periode.slice(5, 7))];
+  while (out.length < 36) {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    if (key > entry.periodeFin) break;
+    out.push(key);
+  }
+  return out;
+}
+
+/** Une entrée concerne-t-elle l'année donnée (au moins un mois couvert dans l'année) ? */
+export function coversYear(entry: Pick<TelecomEntry, "periode" | "periodeFin">, year: number): boolean {
+  return monthsOf(entry).some((month) => month.startsWith(`${year}-`));
 }
 
 /** État : payée si une date de paiement existe ; à payer si la facture est récupérée ; sinon à récupérer. */
@@ -76,7 +102,7 @@ export interface OperatorSummary {
 /** Synthèse par opérateur pour l'année donnée (sur la période facturée). */
 export function summarize(entries: readonly TelecomEntry[], year: number, today: string): OperatorSummary[] {
   return OPERATORS.map((operateur) => {
-    const rows = entries.filter((entry) => entry.operateur === operateur && entry.periode.startsWith(`${year}-`));
+    const rows = entries.filter((entry) => entry.operateur === operateur && coversYear(entry, year));
     return {
       operateur,
       paid: Math.round(rows.filter((row) => row.payeLe).reduce((total, row) => total + row.montant, 0) * 100) / 100,
@@ -103,4 +129,28 @@ export function operatorOf(text: string): Operator | null {
   if (/MOBILIS/.test(t)) return "Mobilis";
   if (/ALGERIE ?TEL|ALG[ÉE]RIE T[ÉE]L[ÉE]COM|\bATM ?MOBILIS\b/.test(t) && !/TELECOMPENS/.test(t.replace(/ALGERIE ?TEL/g, ""))) return "Algérie Télécom";
   return null;
+}
+
+/** Ligne de la grille de couverture : un opérateur + une ligne, avec l'état de chacun des 12 mois de l'année. */
+export interface CoverageRow {
+  operateur: Operator;
+  ligne: string;
+  /** État par mois (index 0 = janvier) : `null` = rien de saisi pour ce mois. */
+  months: (null | "payee" | "a_payer" | "a_recuperer" | "retard")[];
+}
+
+/** Grille « quels mois sont couverts » pour une année : un paiement de plusieurs mois colore tous les mois qu'il couvre. */
+export function coverage(entries: readonly TelecomEntry[], year: number, today: string): CoverageRow[] {
+  const rows = new Map<string, CoverageRow>();
+  for (const entry of entries) {
+    if (!coversYear(entry, year)) continue;
+    const key = `${entry.operateur}|${entry.ligne.trim().toUpperCase()}`;
+    const row = rows.get(key) ?? { operateur: entry.operateur, ligne: entry.ligne, months: Array.from({ length: 12 }, () => null) };
+    const state = alertOf(entry, today) === "retard" ? "retard" : statusOf(entry);
+    for (const month of monthsOf(entry)) {
+      if (month.startsWith(`${year}-`)) row.months[Number(month.slice(5, 7)) - 1] = state;
+    }
+    rows.set(key, row);
+  }
+  return [...rows.values()].sort((a, b) => a.operateur.localeCompare(b.operateur) || a.ligne.localeCompare(b.ligne, "fr"));
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { alertOf, parseTelecom, statusOf, summarize, type TelecomEntry } from "@/features/telecom/lib/telecom";
 
-const entry = (over: Partial<TelecomEntry>): TelecomEntry => ({ id: "a", operateur: "Ooredoo", ligne: "", periode: "2026-11", montant: 1000, echeance: "", recueLe: "", payeLe: "", commentaire: "", par: "", le: "", ...over });
+const entry = (over: Partial<TelecomEntry>): TelecomEntry => ({ id: "a", operateur: "Ooredoo", ligne: "", periode: "2026-11", periodeFin: "", montant: 1000, echeance: "", recueLe: "", payeLe: "", commentaire: "", par: "", le: "", ...over });
 
 describe("suivi télécom", () => {
   it("ignore les entrées mal formées", () => {
@@ -35,5 +35,24 @@ describe("reconnaissance de l'opérateur", () => {
     expect(operatorOf("MOBILIS")).toBe("Mobilis");
     expect(operatorOf("Ooredoo Algérie")).toBe("Ooredoo");
     expect(operatorOf("Virt Telecompens/donneur d'ordre: CAAT SUCCURSALE SETIF")).toBeNull();
+  });
+});
+
+import { coverage, coversYear, monthsOf } from "@/features/telecom/lib/telecom";
+describe("paiement de plusieurs mois", () => {
+  it("liste les mois couverts, même à cheval sur deux années", () => {
+    expect(monthsOf(entry({ periode: "2026-11" }))).toEqual(["2026-11"]);
+    expect(monthsOf(entry({ periode: "2026-11", periodeFin: "2027-02" }))).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+    expect(coversYear(entry({ periode: "2026-11", periodeFin: "2027-02" }), 2027)).toBe(true);
+    expect(coversYear(entry({ periode: "2026-11", periodeFin: "2027-02" }), 2028)).toBe(false);
+  });
+  it("colore tous les mois d'un bimestre payé et laisse les autres vides", () => {
+    const rows = coverage([entry({ ligne: "Siège", periode: "2026-03", periodeFin: "2026-04", payeLe: "2026-03-05" }), entry({ id: "b", ligne: "Siège", periode: "2026-05", echeance: "2026-05-10" })], 2026, "2026-12-20");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.months.slice(0, 6)).toEqual([null, null, "payee", "payee", "retard", null]);
+  });
+  it("totalise un paiement multi-mois une seule fois", () => {
+    const ooredoo = summarize([entry({ periode: "2026-11", periodeFin: "2026-12", montant: 3000, payeLe: "2026-11-02" })], 2026, "2026-12-20").find((item) => item.operateur === "Ooredoo");
+    expect(ooredoo?.paid).toBe(3000);
   });
 });
