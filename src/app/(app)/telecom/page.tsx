@@ -8,7 +8,7 @@ import { todayIso } from "@/utils/dates";
 
 export const metadata: Metadata = { title: "Suivi télécom" };
 
-/** Récapitulatif des paiements Algérie Télécom, Ooredoo, Mobilis et Djezzy (risque de blocage des lignes), lu dans les factures fournisseurs et les demandes de paiement. Ouvert à tous les utilisateurs connectés. */
+/** Récapitulatif des paiements Algérie Télécom, Ooredoo et Mobilis (risque de blocage des lignes), lu dans les factures fournisseurs et les demandes de paiement. Ouvert à tous les utilisateurs connectés. */
 export default async function TelecomPage(): Promise<React.JSX.Element> {
   const user = await requireUser();
   const result = await telecomRecap(user);

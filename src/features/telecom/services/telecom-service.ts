@@ -7,7 +7,7 @@ const WORDS = ["mobilis", "ooredoo", "oredoo", "telecom", "wataniya", "watanya",
 const day = (date: Date | null): string => (date ? date.toISOString().slice(0, 10) : "");
 
 /**
- * Récapitulatif des paiements d'opérateurs (Algérie Télécom, Ooredoo, Mobilis, Djezzy) : lu dans les factures fournisseurs (état et date de
+ * Récapitulatif des paiements d'opérateurs (Algérie Télécom, Ooredoo, Mobilis) : lu dans les factures fournisseurs (état et date de
  * règlement) et dans les demandes de paiement (mois payés saisis). Rien ne se saisit ici : tout vient des factures et des demandes.
  * Ouvert à tout utilisateur connecté, mais seules les lignes d'opérateurs sont lues.
  */

@@ -23,7 +23,7 @@ export const dpUpdateSchema = z.object({
   produit: z.enum(DP_PRODUCTS),
   pieces: z.array(z.string().trim().max(200)).max(30),
   validate: z.boolean().default(false),
-  /** Opérateur télécom (Algérie Télécom, Ooredoo, Mobilis, Djezzy) : mois payés, obligatoires. Absent pour un autre bénéficiaire. */
+  /** Opérateur télécom (Algérie Télécom, Ooredoo, Mobilis) : mois payés, obligatoires. Absent pour un autre bénéficiaire. */
   telecom: z
     .object({
       periode: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Indiquez le premier mois payé."),
