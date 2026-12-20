@@ -63,7 +63,7 @@ export function PassifAnnexePanel({ annexe, issuedId, client, editable, onApply,
           ) : null}
         </p>
       ) : (
-        <p className="text-sm text-muted-foreground">Aucun détail rattaché : si vous avez un fichier Excel de détail, déposez-le ci-dessous (le site écarte les dossiers déjà refacturés). Sans fichier, saisissez simplement le nombre de dossiers et le montant : facture simple.</p>
+        <p className="text-sm text-muted-foreground">Aucun détail rattaché : si vous avez un fichier Excel de détail, déposez-le ci-dessous (le site écarte les dossiers déjà refacturés). Ce modèle exige le fichier : sans fichier, choisissez le modèle « sans fichier à joindre ».</p>
       )}
       {editable ? (
         <>
