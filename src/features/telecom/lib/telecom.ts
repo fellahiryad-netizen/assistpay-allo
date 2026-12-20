@@ -1,18 +1,17 @@
 import { daysBetween } from "@/utils/dates";
 
 /** Opérateurs suivis. */
-export const OPERATORS = ["Algérie Télécom", "Ooredoo", "Mobilis", "Djezzy"] as const;
+export const OPERATORS = ["Algérie Télécom", "Ooredoo", "Mobilis"] as const;
 /** Nom d'un opérateur suivi. */
 export type Operator = (typeof OPERATORS)[number];
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** Opérateur reconnu dans un libellé (bénéficiaire d'une demande de paiement ou libellé bancaire), `null` si aucun. Ooredoo = Wataniya / Nedjma ; Djezzy = Orascom Telecom Algérie. */
+/** Opérateur reconnu dans un libellé (bénéficiaire d'une demande de paiement ou libellé bancaire), `null` si aucun. Ooredoo = Wataniya / Nedjma. */
 export function operatorOf(text: string): Operator | null {
   const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
   if (/OOREDOO|OREDOO|WATANIYA|WATANYA|WATANIA|NEDJMA/.test(t)) return "Ooredoo";
   if (/MOBILIS/.test(t)) return "Mobilis";
-  if (/DJEZZY|DJEZZ|ORASCOM|\bOTA\b/.test(t)) return "Djezzy";
   if (/ALGERIE ?TELECOM|\bA\.?T\.?\b ?(SPA|ALGERIE)|ALGERIE TEL\b|ALGERIE TELE\b/.test(t)) return "Algérie Télécom";
   return null;
 }
@@ -49,6 +48,17 @@ export function natureWithMonths(nature: string, months: Pick<DpMonths, "periode
   return months ? `${base}${MARK}${monthsText(months)}` : base;
 }
 
+/** Types de lignes d'Algérie Télécom suivis séparément. */
+export const AT_LINES = ["Voix IP", "Ligne fixe"] as const;
+
+/** Type de ligne Algérie Télécom lu dans un texte libre (« voix ip », « VOIP », « ligne fixe »…), vide si rien de reconnu. */
+export function lineOf(text: string): string {
+  const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/VOIX ?(SUR )?IP|\bVOIP\b|\bV\.?O\.?I\.?P\b|\bIP\b/.test(t)) return "Voix IP";
+  if (/\bFIXE\b|\bADSL\b|\bFILAIRE\b|\bLF\b/.test(t)) return "Ligne fixe";
+  return "";
+}
+
 /** Une facture ou un paiement d'opérateur, lu dans les factures fournisseurs et les demandes de paiement (la saisie reste là-bas). */
 export interface TelecomItem {
   id: string;
@@ -56,6 +66,8 @@ export interface TelecomItem {
   /** Adresse de la fiche (facture ou demande) pour la modifier. */
   href: string;
   operateur: Operator;
+  /** Type de ligne (Algérie Télécom : « Voix IP » ou « Ligne fixe ») ; vide si non précisé. */
+  ligne: string;
   /** N° de facture ou référence de la demande. */
   ref: string;
   libelle: string;
@@ -136,36 +148,64 @@ export interface OperatorSummary {
   paid: number;
   pending: number;
   pendingCount: number;
-  missing: string[];
+  /** Nombre de mois sans rien, toutes lignes de l'opérateur confondues. */
+  missingCount: number;
   lastPayment: string;
 }
 
-/** État d'un mois pour un opérateur. */
+/** État d'un mois pour une ligne. */
 export type MonthState = "payee" | "a_payer" | "manque" | null;
 
-/** Grille « mois couverts » d'un opérateur sur une année : payé, facture en attente, mois passé sans rien, ou futur (null). */
-export function monthGrid(items: readonly TelecomItem[], operateur: Operator, year: number, today: string): MonthState[] {
-  const rows = items.filter((item) => item.operateur === operateur);
-  return Array.from({ length: 12 }, (_, index) => {
-    const key = `${year}-${String(index + 1).padStart(2, "0")}`;
-    const covering = rows.filter((item) => item.months.includes(key));
-    if (covering.some((item) => item.paye)) return "payee";
-    if (covering.length > 0) return "a_payer";
-    return key <= today.slice(0, 7) ? "manque" : null;
-  });
+/** Une ligne de la grille : un opérateur (et, pour Algérie Télécom, un type de ligne) avec l'état des 12 mois. */
+export interface CoverageRow {
+  operateur: Operator;
+  ligne: string;
+  label: string;
+  states: MonthState[];
+  /** Mois « AAAA-MM » écoulés sans facture ni paiement. */
+  missing: string[];
 }
 
-/** Totaux et mois manquants par opérateur ; un paiement de plusieurs mois est compté une seule fois. */
+/** Grille des mois couverts : Algérie Télécom en deux lignes (voix IP, ligne fixe), plus « type non précisé » s'il y a des paiements sans type. */
+export function coverageRows(items: readonly TelecomItem[], year: number, today: string): CoverageRow[] {
+  const rows: CoverageRow[] = [];
+  for (const operateur of OPERATORS) {
+    const own = items.filter((item) => item.operateur === operateur);
+    const lignes: string[] = operateur === "Algérie Télécom" ? [...AT_LINES, ...(own.some((item) => !AT_LINES.includes(item.ligne as never)) ? [""] : [])] : [""];
+    for (const ligne of lignes) {
+      const scope = operateur === "Algérie Télécom" ? own.filter((item) => (AT_LINES.includes(item.ligne as never) ? item.ligne : "") === ligne) : own;
+      const states: MonthState[] = Array.from({ length: 12 }, (_, index) => {
+        const key = `${year}-${String(index + 1).padStart(2, "0")}`;
+        const covering = scope.filter((item) => item.months.includes(key));
+        if (covering.some((item) => item.paye)) return "payee";
+        if (covering.length > 0) return "a_payer";
+        // La ligne « type non précisé » n'est qu'un fourre-tout : jamais de « manque » dessus.
+        const catchAll = operateur === "Algérie Télécom" && ligne === "";
+        return key <= today.slice(0, 7) && !catchAll ? "manque" : null;
+      });
+      rows.push({
+        operateur,
+        ligne,
+        label: operateur === "Algérie Télécom" ? `${operateur} – ${ligne || "type non précisé"}` : operateur,
+        states,
+        missing: states.flatMap((state, index) => (state === "manque" ? [`${year}-${String(index + 1).padStart(2, "0")}`] : [])),
+      });
+    }
+  }
+  return rows;
+}
+
+/** Totaux par opérateur ; un paiement de plusieurs mois est compté une seule fois. */
 export function summarize(items: readonly TelecomItem[], year: number, today: string): OperatorSummary[] {
+  const coverage = coverageRows(items, year, today);
   return OPERATORS.map((operateur) => {
     const rows = items.filter((item) => item.operateur === operateur && itemInYear(item, year));
-    const grid = monthGrid(items, operateur, year, today);
     return {
       operateur,
       paid: Math.round(rows.filter((row) => row.paye).reduce((total, row) => total + row.montant, 0) * 100) / 100,
       pending: Math.round(rows.filter((row) => !row.paye).reduce((total, row) => total + row.montant, 0) * 100) / 100,
       pendingCount: rows.filter((row) => !row.paye).length,
-      missing: grid.flatMap((state, index) => (state === "manque" ? [`${year}-${String(index + 1).padStart(2, "0")}`] : [])),
+      missingCount: coverage.filter((row) => row.operateur === operateur).reduce((total, row) => total + row.missing.length, 0),
       lastPayment: rows.map((row) => row.payeLe).filter(Boolean).sort().at(-1) ?? "",
     };
   });

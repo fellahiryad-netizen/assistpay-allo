@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { itemInYear, monthGrid, OPERATORS, summarize, waitingDays, type MonthState, type TelecomItem } from "@/features/telecom/lib/telecom";
+import { coverageRows, itemInYear, OPERATORS, summarize, waitingDays, type MonthState, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -33,7 +33,8 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
   const rows = items
     .filter((item) => itemInYear(item, Number(showYear)) && (!operator || item.operateur === operator) && (!onlyOpen || !item.paye))
     .sort((a, b) => (b.months.at(-1) ?? b.dateFacture).localeCompare(a.months.at(-1) ?? a.dateFacture) || a.operateur.localeCompare(b.operateur));
-  const missingTotal = summary.reduce((total, item) => total + item.missing.length, 0);
+  const grid = useMemo(() => coverageRows(items, Number(showYear), today).filter((row) => !operator || row.operateur === operator), [items, showYear, today, operator]);
+  const missingTotal = grid.reduce((total, row) => total + row.missing.length, 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -48,16 +49,16 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
             À surveiller (risque de blocage des lignes)
           </p>
           <ul className="mt-2 flex flex-col gap-1 text-sm">
-            {summary
-              .filter((item) => item.missing.length > 0)
-              .map((item) => (
-                <li key={item.operateur}>
-                  <strong>{item.operateur}</strong> : aucun paiement ni facture pour {item.missing.map((key) => monthName(key).split(" ")[0]).join(", ")} {showYear}.
+            {grid
+              .filter((row) => row.missing.length > 0)
+              .map((row) => (
+                <li key={row.label}>
+                  <strong>{row.label}</strong> : aucun paiement ni facture pour {row.missing.map((key) => monthName(key).split(" ")[0]).join(", ")} {showYear}.
                 </li>
               ))}
             {late.map((item) => (
               <li key={item.id}>
-                <strong>{item.operateur}</strong> – {item.ref || "sans n°"} – {formatDA(item.montant)} : en attente depuis {waitingDays(item, today)} jours (facture du {formatDate(item.dateFacture)}).
+                <strong>{item.operateur}{item.ligne ? ` – ${item.ligne}` : ""}</strong> – {item.ref || "sans n°"} – {formatDA(item.montant)} : en attente depuis {waitingDays(item, today)} jours (facture du {formatDate(item.dateFacture)}).
               </li>
             ))}
           </ul>
@@ -100,7 +101,7 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
             <p className="text-base font-semibold">{formatDA(item.pending)}</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {item.lastPayment ? `Dernier paiement : ${formatDate(item.lastPayment)}` : "Aucun paiement"}
-              {item.missing.length > 0 ? <span className="ml-2 font-semibold text-destructive">{item.missing.length} mois sans rien</span> : null}
+              {item.missingCount > 0 ? <span className="ml-2 font-semibold text-destructive">{item.missingCount} mois sans rien</span> : null}
             </p>
           </Card>
         ))}
@@ -111,7 +112,7 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
         <table className="w-full text-xs">
           <thead>
             <tr>
-              <th className="p-1 text-left">Opérateur</th>
+              <th className="p-1 text-left">Opérateur / ligne</th>
               {MONTHS_FR.map((name) => (
                 <th key={name} className="p-1 font-medium">
                   {name.slice(0, 3)}
@@ -120,10 +121,10 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
             </tr>
           </thead>
           <tbody>
-            {OPERATORS.filter((name) => !operator || name === operator).map((name) => (
-              <tr key={name}>
-                <td className="whitespace-nowrap p-1 font-medium">{name}</td>
-                {monthGrid(items, name, Number(showYear), today).map((state, index) => (
+            {grid.map((row) => (
+              <tr key={row.label}>
+                <td className="whitespace-nowrap p-1 font-medium">{row.label}</td>
+                {row.states.map((state, index) => (
                   <td key={index} className={`p-1 text-center font-semibold ${state ? CELL[state].cls : "text-muted-foreground"}`}>
                     {state ? CELL[state].text : "–"}
                   </td>
@@ -139,7 +140,7 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Opérateur</TableHead>
+              <TableHead>Opérateur / ligne</TableHead>
               <TableHead>Origine</TableHead>
               <TableHead>Mois couverts</TableHead>
               <TableHead className="text-right">Montant</TableHead>
@@ -159,7 +160,7 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
             ) : (
               rows.map((item) => (
                 <TableRow key={`${item.source}-${item.id}`}>
-                  <TableCell className="font-medium">{item.operateur}</TableCell>
+                  <TableCell className="font-medium">{item.operateur}{item.ligne ? ` – ${item.ligne}` : ""}</TableCell>
                   <TableCell>
                     <Link href={item.href} className="text-primary hover:underline">
                       {item.source === "Demande de paiement" ? "Demande" : "Facture"} {item.ref || "sans n°"}

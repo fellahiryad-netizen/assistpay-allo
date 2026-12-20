@@ -13,7 +13,7 @@ import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/fea
 import { checkTwins, settledInvoiceMessage } from "@/features/payment-requests/services/twin-check";
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { getRefundCompanies } from "@/features/refunds/services/refund-service";
-import { natureWithMonths, operatorOf, readDpMonths } from "@/features/telecom/lib/telecom";
+import { AT_LINES, natureWithMonths, operatorOf, readDpMonths } from "@/features/telecom/lib/telecom";
 import { normalizeCompany, readRefund, requestDate, refundNature, refundStatus } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
@@ -237,6 +237,7 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
     if (operatorOf(input.beneficiaire)) {
       // Opérateur télécom : les mois payés sont obligatoires, pour savoir quels mois ont été réglés.
       if (!input.telecom) return fail("Pour un opérateur télécom, indiquez les mois payés (premier mois, et dernier mois si plusieurs mois à la fois).", "VALIDATION");
+      if (operatorOf(input.beneficiaire) === "Algérie Télécom" && !AT_LINES.some((name) => name === input.telecom?.ligne)) return fail("Algérie Télécom : choisissez le type de ligne (voix IP ou ligne fixe).", "VALIDATION");
       const months = { periode: input.telecom.periode, periodeFin: input.telecom.periodeFin > input.telecom.periode ? input.telecom.periodeFin : "", ligne: input.telecom.ligne };
       extra.telecom = months;
       nature = natureWithMonths(nature, months);

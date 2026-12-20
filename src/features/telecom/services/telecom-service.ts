@@ -1,9 +1,9 @@
 import { db } from "@/lib/db";
 import type { AuthUser } from "@/features/access/types";
-import { monthsBetween, monthsFromText, operatorOf, readDpMonths, type TelecomItem } from "@/features/telecom/lib/telecom";
+import { AT_LINES, lineOf, monthsBetween, monthsFromText, operatorOf, readDpMonths, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { fail, ok, type ActionResult } from "@/types";
 
-const WORDS = ["mobilis", "ooredoo", "oredoo", "telecom", "djezzy", "orascom", "wataniya", "watanya", "nedjma"];
+const WORDS = ["mobilis", "ooredoo", "oredoo", "telecom", "wataniya", "watanya", "nedjma"];
 const day = (date: Date | null): string => (date ? date.toISOString().slice(0, 10) : "");
 
 /**
@@ -55,7 +55,8 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
           monthsFrom = "date";
         }
       }
-      items.push({ id: invoice.id, source: "Facture fournisseur", href: `/factures/${invoice.id}`, operateur, ref: invoice.numero, libelle: invoice.libelle, montant: Number(invoice.montant), months, monthsFrom, dateFacture, payeLe, paye: invoice.status === "REGLE" });
+      const ligne = operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === fromDp?.ligne) ?? lineOf(`${invoice.libelle} ${invoice.periode} ${invoice.tiers}`)) : "";
+      items.push({ id: invoice.id, source: "Facture fournisseur", href: `/factures/${invoice.id}`, operateur, ligne, ref: invoice.numero, libelle: invoice.libelle, montant: Number(invoice.montant), months, monthsFrom, dateFacture, payeLe, paye: invoice.status === "REGLE" });
     }
     for (const request of requests) {
       // Une demande reliée à une facture est déjà comptée par la facture (état et date de règlement fiables).
@@ -63,7 +64,7 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
       const operateur = operatorOf(request.beneficiaire);
       const dp = readDpMonths(request.extra);
       if (!operateur || !dp) continue;
-      items.push({ id: request.id, source: "Demande de paiement", href: `/demandes/${request.id}`, operateur, ref: request.ref || `DP ${request.num}`, libelle: request.nature, montant: Number(request.montant), months: monthsBetween(dp.periode, dp.periodeFin), monthsFrom: "demande", dateFacture: day(request.date), payeLe: "", paye: false });
+      items.push({ id: request.id, source: "Demande de paiement", href: `/demandes/${request.id}`, operateur, ligne: operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === dp.ligne) ?? "") : "", ref: request.ref || `DP ${request.num}`, libelle: request.nature, montant: Number(request.montant), months: monthsBetween(dp.periode, dp.periodeFin), monthsFrom: "demande", dateFacture: day(request.date), payeLe: "", paye: false });
     }
     return ok(items);
   } catch (error) {

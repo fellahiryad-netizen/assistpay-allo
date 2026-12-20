@@ -19,7 +19,7 @@ import { grossAmount, netAmount, retenueTotal } from "@/features/payment-request
 import { dpUpdateSchema } from "@/features/payment-requests/schemas";
 import { DP_PRODUCTS, type DpMode, type DpProduct, type PaymentRequestDTO } from "@/features/payment-requests/types";
 import { REFUND_NATURE, refundNature, type RefundCompany } from "@/features/refunds/lib/refunds";
-import { natureWithMonths, operatorOf } from "@/features/telecom/lib/telecom";
+import { AT_LINES, natureWithMonths, operatorOf } from "@/features/telecom/lib/telecom";
 import { parseLooseAmount } from "@/utils/amounts";
 import { formatDA } from "@/utils/format";
 
@@ -87,6 +87,10 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     });
     if (!parsed.success) {
       setMessage({ tone: "error", text: parsed.error.issues[0]?.message ?? "Formulaire incomplet." });
+      return;
+    }
+    if (operator === "Algérie Télécom" && !AT_LINES.some((name) => name === telecom.ligne)) {
+      setMessage({ tone: "error", text: "Algérie Télécom : choisissez le type de ligne (voix IP ou ligne fixe)." });
       return;
     }
     if (operator && !telecom.periode) {
@@ -163,8 +167,17 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
                   <Field id="dp-tel-fin" label="Dernier mois (si plusieurs)">
                     <Input id="dp-tel-fin" type="month" value={telecom.periodeFin} min={telecom.periode} disabled={!canEdit} onChange={(event) => setTelecom((current) => ({ ...current, periodeFin: event.target.value }))} />
                   </Field>
-                  <Field id="dp-tel-ligne" label="Ligne, contrat ou agence">
-                    <Input id="dp-tel-ligne" value={telecom.ligne} maxLength={120} disabled={!canEdit} onChange={(event) => setTelecom((current) => ({ ...current, ligne: event.target.value }))} />
+                  <Field id="dp-tel-ligne" label={operator === "Algérie Télécom" ? "Type de ligne (obligatoire)" : "Ligne, contrat ou agence"}>
+                    {operator === "Algérie Télécom" ? (
+                      <NativeSelect id="dp-tel-ligne" value={telecom.ligne} disabled={!canEdit} onChange={(event) => setTelecom((current) => ({ ...current, ligne: event.target.value }))}>
+                        <option value="">Choisir…</option>
+                        {AT_LINES.map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </NativeSelect>
+                    ) : (
+                      <Input id="dp-tel-ligne" value={telecom.ligne} maxLength={120} disabled={!canEdit} onChange={(event) => setTelecom((current) => ({ ...current, ligne: event.target.value }))} />
+                    )}
                   </Field>
                 </div>
               </div>

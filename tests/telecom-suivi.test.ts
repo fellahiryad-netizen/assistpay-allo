@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { monthGrid, monthsBetween, monthsFromText, natureWithMonths, operatorOf, readDpMonths, summarize, waitingDays, type TelecomItem } from "@/features/telecom/lib/telecom";
+import { coverageRows, lineOf, monthsBetween, monthsFromText, natureWithMonths, operatorOf, readDpMonths, summarize, waitingDays, type TelecomItem } from "@/features/telecom/lib/telecom";
 
-const item = (over: Partial<TelecomItem>): TelecomItem => ({ id: "a", source: "Facture fournisseur", href: "/factures/a", operateur: "Mobilis", ref: "", libelle: "", montant: 1000, months: [], monthsFrom: "libelle", dateFacture: "", payeLe: "", paye: false, ...over });
+const item = (over: Partial<TelecomItem>): TelecomItem => ({ id: "a", source: "Facture fournisseur", href: "/factures/a", operateur: "Mobilis", ligne: "", ref: "", libelle: "", montant: 1000, months: [], monthsFrom: "libelle", dateFacture: "", payeLe: "", paye: false, ...over });
 
 describe("reconnaissance de l'opérateur", () => {
   it("reconnaît les bénéficiaires et libellés, pas les virements « Telecompens »", () => {
@@ -11,7 +11,7 @@ describe("reconnaissance de l'opérateur", () => {
     expect(operatorOf("ATM Mobilis")).toBe("Mobilis");
     expect(operatorOf("WATANIYA TELECOM ALGERIE")).toBe("Ooredoo");
     expect(operatorOf("Ooredoo Algérie")).toBe("Ooredoo");
-    expect(operatorOf("ORASCOM TELECOM ALGERIE")).toBe("Djezzy");
+    expect(operatorOf("ORASCOM TELECOM ALGERIE")).toBeNull();
     expect(operatorOf("Virt Telecompens/donneur d'ordre: CAAT SUCCURSALE SETIF")).toBeNull();
     expect(operatorOf("FELLAHI RIAD")).toBeNull();
   });
@@ -48,14 +48,27 @@ describe("récapitulatif", () => {
     item({ id: "c", operateur: "Ooredoo", months: ["2026-12"], paye: true, payeLe: "2026-12-05", montant: 500 }),
   ];
   it("colore tous les mois d'un bimestre payé, marque les mois sans rien, laisse le futur vide", () => {
-    const grid = monthGrid(list, "Mobilis", 2026, today);
-    expect(grid.slice(0, 12)).toEqual(["manque", "manque", "manque", "manque", "manque", "manque", "payee", "payee", "manque", "manque", "a_payer", "manque"]);
-    expect(monthGrid(list, "Mobilis", 2027, today).every((state) => state === null)).toBe(true);
+    const row = coverageRows(list, 2026, today).find((entry) => entry.operateur === "Mobilis");
+    expect(row?.states).toEqual(["manque", "manque", "manque", "manque", "manque", "manque", "payee", "payee", "manque", "manque", "a_payer", "manque"]);
+    expect(coverageRows(list, 2027, today).filter((entry) => entry.operateur === "Mobilis")[0]?.states.every((state) => state === null)).toBe(true);
+  });
+  it("sépare Algérie Télécom en voix IP et ligne fixe", () => {
+    const at = [item({ operateur: "Algérie Télécom", ligne: "Voix IP", months: ["2026-11", "2026-12"], paye: true }), item({ id: "z", operateur: "Algérie Télécom", ligne: "Ligne fixe", months: ["2026-12"], paye: true })];
+    const rows = coverageRows(at, 2026, today).filter((entry) => entry.operateur === "Algérie Télécom");
+    expect(rows.map((entry) => entry.label)).toEqual(["Algérie Télécom – Voix IP", "Algérie Télécom – Ligne fixe"]);
+    expect(rows[0]?.states.slice(9)).toEqual(["manque", "payee", "payee"]);
+    expect(rows[1]?.states.slice(9)).toEqual(["manque", "manque", "payee"]);
+    expect(lineOf("Paiement ligne VOIP novembre")).toBe("Voix IP");
+    expect(lineOf("PAIEMENT LIGNE FIXE")).toBe("Ligne fixe");
+    expect(lineOf("PAIEMENT LIGNE TELECOM")).toBe("");
+    const mixed = coverageRows([...at, item({ id: "n", operateur: "Algérie Télécom", ligne: "", months: ["2026-10"], paye: true })], 2026, today).filter((entry) => entry.operateur === "Algérie Télécom");
+    expect(mixed.map((entry) => entry.ligne)).toEqual(["Voix IP", "Ligne fixe", ""]);
+    expect(mixed[2]?.missing).toEqual([]);
   });
   it("totalise payé et en attente, liste les mois manquants, compte un bimestre une fois", () => {
     const mobilis = summarize(list, 2026, today).find((entry) => entry.operateur === "Mobilis");
     expect(mobilis).toMatchObject({ paid: 310893.45, pending: 800, pendingCount: 1, lastPayment: "2026-11-09" });
-    expect(mobilis?.missing).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-09", "2026-10", "2026-12"]);
+    expect(mobilis?.missingCount).toBe(9);
   });
   it("compte les jours d'attente d'une facture non payée seulement", () => {
     expect(waitingDays(item({ dateFacture: "2026-12-01" }), today)).toBe(19);
