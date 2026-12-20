@@ -4,6 +4,11 @@ import { AT_LINES, lineOf, monthsBetween, monthsFromText, operatorOf, readDpMont
 import { fail, ok, type ActionResult } from "@/types";
 
 const WORDS = ["mobilis", "ooredoo", "oredoo", "telecom", "wataniya", "watanya", "nedjma"];
+/** Type de ligne noté sur la facture elle-même (données complémentaires), pour les anciens paiements dont le libellé ne le dit pas. */
+function readExtraLine(extra: unknown): string {
+  const value = extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>).ligneTelecom : null;
+  return typeof value === "string" ? value : "";
+}
 const day = (date: Date | null): string => (date ? date.toISOString().slice(0, 10) : "");
 
 /**
@@ -17,7 +22,7 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
     const [invoices, requests] = await Promise.all([
       db.invoice.findMany({
         where: { sens: "DEBIT", origine: { not: "rh" }, status: { not: "ANNULE" }, OR: WORDS.map((word) => ({ tiers: { contains: word, mode: "insensitive" as const } })) },
-        select: { id: true, legacyId: true, numero: true, tiers: true, libelle: true, periode: true, status: true, dateFacture: true, dateOperation: true, montant: true },
+        select: { id: true, legacyId: true, numero: true, tiers: true, libelle: true, periode: true, status: true, dateFacture: true, dateOperation: true, montant: true, extra: true },
       }),
       db.paymentRequest.findMany({
         where: { archived: false, OR: WORDS.map((word) => ({ beneficiaire: { contains: word, mode: "insensitive" as const } })) },
@@ -55,7 +60,7 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
           monthsFrom = "date";
         }
       }
-      const ligne = operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === fromDp?.ligne) ?? lineOf(`${invoice.libelle} ${invoice.periode} ${invoice.tiers}`)) : "";
+      const ligne = operateur === "Algérie Télécom" ? (AT_LINES.find((name) => name === fromDp?.ligne) ?? AT_LINES.find((name) => name === readExtraLine(invoice.extra)) ?? lineOf(`${invoice.libelle} ${invoice.periode} ${invoice.tiers}`)) : "";
       items.push({ id: invoice.id, source: "Facture fournisseur", href: `/factures/${invoice.id}`, operateur, ligne, ref: invoice.numero, libelle: invoice.libelle, montant: Number(invoice.montant), months, monthsFrom, dateFacture, payeLe, paye: invoice.status === "REGLE" });
     }
     for (const request of requests) {

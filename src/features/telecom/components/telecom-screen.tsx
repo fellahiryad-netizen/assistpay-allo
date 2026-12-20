@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { coverageRows, itemInYear, OPERATORS, OPTIONAL_OPERATORS, summarize, waitingDays, type MonthState, type TelecomItem } from "@/features/telecom/lib/telecom";
+import { coverageRows, itemInYear, OPERATORS, OPTIONAL_OPERATORS, summarize, untypedAt, waitingDays, type MonthState, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -35,6 +35,7 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
     .filter((item) => itemInYear(item, Number(showYear)) && (!operator || item.operateur === operator) && (!onlyOpen || !item.paye))
     .sort((a, b) => (b.months.at(-1) ?? b.dateFacture).localeCompare(a.months.at(-1) ?? a.dateFacture) || a.operateur.localeCompare(b.operateur));
   const grid = useMemo(() => coverageRows(items, Number(showYear), today).filter((row) => !operator || row.operateur === operator), [items, showYear, today, operator]);
+  const untyped = untypedAt(items).filter((item) => itemInYear(item, Number(showYear)));
   const missingTotal = grid.reduce((total, row) => total + row.missing.length, 0);
 
   return (
@@ -134,6 +135,11 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
             ))}
           </tbody>
         </table>
+        {untyped.length > 0 && (!operator || operator === "Algérie Télécom") ? (
+          <p className="mt-2 text-xs font-medium text-warning">
+            {untyped.length} paiement(s) Algérie Télécom sans type de ligne ({formatDA(untyped.reduce((total, item) => total + item.montant, 0))}) : ils ne sont comptés ni en voix IP ni en ligne fixe tant que le type n&apos;est pas précisé. Ils restent visibles dans le détail ci-dessous.
+          </p>
+        ) : null}
         <p className="mt-2 text-xs text-muted-foreground">Un paiement de plusieurs mois (bimestre, trimestre…) colore tous les mois qu&apos;il couvre. « Manque » : mois écoulé sans facture ni paiement.</p>
       </Card>
 
@@ -161,7 +167,7 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
             ) : (
               rows.map((item) => (
                 <TableRow key={`${item.source}-${item.id}`}>
-                  <TableCell className="font-medium">{item.operateur}{item.ligne ? ` – ${item.ligne}` : ""}</TableCell>
+                  <TableCell className="font-medium">{item.operateur}{item.operateur === "Algérie Télécom" ? ` – ${item.ligne || "type non précisé"}` : item.ligne ? ` – ${item.ligne}` : ""}</TableCell>
                   <TableCell>
                     <Link href={item.href} className="text-primary hover:underline">
                       {item.source === "Demande de paiement" ? "Demande" : "Facture"} {item.ref || "sans n°"}

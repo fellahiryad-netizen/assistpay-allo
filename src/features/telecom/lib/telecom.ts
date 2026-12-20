@@ -169,13 +169,14 @@ export interface CoverageRow {
   missing: string[];
 }
 
-/** Grille des mois couverts : Algérie Télécom en deux lignes (voix IP, ligne fixe), plus « type non précisé » s'il y a des paiements sans type. */
+/** Grille des mois couverts : Algérie Télécom en deux lignes (voix IP, ligne fixe). */
 export function coverageRows(items: readonly TelecomItem[], year: number, today: string): CoverageRow[] {
   const rows: CoverageRow[] = [];
   for (const operateur of OPERATORS) {
     const own = items.filter((item) => item.operateur === operateur);
     if (OPTIONAL_OPERATORS.includes(operateur) && own.length === 0) continue;
-    const lignes: string[] = operateur === "Algérie Télécom" ? [...AT_LINES, ...(own.some((item) => !AT_LINES.includes(item.ligne as never)) ? [""] : [])] : [""];
+    // Algérie Télécom : toujours deux lignes (voix IP, ligne fixe) ; les paiements sans type sont signalés à part, pas en troisième ligne.
+    const lignes: string[] = operateur === "Algérie Télécom" ? [...AT_LINES] : [""];
     for (const ligne of lignes) {
       const scope = operateur === "Algérie Télécom" ? own.filter((item) => (AT_LINES.includes(item.ligne as never) ? item.ligne : "") === ligne) : own;
       const states: MonthState[] = Array.from({ length: 12 }, (_, index) => {
@@ -183,14 +184,12 @@ export function coverageRows(items: readonly TelecomItem[], year: number, today:
         const covering = scope.filter((item) => item.months.includes(key));
         if (covering.some((item) => item.paye)) return "payee";
         if (covering.length > 0) return "a_payer";
-        // La ligne « type non précisé » n'est qu'un fourre-tout : jamais de « manque » dessus.
-        const catchAll = operateur === "Algérie Télécom" && ligne === "";
-        return key <= today.slice(0, 7) && !catchAll ? "manque" : null;
+        return key <= today.slice(0, 7) ? "manque" : null;
       });
       rows.push({
         operateur,
         ligne,
-        label: operateur === "Algérie Télécom" ? `${operateur} – ${ligne || "type non précisé"}` : operateur,
+        label: operateur === "Algérie Télécom" ? `${operateur} – ${ligne}` : operateur,
         states,
         missing: states.flatMap((state, index) => (state === "manque" ? [`${year}-${String(index + 1).padStart(2, "0")}`] : [])),
       });
@@ -218,4 +217,9 @@ export function summarize(items: readonly TelecomItem[], year: number, today: st
 /** Jours écoulés depuis la date de facture d'une facture non payée (0 si payée ou sans date). */
 export function waitingDays(item: Pick<TelecomItem, "paye" | "dateFacture">, today: string): number {
   return item.paye || !item.dateFacture ? 0 : Math.max(0, daysBetween(item.dateFacture, today));
+}
+
+/** Paiements Algérie Télécom dont le type de ligne (voix IP ou ligne fixe) n'est pas encore connu. */
+export function untypedAt(items: readonly TelecomItem[]): TelecomItem[] {
+  return items.filter((item) => item.operateur === "Algérie Télécom" && !AT_LINES.some((name) => name === item.ligne));
 }

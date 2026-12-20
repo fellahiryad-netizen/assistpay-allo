@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageRows, lineOf, monthsBetween, monthsFromText, natureWithMonths, operatorOf, readDpMonths, summarize, waitingDays, type TelecomItem } from "@/features/telecom/lib/telecom";
+import { coverageRows, lineOf, untypedAt, monthsBetween, monthsFromText, natureWithMonths, operatorOf, readDpMonths, summarize, waitingDays, type TelecomItem } from "@/features/telecom/lib/telecom";
 
 const item = (over: Partial<TelecomItem>): TelecomItem => ({ id: "a", source: "Facture fournisseur", href: "/factures/a", operateur: "Mobilis", ligne: "", ref: "", libelle: "", montant: 1000, months: [], monthsFrom: "libelle", dateFacture: "", payeLe: "", paye: false, ...over });
 
@@ -67,8 +67,8 @@ describe("récapitulatif", () => {
     expect(lineOf("PAIEMENT LIGNE FIXE")).toBe("Ligne fixe");
     expect(lineOf("PAIEMENT LIGNE TELECOM")).toBe("");
     const mixed = coverageRows([...at, item({ id: "n", operateur: "Algérie Télécom", ligne: "", months: ["2026-10"], paye: true })], 2026, today).filter((entry) => entry.operateur === "Algérie Télécom");
-    expect(mixed.map((entry) => entry.ligne)).toEqual(["Voix IP", "Ligne fixe", ""]);
-    expect(mixed[2]?.missing).toEqual([]);
+    expect(mixed.map((entry) => entry.ligne)).toEqual(["Voix IP", "Ligne fixe"]);
+    expect(untypedAt([...at, item({ id: "n", operateur: "Algérie Télécom", ligne: "" })])).toHaveLength(1);
   });
   it("totalise payé et en attente, liste les mois manquants, compte un bimestre une fois", () => {
     const mobilis = summarize(list, 2026, today).find((entry) => entry.operateur === "Mobilis");
