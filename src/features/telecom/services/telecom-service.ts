@@ -9,6 +9,11 @@ function readExtraLine(extra: unknown): string {
   const value = extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>).ligneTelecom : null;
   return typeof value === "string" ? value : "";
 }
+/** Mois payés notés sur la facture elle-même (données complémentaires), pour un paiement dont le libellé ne les dit pas. */
+function readExtraMonths(extra: unknown): ReturnType<typeof readDpMonths> {
+  const raw = extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>).moisTelecom : null;
+  return raw ? readDpMonths({ telecom: raw }) : null;
+}
 const day = (date: Date | null): string => (date ? date.toISOString().slice(0, 10) : "");
 
 /**
@@ -43,7 +48,7 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
       const payeLe = day(invoice.dateOperation);
       const reference = invoice.dateFacture ?? invoice.dateOperation ?? new Date();
       const fallbackYear = reference.getUTCFullYear();
-      const fromDp = monthsByInvoice.get(invoice.legacyId);
+      const fromDp = monthsByInvoice.get(invoice.legacyId) ?? readExtraMonths(invoice.extra);
       let months: string[] = [];
       let monthsFrom: TelecomItem["monthsFrom"] = "aucun";
       if (fromDp) {
