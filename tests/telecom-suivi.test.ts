@@ -32,6 +32,8 @@ describe("mois lus dans les libellés réels", () => {
     expect(monthsFromText("Paiement annuel des sim ooredoo 8 sim", 2026)[0]).toBe("2026-01");
     expect(monthsFromText("Paiement avance 8 numero annuelle", 2025).at(-1)).toBe("2025-12");
     expect(monthsFromText("Paiement des 3 lignes avance jusqu a decembre 2026", 2026)).toHaveLength(12);
+    expect(monthsFromText("mensualité nov et decembre", 2025, 1)).toEqual(["2024-11", "2024-12"]);
+    expect(monthsFromText("mensualité janvier fev", 2025, 4)).toEqual(["2025-01", "2025-02"]);
     expect(monthsFromText("avance jusqu'à décembre 2026", 2026, 5)).toEqual(["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
   });
   it("liste les mois entre deux bornes, même à cheval sur deux années", () => {

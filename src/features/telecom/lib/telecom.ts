@@ -105,18 +105,19 @@ const MONTH_WORDS: ReadonlyArray<readonly [RegExp, number]> = [
  * les 12 mois de l'année) et une avance « jusqu'à décembre 2026 » (du mois de paiement `startMonth`, ou janvier, jusqu'au mois cité).
  * Vide si aucun mois n'est reconnu.
  */
-export function monthsFromText(text: string, fallbackYear: number, startMonth = 1): string[] {
+export function monthsFromText(text: string, fallbackYear: number, payMonth?: number): string[] {
   const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/(\d)([A-Z])/g, "$1 $2").replace(/([A-Z])(\d)/g, "$1 $2");
-  const year = /\b(20\d{2})\b/.exec(t)?.[1] ?? String(fallbackYear);
-  const key = (month: number): string => `${year}-${String(month).padStart(2, "0")}`;
+  const written = /\b(20\d{2})\b/.exec(t)?.[1];
   const found = MONTH_WORDS.filter(([word]) => word.test(t)).map(([, month]) => month);
+  // Sans année écrite, un mois postérieur au mois de paiement ne peut être que de l'année précédente (« nov et décembre » payé en janvier).
+  const key = (month: number): string => `${written ?? (payMonth !== undefined && month > payMonth ? fallbackYear - 1 : fallbackYear)}-${String(month).padStart(2, "0")}`;
   if (/\bJUSQU/.test(t) && found.length > 0) {
     const end = Math.max(...found);
-    const start = startMonth <= end ? startMonth : 1;
-    return Array.from({ length: end - start + 1 }, (_, index) => key(start + index));
+    const start = payMonth !== undefined && payMonth <= end ? payMonth : 1;
+    return Array.from({ length: end - start + 1 }, (_, index) => `${written ?? fallbackYear}-${String(start + index).padStart(2, "0")}`);
   }
   if (found.length > 0) return found.map(key);
-  if (/\bANNUEL|\bANNUELLE|\bANNUELLEMENT|\bPAR AN\b|\bANNEE\b/.test(t)) return Array.from({ length: 12 }, (_, index) => key(index + 1));
+  if (/\bANNUEL|\bANNUELLE|\bANNUELLEMENT|\bPAR AN\b|\bANNEE\b/.test(t)) return Array.from({ length: 12 }, (_, index) => `${written ?? fallbackYear}-${String(index + 1).padStart(2, "0")}`);
   return [];
 }
 
