@@ -5,6 +5,7 @@ import { upperPlain } from "@/utils/text";
 import type { AdvanceTable } from "@/features/partners/services/advance-table";
 import { monthName } from "@/features/receivables/lib/report-mail";
 import { directionNature, millions, type ImpayesReport, type ProductionStatus, type ReportInvoice } from "@/features/receivables/lib/report";
+import { pngSize } from "@/features/receivables/lib/etat-reglements-pdf";
 import { formatDA, formatDate, formatDateTime } from "@/utils/format";
 
 /** Images de la charte et logo de la compagnie (octets PNG), absents en test. */
@@ -249,7 +250,16 @@ export function drawImpayesReport(doc: jsPDF, report: ImpayesReport, assets: Rep
     if (assets.logo) doc.addImage(assets.logo, "PNG", MARGIN - 3, 4, 22 * LOGO_RATIO, 22);
     pen.text(page.title, MARGIN + 40, 17, { size: 20, bold: true, color: VIOLET });
     pen.line(MARGIN, 27, PAGE_W - MARGIN, 27, { color: ORANGE, width: 0.9 });
-    pen.text(report.company, PAGE_W - MARGIN, 12, { size: 12, bold: true, align: "right" });
+    const companySize = assets.company ? pngSize(assets.company) : null;
+    if (assets.company && companySize) {
+      // Logo de la compagnie en haut à droite (cadre de 38 × 22 mm, proportions respectées).
+      const scale = Math.min(38 / companySize.w, 22 / companySize.h);
+      const width = companySize.w * scale;
+      const height = companySize.h * scale;
+      doc.addImage(assets.company, "PNG", PAGE_W - MARGIN - 38 + (38 - width) / 2, 4 + (22 - height) / 2, width, height);
+    } else {
+      pen.text(report.company, PAGE_W - MARGIN, 12, { size: 12, bold: true, align: "right" });
+    }
     pen.box(MARGIN, 31, CONTENT_W, 14, { fill: TINT });
     pen.doc.setFillColor(...ORANGE);
     pen.doc.rect(MARGIN, 31, 2.2, 14, "F");

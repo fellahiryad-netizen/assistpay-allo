@@ -116,6 +116,14 @@ export function ReceivablesFilters({
             <Download />
             Télécharger l'état réglé et en attente
           </button>
+          <button
+            type="submit"
+            formAction="/api/creances/etat-pdf"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            <Download />
+            État en PDF (avec logo)
+          </button>
         </form>
       ) : null}
     </>
