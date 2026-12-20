@@ -4,9 +4,9 @@ import type { AuthUser } from "@/features/access/types";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { partnerKey } from "@/features/partners/services/partner-service";
 import { buildReceivables, filterByActivity } from "@/features/receivables/lib/aggregate";
-import { buildDetail, parseScope, toDetailLine } from "@/features/receivables/lib/detail";
+import { buildDetail, inScope, parseScope, toDetailLine } from "@/features/receivables/lib/detail";
 import type { ReceivablesQuery } from "@/features/receivables/schemas";
-import type { DetailLine, ReceivableDetail, ReceivablesSummary, ReminderRef } from "@/features/receivables/types";
+import type { DetailLine, DetailScope, ReceivableDetail, ReceivablesSummary, ReminderRef } from "@/features/receivables/types";
 import { fail, ok, type ActionResult } from "@/types";
 import { toIsoDate, todayIso } from "@/utils/dates";
 
@@ -139,4 +139,70 @@ export async function getReceivableDetail(actor: AuthUser, query: ReceivablesQue
   const detail = await detailFor(actor, query, lines.data);
   if (!detail) return fail("Choisissez d'abord une compagnie dans le tableau.", "VALIDATION");
   return ok({ asOf: today, detail, query });
+}
+
+/** Facture réglée d'un partenaire, pour l'état envoyé à sa direction financière. */
+export interface SettledInvoice {
+  branch: string;
+  activity: DetailLine["activity"];
+  numero: string;
+  libelle: string;
+  periode: string;
+  date: string | null;
+  /** Date du (dernier) règlement. */
+  paidOn: string | null;
+  /** Mode de règlement et référence du paiement (virement, chèque…). */
+  mode: string;
+  reference: string;
+  amount: number;
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
+}
+
+/**
+ * Factures réglées d'un périmètre (mêmes filtres d'année que les créances) : sens crédit, statut réglé, non archivées, hors paie.
+ * Lecture seule ; le droit « Factures partenaires » est exigé.
+ */
+export async function getSettledInvoices(actor: AuthUser, query: ReceivablesQuery, scope: DetailScope): Promise<ActionResult<SettledInvoice[]>> {
+  const guard = requireAccess(actor, "FCLI");
+  if (!guard.success) return guard;
+  const today = todayIso();
+  try {
+    const rows = await db.invoice.findMany({
+      where: { sens: "CREDIT", status: "REGLE", archived: false, payroll: false, ...(query.annee ? { annee: query.annee } : {}) },
+      select: { id: true, categorie: true, tiers: true, succursale: true, periode: true, numero: true, libelle: true, montant: true, dateFacture: true, dateOperation: true, mode: true, extra: true },
+      orderBy: [{ dateFacture: "asc" }, { numero: "asc" }],
+    });
+    const out: SettledInvoice[] = [];
+    for (const row of rows) {
+      const line = toDetailLine(
+        { id: row.id, categorie: row.categorie, tiers: row.tiers, succursale: row.succursale, periode: row.periode, partner: partnerKey(row.categorie), numero: row.numero, libelle: row.libelle, montant: decimalToNumber(row.montant), dateFacture: toIsoDate(row.dateFacture), dateOperation: toIsoDate(row.dateOperation) },
+        today,
+      );
+      if (!inScope(line, scope)) continue;
+      const extra = row.extra && typeof row.extra === "object" && !Array.isArray(row.extra) ? (row.extra as Record<string, unknown>) : {};
+      const payments = Array.isArray(extra.paiements) ? extra.paiements.filter((item): item is Record<string, unknown> => !!item && typeof item === "object") : [];
+      const lastDate = payments.map((item) => textOf(item.date)).filter(Boolean).sort().pop() ?? null;
+      const refs = [...new Set(payments.map((item) => textOf(item.numero)).filter(Boolean))];
+      const reference = refs.length > 0 ? refs.join(", ") : textOf(extra.refPaiement);
+      out.push({
+        branch: line.branch,
+        activity: line.activity,
+        numero: row.numero,
+        libelle: row.libelle,
+        periode: row.periode,
+        date: toIsoDate(row.dateFacture),
+        paidOn: toIsoDate(row.dateOperation) ?? lastDate,
+        mode: textOf(payments[0]?.type) || textOf(row.mode),
+        reference,
+        amount: decimalToNumber(row.montant),
+      });
+    }
+    return ok(out);
+  } catch (error) {
+    console.error("[receivables] factures réglées illisibles :", error);
+    return fail("Les factures réglées n'ont pas pu être lues.", "DATABASE");
+  }
 }

@@ -97,7 +97,7 @@ export function ReceivablesFilters({
           className="mb-5 flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end print:hidden"
         >
           <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:w-64">
-            Extraction par partenaire (fichier pour sa DFC)
+            Extraction par partenaire (état réglé et en attente pour sa DFC)
             <NativeSelect name="detail" defaultValue={companies[0]}>
               {companies.map((company) => (
                 <option key={company} value={company}>
@@ -114,7 +114,7 @@ export function ReceivablesFilters({
             className={cn(buttonVariants({ variant: "violet" }))}
           >
             <Download />
-            Télécharger les paiements en attente
+            Télécharger l'état réglé et en attente
           </button>
         </form>
       ) : null}

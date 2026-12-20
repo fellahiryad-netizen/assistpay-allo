@@ -798,6 +798,22 @@ export interface PartnerWorkbookSpec {
   sections: PartnerSectionSpec[];
   count: number;
   amount: number;
+  /** Factures déjà réglées (état envoyé à la DFC) ; absent : feuille non écrite. */
+  settled?: PartnerSettledSpec;
+}
+
+/** Facture réglée du fichier partenaire. */
+export interface PartnerSettledInvoiceSpec extends PartnerInvoiceSpec {
+  paidOn: Date | null;
+  mode: string;
+  reference: string;
+}
+
+/** Factures réglées d'un partenaire, groupées par succursale. */
+export interface PartnerSettledSpec {
+  count: number;
+  amount: number;
+  branches: Array<{ label: string; invoices: PartnerSettledInvoiceSpec[]; amount: number }>;
 }
 
 /**
@@ -808,7 +824,7 @@ export interface PartnerWorkbookSpec {
 export async function writePartnerWorkbook(spec: PartnerWorkbookSpec): Promise<Uint8Array> {
   const ExcelRuntime = (await import("exceljs")).default;
   const wb = new ExcelRuntime.Workbook();
-  const title = `Factures en attente de règlement — ${spec.partner}`;
+  const title = `État des règlements — ${spec.partner}`;
   wb.creator = spec.signedBy || "Allo Assistance";
   wb.lastModifiedBy = spec.signedBy || "Allo Assistance";
   wb.title = title;
@@ -886,8 +902,35 @@ export async function writePartnerWorkbook(spec: PartnerWorkbookSpec): Promise<U
       }
     });
   });
-  ws1.getCell(9 + spec.summary.length + 1, 1).value = `Établi par ${spec.signedBy}, le ${spec.asOf}`;
-  ws1.getCell(9 + spec.summary.length + 1, 1).font = { italic: true, size: 9, color: { argb: "FF595959" } };
+  let after = 9 + spec.summary.length + 1;
+  if (spec.settled) {
+    ws1.getCell(after, 1).value = "Récapitulatif : réglé et en attente";
+    ws1.getCell(after, 1).font = { bold: true, size: 12, color: { argb: PA_VIOLET } };
+    const recapHead = ws1.getRow(after + 1);
+    recapHead.values = ["État", "Factures", "Montant (DA)"];
+    headRow(recapHead, 2);
+    const recap: Array<[string, number, number, boolean]> = [
+      ["Réglé", spec.settled.count, spec.settled.amount, false],
+      ["En attente de règlement", spec.count, spec.amount, false],
+      ["TOTAL FACTURÉ", spec.settled.count + spec.count, Math.round((spec.settled.amount + spec.amount) * 100) / 100, true],
+    ];
+    recap.forEach(([label, nb, amount, bold], index) => {
+      const row = ws1.getRow(after + 2 + index);
+      row.values = [label, nb, amount];
+      row.eachCell({ includeEmpty: false }, (cell, col) => {
+        cell.border = PA_BORDER;
+        cell.alignment = { horizontal: col === 1 ? "left" : "right", indent: 1 };
+        if (bold) {
+          cell.font = { bold: true };
+          cell.fill = etatsFill(PA_TINT);
+        }
+      });
+      row.getCell(3).numFmt = "#,##0.00";
+    });
+    after += 6;
+  }
+  ws1.getCell(after, 1).value = `Établi par ${spec.signedBy}, le ${spec.asOf}`;
+  ws1.getCell(after, 1).font = { italic: true, size: 9, color: { argb: "FF595959" } };
   ws1.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.7, header: 0.3, footer: 0.3 } };
   ws1.headerFooter = { oddFooter: footer };
 
@@ -961,6 +1004,56 @@ export async function writePartnerWorkbook(spec: PartnerWorkbookSpec): Promise<U
   ws2.getCell(r + 2, 1).font = { italic: true, size: 9, color: { argb: "FF595959" } };
   ws2.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:3", margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.7, header: 0.3, footer: 0.3 } };
   ws2.headerFooter = { oddFooter: footer };
+  if (spec.settled) {
+    const ws3 = wb.addWorksheet("Factures réglées", { views: [{ state: "frozen", ySplit: 3, showGridLines: false }] });
+    [26, 22, 44, 16, 14, 14, 16, 20, 18].forEach((w, i) => {
+      ws3.getColumn(i + 1).width = w;
+    });
+    banner(ws3, 9, subtitle);
+    const head3 = ws3.getRow(5);
+    head3.values = ["Succursale", "N° facture", "Libellé", "Période", "Date de facture", "Date de règlement", "Mode", "Référence du paiement", "Montant réglé (DA)"];
+    headRow(head3, 9);
+    for (const c of [4, 5, 6, 7]) head3.getCell(c).alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    let line = 6;
+    for (const branch of spec.settled.branches) {
+      for (const invoice of branch.invoices) {
+        const row = ws3.getRow(line);
+        row.values = [branch.label, invoice.numero, invoice.libelle, invoice.periode, invoice.date, invoice.paidOn, invoice.mode, invoice.reference, invoice.amount];
+        row.eachCell({ includeEmpty: true }, (cell, col) => {
+          cell.border = PA_BORDER;
+          cell.alignment = { vertical: "middle", horizontal: col === 9 ? "right" : col >= 4 && col <= 7 ? "center" : "left", indent: col === 9 ? 1 : 0, wrapText: col === 3 || col === 8 };
+        });
+        row.getCell(5).numFmt = "dd/mm/yyyy";
+        row.getCell(6).numFmt = "dd/mm/yyyy";
+        row.getCell(9).numFmt = "#,##0.00";
+        line += 1;
+      }
+      const sub = ws3.getRow(line);
+      sub.values = [`Sous-total ${branch.label}`, `${branch.invoices.length} facture(s)`, "", "", "", "", "", "", branch.amount];
+      sub.eachCell({ includeEmpty: true }, (cell) => {
+        cell.font = { bold: true };
+        cell.fill = etatsFill("FFF7F7F7");
+        cell.border = PA_BORDER;
+      });
+      sub.getCell(9).numFmt = "#,##0.00";
+      sub.getCell(9).alignment = { horizontal: "right", indent: 1 };
+      line += 1;
+    }
+    const grand3 = ws3.getRow(line + 1);
+    grand3.values = ["TOTAL RÉGLÉ", `${spec.settled.count} facture(s)`, "", "", "", "", "", "", spec.settled.amount];
+    grand3.eachCell({ includeEmpty: true }, (cell) => {
+      cell.font = { bold: true, size: 12 };
+      cell.fill = etatsFill(PA_TINT);
+      cell.border = { top: { style: "medium", color: { argb: PA_ORANGE } }, bottom: { style: "medium", color: { argb: PA_ORANGE } } };
+    });
+    grand3.getCell(9).numFmt = "#,##0.00";
+    grand3.getCell(9).alignment = { horizontal: "right", indent: 1 };
+    grand3.height = 26;
+    ws3.getCell(line + 3, 1).value = `Établi par ${spec.signedBy}, le ${spec.asOf}`;
+    ws3.getCell(line + 3, 1).font = { italic: true, size: 9, color: { argb: "FF595959" } };
+    ws3.pageSetup = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:5", margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.7, header: 0.3, footer: 0.3 } };
+    ws3.headerFooter = { oddFooter: footer };
+  }
   const buffer = await wb.xlsx.writeBuffer();
   return new Uint8Array(buffer);
 }
