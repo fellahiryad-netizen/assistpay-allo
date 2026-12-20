@@ -86,3 +86,21 @@ export function summarize(entries: readonly TelecomEntry[], year: number, today:
     };
   });
 }
+
+/** Paiement retrouvé dans une demande de paiement ou le relevé, que l'utilisateur peut reprendre dans le suivi. */
+export interface TelecomSuggestion {
+  source: "Demande de paiement" | "Relevé bancaire";
+  operateur: Operator;
+  date: string;
+  montant: number;
+  libelle: string;
+}
+
+/** Opérateur reconnu dans un libellé (bénéficiaire d'une demande de paiement ou libellé bancaire), `null` si aucun. */
+export function operatorOf(text: string): Operator | null {
+  const t = text.toUpperCase().replace(/\s+/g, " ");
+  if (/OOREDOO|OREDOO/.test(t)) return "Ooredoo";
+  if (/MOBILIS/.test(t)) return "Mobilis";
+  if (/ALGERIE ?TEL|ALG[ÉE]RIE T[ÉE]L[ÉE]COM|\bATM ?MOBILIS\b/.test(t) && !/TELECOMPENS/.test(t.replace(/ALGERIE ?TEL/g, ""))) return "Algérie Télécom";
+  return null;
+}

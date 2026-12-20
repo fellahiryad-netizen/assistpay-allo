@@ -26,3 +26,14 @@ describe("suivi télécom", () => {
     expect(ooredoo).toEqual({ operateur: "Ooredoo", paid: 1500.5, pending: 800, late: 1, lastPayment: "2026-12-02" });
   });
 });
+
+import { operatorOf } from "@/features/telecom/lib/telecom";
+describe("reconnaissance de l'opérateur", () => {
+  it("reconnaît les bénéficiaires et libellés bancaires, pas les virements « Telecompens »", () => {
+    expect(operatorOf("ALGERIE TELECOM")).toBe("Algérie Télécom");
+    expect(operatorOf("Execution virement électronique en Faveur:  SPA ALGERIE  TELECOM")).toBe("Algérie Télécom");
+    expect(operatorOf("MOBILIS")).toBe("Mobilis");
+    expect(operatorOf("Ooredoo Algérie")).toBe("Ooredoo");
+    expect(operatorOf("Virt Telecompens/donneur d'ordre: CAAT SUCCURSALE SETIF")).toBeNull();
+  });
+});

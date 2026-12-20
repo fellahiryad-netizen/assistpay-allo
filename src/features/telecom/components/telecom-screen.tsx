@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { alertOf, OPERATORS, statusOf, summarize, type TelecomEntry } from "@/features/telecom/lib/telecom";
+import { alertOf, OPERATORS, statusOf, summarize, type TelecomEntry, type TelecomSuggestion } from "@/features/telecom/lib/telecom";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -29,7 +29,7 @@ const periodLabel = (periode: string): string => `${MONTHS_FR[Number(periode.sli
 const field = "h-10 rounded-md border border-input bg-card px-3 text-sm";
 
 /** Suivi télécom : synthèse par opérateur, alertes de retard, tableau des factures et formulaire de saisie. */
-export function TelecomScreen({ entries, today, canDelete }: Readonly<{ entries: TelecomEntry[]; today: string; canDelete: boolean }>): React.JSX.Element {
+export function TelecomScreen({ entries, today, canDelete, suggestions }: Readonly<{ entries: TelecomEntry[]; today: string; canDelete: boolean; suggestions: TelecomSuggestion[] }>): React.JSX.Element {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const year = Number(today.slice(0, 4));
@@ -51,6 +51,11 @@ export function TelecomScreen({ entries, today, canDelete }: Readonly<{ entries:
   function edit(entry: TelecomEntry): void {
     setError(null);
     setForm({ id: entry.id, operateur: entry.operateur, ligne: entry.ligne, periode: entry.periode, montant: String(entry.montant), echeance: entry.echeance, recueLe: entry.recueLe, payeLe: entry.payeLe, commentaire: entry.commentaire });
+  }
+
+  function fromSuggestion(item: TelecomSuggestion): void {
+    setError(null);
+    setForm({ ...empty, operateur: item.operateur, periode: item.date.slice(0, 7), montant: String(item.montant), payeLe: item.date, recueLe: item.date, commentaire: `${item.source} : ${item.libelle}` });
   }
 
   function submit(): void {
@@ -199,6 +204,27 @@ export function TelecomScreen({ entries, today, canDelete }: Readonly<{ entries:
         </Card>
       ) : error ? (
         <p className="text-xs font-medium text-destructive">{error}</p>
+      ) : null}
+
+      {suggestions.length > 0 ? (
+        <Card className="p-4">
+          <p className="text-sm font-semibold">Paiements déjà passés (demandes de paiement et relevé), pas encore dans le suivi</p>
+          <p className="mb-2 text-xs text-muted-foreground">Clique sur « Reprendre » : le formulaire se remplit, tu vérifies le mois et la ligne, puis tu enregistres.</p>
+          <ul className="flex flex-col gap-1 text-sm">
+            {suggestions.map((item) => (
+              <li key={`${item.source}-${item.operateur}-${item.date}-${item.montant}-${item.libelle}`} className="flex flex-wrap items-center gap-2">
+                <Badge variant="muted">{item.source}</Badge>
+                <span className="font-medium">{item.operateur}</span>
+                <span>{formatDate(item.date)}</span>
+                <span className="font-semibold">{formatDA(item.montant)}</span>
+                <span className="max-w-96 truncate text-xs text-muted-foreground">{item.libelle}</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => fromSuggestion(item)}>
+                  Reprendre
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
       ) : null}
 
       <Card className="overflow-x-auto">

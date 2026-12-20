@@ -85,7 +85,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/virements", label: "Virements et RIB", icon: "transfer", module: "VIR" },
       { href: "/releve", label: "Relevé bancaire", icon: "bank", module: "RELEVE" },
       { href: "/tresorerie", label: "Trésorerie", icon: "bank", module: "treasury" },
-      { href: "/telecom", label: "Suivi télécom", icon: "alert", module: "treasury" },
+      { href: "/telecom", label: "Suivi télécom", icon: "alert", module: "all" },
       { href: "/releve/rapprochement", label: "Double emploi", icon: "double", module: "FFOUR" },
     ],
   },
