@@ -1,110 +1,65 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { AlertTriangle, Pencil, Plus, Trash2 } from "lucide-react";
-import { deleteTelecomAction, saveTelecomAction } from "@/app/actions/telecom-actions";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { alertOf, coverage, coversYear, monthsOf, OPERATORS, statusOf, summarize, type TelecomEntry, type TelecomSuggestion } from "@/features/telecom/lib/telecom";
+import { itemInYear, monthGrid, OPERATORS, summarize, waitingDays, type MonthState, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
-interface Form {
-  id: string;
-  operateur: string;
-  ligne: string;
-  periode: string;
-  periodeFin: string;
-  montant: string;
-  echeance: string;
-  recueLe: string;
-  payeLe: string;
-  commentaire: string;
-}
+const monthName = (key: string): string => `${MONTHS_FR[Number(key.slice(5, 7)) - 1] ?? ""} ${key.slice(0, 4)}`;
+const rangeLabel = (months: string[]): string => (months.length === 0 ? "mois non précisés" : months.length === 1 ? monthName(months[0] ?? "") : `${monthName(months[0] ?? "")} → ${monthName(months.at(-1) ?? "")} (${months.length} mois)`);
+const CELL: Record<Exclude<MonthState, null>, { cls: string; text: string }> = {
+  payee: { cls: "bg-success/20 text-success", text: "Payé" },
+  a_payer: { cls: "bg-warning/20 text-warning", text: "À payer" },
+  manque: { cls: "bg-destructive/20 text-destructive", text: "Manque" },
+};
+/** Une facture non payée depuis plus de ce nombre de jours est signalée. */
+const LATE_DAYS = 15;
 
-const monthName = (periode: string): string => `${MONTHS_FR[Number(periode.slice(5, 7)) - 1] ?? ""} ${periode.slice(0, 4)}`;
-const periodLabel = (periode: string, fin = ""): string => (fin ? `${monthName(periode)} → ${monthName(fin)}` : monthName(periode));
-const CELL = { payee: "bg-success/20 text-success", a_payer: "bg-warning/20 text-warning", a_recuperer: "bg-muted text-muted-foreground", retard: "bg-destructive/20 text-destructive" } as const;
-const CELL_TEXT = { payee: "Payé", a_payer: "À payer", a_recuperer: "À récup.", retard: "Retard" } as const;
-const field = "h-10 rounded-md border border-input bg-card px-3 text-sm";
-
-/** Suivi télécom : synthèse par opérateur, alertes de retard, tableau des factures et formulaire de saisie. */
-export function TelecomScreen({ entries, today, canDelete, suggestions }: Readonly<{ entries: TelecomEntry[]; today: string; canDelete: boolean; suggestions: TelecomSuggestion[] }>): React.JSX.Element {
-  const router = useRouter();
-  const [busy, startTransition] = useTransition();
+/** Récapitulatif des paiements d'opérateurs : cartes, mois couverts, alertes et détail (lecture seule, la saisie se fait dans les factures et les demandes). */
+export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[]; today: string }>): React.JSX.Element {
   const year = Number(today.slice(0, 4));
-  const empty: Form = { id: "", operateur: "", ligne: "", periode: today.slice(0, 7), periodeFin: "", montant: "", echeance: "", recueLe: "", payeLe: "", commentaire: "" };
-  const [form, setForm] = useState<Form | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [operator, setOperator] = useState("");
   const [showYear, setShowYear] = useState(String(year));
+  const [operator, setOperator] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
-
-  const years = useMemo(() => [...new Set([year, ...entries.map((entry) => Number(entry.periode.slice(0, 4)))])].sort((a, b) => b - a), [entries, year]);
-  const summary = useMemo(() => summarize(entries, Number(showYear), today), [entries, showYear, today]);
-  const grid = useMemo(() => coverage(entries.filter((entry) => !operator || entry.operateur === operator), Number(showYear), today), [entries, operator, showYear, today]);
-  const alerts = entries.filter((entry) => alertOf(entry, today) !== null).sort((a, b) => a.echeance.localeCompare(b.echeance));
-  const toRecover = entries.filter((entry) => statusOf(entry) === "a_recuperer");
-  const rows = entries
-    .filter((entry) => coversYear(entry, Number(showYear)) && (!operator || entry.operateur === operator) && (!onlyOpen || !entry.payeLe))
-    .sort((a, b) => b.periode.localeCompare(a.periode) || a.operateur.localeCompare(b.operateur) || a.ligne.localeCompare(b.ligne));
-
-  function edit(entry: TelecomEntry): void {
-    setError(null);
-    setForm({ id: entry.id, operateur: entry.operateur, ligne: entry.ligne, periode: entry.periode, periodeFin: entry.periodeFin, montant: String(entry.montant), echeance: entry.echeance, recueLe: entry.recueLe, payeLe: entry.payeLe, commentaire: entry.commentaire });
-  }
-
-  function fromSuggestion(item: TelecomSuggestion): void {
-    setError(null);
-    setForm({ ...empty, operateur: item.operateur, ligne: item.ligne, periode: item.periode || item.date.slice(0, 7), periodeFin: item.periodeFin, montant: String(item.montant), payeLe: item.date, recueLe: item.date, commentaire: `${item.source} : ${item.libelle}` });
-  }
-
-  function submit(): void {
-    if (!form) return;
-    startTransition(async () => {
-      setError(null);
-      const montant = Number(form.montant.replace(/\s/g, "").replace(",", "."));
-      const result = await saveTelecomAction({ ...(form.id ? { id: form.id } : {}), operateur: form.operateur as never, ligne: form.ligne, periode: form.periode, periodeFin: form.periodeFin, montant: Number.isFinite(montant) && form.montant.trim() !== "" ? montant : (undefined as never), echeance: form.echeance, recueLe: form.recueLe, payeLe: form.payeLe, commentaire: form.commentaire });
-      if (!result.success) {
-        setError(result.error);
-        return;
-      }
-      setForm(null);
-      router.refresh();
-    });
-  }
-
-  function remove(entry: TelecomEntry): void {
-    if (!window.confirm(`Supprimer définitivement ${entry.operateur} – ${periodLabel(entry.periode, entry.periodeFin)} (${formatDA(entry.montant)}) ?`)) return;
-    startTransition(async () => {
-      const result = await deleteTelecomAction({ id: entry.id });
-      if (!result.success) setError(result.error);
-      else router.refresh();
-    });
-  }
-
-  const set = (key: keyof Form) => (event: { target: { value: string } }) => setForm((current) => (current ? { ...current, [key]: event.target.value } : current));
+  const years = useMemo(() => [...new Set([year, ...items.flatMap((item) => (item.months.length ? item.months : [item.dateFacture || item.payeLe]).map((value) => Number(value.slice(0, 4))))].filter(Boolean))].sort((a, b) => b - a), [items, year]);
+  const summary = useMemo(() => summarize(items, Number(showYear), today), [items, showYear, today]);
+  const late = items.filter((item) => waitingDays(item, today) > LATE_DAYS).sort((a, b) => a.dateFacture.localeCompare(b.dateFacture));
+  const rows = items
+    .filter((item) => itemInYear(item, Number(showYear)) && (!operator || item.operateur === operator) && (!onlyOpen || !item.paye))
+    .sort((a, b) => (b.months.at(-1) ?? b.dateFacture).localeCompare(a.months.at(-1) ?? a.dateFacture) || a.operateur.localeCompare(b.operateur));
+  const missingTotal = summary.reduce((total, item) => total + item.missing.length, 0);
 
   return (
     <div className="flex flex-col gap-4">
-      {alerts.length > 0 || toRecover.length > 0 ? (
+      <p className="text-sm text-muted-foreground">
+        Ce récapitulatif se remplit tout seul : les paiements viennent des <strong>factures fournisseurs</strong> (état et date de règlement) et les mois payés des <strong>demandes de paiement</strong> (obligatoires pour un opérateur). Pour ajouter ou corriger, ouvre la facture ou la demande.
+      </p>
+
+      {late.length > 0 || missingTotal > 0 ? (
         <Card className="border-destructive/40 p-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-destructive">
             <AlertTriangle className="size-4" />
-            À traiter en priorité
+            À surveiller (risque de blocage des lignes)
           </p>
           <ul className="mt-2 flex flex-col gap-1 text-sm">
-            {alerts.map((entry) => (
-              <li key={entry.id}>
-                <strong>{entry.operateur}</strong> {entry.ligne ? `(${entry.ligne}) ` : ""}– {periodLabel(entry.periode, entry.periodeFin)} – {formatDA(entry.montant)} :{" "}
-                {alertOf(entry, today) === "retard" ? `échéance dépassée (${formatDate(entry.echeance)})` : `à payer avant le ${formatDate(entry.echeance)}`}
+            {summary
+              .filter((item) => item.missing.length > 0)
+              .map((item) => (
+                <li key={item.operateur}>
+                  <strong>{item.operateur}</strong> : aucun paiement ni facture pour {item.missing.map((key) => monthName(key).split(" ")[0]).join(", ")} {showYear}.
+                </li>
+              ))}
+            {late.map((item) => (
+              <li key={item.id}>
+                <strong>{item.operateur}</strong> – {item.ref || "sans n°"} – {formatDA(item.montant)} : en attente depuis {waitingDays(item, today)} jours (facture du {formatDate(item.dateFacture)}).
               </li>
             ))}
-            {toRecover.length > 0 ? <li className="text-muted-foreground">{toRecover.length} facture(s) pas encore récupérée(s).</li> : null}
           </ul>
         </Card>
       ) : null}
@@ -133,10 +88,6 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
           <input type="checkbox" checked={onlyOpen} onChange={(event) => setOnlyOpen(event.target.checked)} />
           Seulement ce qui reste à payer
         </label>
-        <Button type="button" className="ml-auto" onClick={() => { setError(null); setForm(empty); }}>
-          <Plus />
-          Ajouter une facture / un paiement
-        </Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -145,187 +96,86 @@ export function TelecomScreen({ entries, today, canDelete, suggestions }: Readon
             <p className="text-sm font-semibold">{item.operateur}</p>
             <p className="mt-2 text-xs text-muted-foreground">Payé en {showYear}</p>
             <p className="text-lg font-semibold">{formatDA(item.paid)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Reste à payer</p>
+            <p className="mt-1 text-xs text-muted-foreground">Reste à payer ({item.pendingCount})</p>
             <p className="text-base font-semibold">{formatDA(item.pending)}</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {item.lastPayment ? `Dernier paiement : ${formatDate(item.lastPayment)}` : "Aucun paiement"}
-              {item.late > 0 ? <span className="ml-2 font-semibold text-destructive">{item.late} en retard</span> : null}
+              {item.missing.length > 0 ? <span className="ml-2 font-semibold text-destructive">{item.missing.length} mois sans rien</span> : null}
             </p>
           </Card>
         ))}
       </div>
 
-      {form ? (
-        <Card className="flex flex-col gap-3 p-4">
-          <p className="text-sm font-semibold">{form.id ? "Modifier la ligne" : "Nouvelle facture / nouveau paiement"}</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Opérateur
-              <NativeSelect value={form.operateur} onChange={set("operateur")}>
-                <option value="">Choisir…</option>
-                {OPERATORS.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Ligne, contrat ou agence
-              <input className={field} value={form.ligne} maxLength={120} onChange={set("ligne")} placeholder="Ex. ligne 023… / siège" />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Premier mois couvert
-              <input className={field} type="month" value={form.periode} onChange={set("periode")} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Dernier mois (si plusieurs mois payés ensemble)
-              <input className={field} type="month" value={form.periodeFin} min={form.periode} onChange={set("periodeFin")} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Montant (DA)
-              <input className={field} inputMode="decimal" value={form.montant} onChange={set("montant")} placeholder="0,00" />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Date limite de paiement
-              <input className={field} type="date" value={form.echeance} onChange={set("echeance")} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Facture récupérée le
-              <input className={field} type="date" value={form.recueLe} onChange={set("recueLe")} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Payée le
-              <input className={field} type="date" value={form.payeLe} onChange={set("payeLe")} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              Commentaire (mensualité payée…)
-              <input className={field} value={form.commentaire} maxLength={300} onChange={set("commentaire")} />
-            </label>
-          </div>
-          {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
-          <div className="flex gap-2">
-            <Button type="button" disabled={busy} onClick={submit}>
-              Enregistrer
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setForm(null)}>
-              Annuler
-            </Button>
-          </div>
-        </Card>
-      ) : error ? (
-        <p className="text-xs font-medium text-destructive">{error}</p>
-      ) : null}
-
-      {grid.length > 0 ? (
-        <Card className="overflow-x-auto p-4">
-          <p className="mb-2 text-sm font-semibold">Mois couverts en {showYear}</p>
-          <table className="w-full text-xs">
-            <thead>
-              <tr>
-                <th className="p-1 text-left">Opérateur / ligne</th>
-                {MONTHS_FR.map((name) => (
-                  <th key={name} className="p-1 font-medium">
-                    {name.slice(0, 3)}
-                  </th>
+      <Card className="overflow-x-auto p-4">
+        <p className="mb-2 text-sm font-semibold">Mois couverts en {showYear}</p>
+        <table className="w-full text-xs">
+          <thead>
+            <tr>
+              <th className="p-1 text-left">Opérateur</th>
+              {MONTHS_FR.map((name) => (
+                <th key={name} className="p-1 font-medium">
+                  {name.slice(0, 3)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {OPERATORS.filter((name) => !operator || name === operator).map((name) => (
+              <tr key={name}>
+                <td className="whitespace-nowrap p-1 font-medium">{name}</td>
+                {monthGrid(items, name, Number(showYear), today).map((state, index) => (
+                  <td key={index} className={`p-1 text-center font-semibold ${state ? CELL[state].cls : "text-muted-foreground"}`}>
+                    {state ? CELL[state].text : "–"}
+                  </td>
                 ))}
               </tr>
-            </thead>
-            <tbody>
-              {grid.map((row) => (
-                <tr key={`${row.operateur}-${row.ligne}`}>
-                  <td className="whitespace-nowrap p-1 font-medium">
-                    {row.operateur}
-                    {row.ligne ? ` – ${row.ligne}` : ""}
-                  </td>
-                  {row.months.map((state, index) => (
-                    <td key={index} className={`p-1 text-center font-semibold ${state ? CELL[state] : "text-muted-foreground"}`}>
-                      {state ? CELL_TEXT[state] : "–"}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-2 text-xs text-muted-foreground">Un paiement de plusieurs mois (bimestre, trimestre…) colore tous les mois qu&apos;il couvre. Un « – » veut dire que rien n&apos;est saisi pour ce mois.</p>
-        </Card>
-      ) : null}
-
-      {suggestions.length > 0 ? (
-        <Card className="p-4">
-          <p className="text-sm font-semibold">Paiements déjà passés (demandes de paiement et relevé), pas encore dans le suivi</p>
-          <p className="mb-2 text-xs text-muted-foreground">Clique sur « Reprendre » : le formulaire se remplit, tu vérifies le mois et la ligne, puis tu enregistres.</p>
-          <ul className="flex flex-col gap-1 text-sm">
-            {suggestions.map((item) => (
-              <li key={`${item.source}-${item.operateur}-${item.date}-${item.montant}-${item.libelle}`} className="flex flex-wrap items-center gap-2">
-                <Badge variant="muted">{item.source}</Badge>
-                <span className="font-medium">{item.operateur}</span>
-                <span>{formatDate(item.date)}</span>
-                <span className="font-semibold">{formatDA(item.montant)}</span>
-                {item.periode ? <Badge variant="success">{periodLabel(item.periode, item.periodeFin)}</Badge> : <Badge variant="warning">mois non précisés</Badge>}
-                <span className="max-w-96 truncate text-xs text-muted-foreground">{item.libelle}</span>
-                <Button type="button" size="sm" variant="outline" onClick={() => fromSuggestion(item)}>
-                  Reprendre
-                </Button>
-              </li>
             ))}
-          </ul>
-        </Card>
-      ) : null}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-muted-foreground">Un paiement de plusieurs mois (bimestre, trimestre…) colore tous les mois qu&apos;il couvre. « Manque » : mois écoulé sans facture ni paiement.</p>
+      </Card>
 
       <Card className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Opérateur</TableHead>
-              <TableHead>Ligne / contrat</TableHead>
+              <TableHead>Origine</TableHead>
               <TableHead>Mois couverts</TableHead>
               <TableHead className="text-right">Montant</TableHead>
-              <TableHead>Échéance</TableHead>
-              <TableHead>Récupérée</TableHead>
+              <TableHead>Date facture</TableHead>
               <TableHead>Payée le</TableHead>
               <TableHead>État</TableHead>
-              <TableHead>Commentaire</TableHead>
-              <TableHead />
+              <TableHead>Libellé</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-muted-foreground">
+                <TableCell colSpan={8} className="text-center text-muted-foreground">
                   Aucune ligne pour ce choix.
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((entry) => {
-                const status = statusOf(entry);
-                const alert = alertOf(entry, today);
-                return (
-                  <TableRow key={entry.id}>
-                    <TableCell className="font-medium">{entry.operateur}</TableCell>
-                    <TableCell>{entry.ligne || "–"}</TableCell>
-                    <TableCell>{periodLabel(entry.periode, entry.periodeFin)}{entry.periodeFin ? <span className="ml-1 text-xs text-muted-foreground">({monthsOf(entry).length} mois)</span> : null}</TableCell>
-                    <TableCell className="text-right font-medium">{formatDA(entry.montant)}</TableCell>
-                    <TableCell className={alert === "retard" ? "font-semibold text-destructive" : ""}>{entry.echeance ? formatDate(entry.echeance) : "–"}</TableCell>
-                    <TableCell>{entry.recueLe ? formatDate(entry.recueLe) : "–"}</TableCell>
-                    <TableCell>{entry.payeLe ? formatDate(entry.payeLe) : "–"}</TableCell>
-                    <TableCell>
-                      {status === "payee" ? <Badge variant="success">Payée</Badge> : alert === "retard" ? <Badge variant="destructive">En retard</Badge> : status === "a_payer" ? <Badge variant="warning">À payer</Badge> : <Badge variant="muted">À récupérer</Badge>}
-                    </TableCell>
-                    <TableCell className="max-w-64 whitespace-normal text-xs">{entry.commentaire || "–"}</TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        <Button type="button" size="sm" variant="ghost" aria-label="Modifier" onClick={() => edit(entry)}>
-                          <Pencil />
-                        </Button>
-                        {canDelete ? (
-                          <Button type="button" size="sm" variant="ghost" aria-label="Supprimer" disabled={busy} onClick={() => remove(entry)}>
-                            <Trash2 />
-                          </Button>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
+              rows.map((item) => (
+                <TableRow key={`${item.source}-${item.id}`}>
+                  <TableCell className="font-medium">{item.operateur}</TableCell>
+                  <TableCell>
+                    <Link href={item.href} className="text-primary hover:underline">
+                      {item.source === "Demande de paiement" ? "Demande" : "Facture"} {item.ref || "sans n°"}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    {rangeLabel(item.months)}
+                    {item.monthsFrom === "date" ? <span className="ml-1 text-xs text-muted-foreground">(déduit de la date)</span> : null}
+                  </TableCell>
+                  <TableCell className="text-right font-medium">{formatDA(item.montant)}</TableCell>
+                  <TableCell>{item.dateFacture ? formatDate(item.dateFacture) : "–"}</TableCell>
+                  <TableCell>{item.payeLe ? formatDate(item.payeLe) : "–"}</TableCell>
+                  <TableCell>{item.paye ? <Badge variant="success">Payée</Badge> : waitingDays(item, today) > LATE_DAYS ? <Badge variant="destructive">En attente</Badge> : <Badge variant="warning">En attente</Badge>}</TableCell>
+                  <TableCell className="max-w-64 whitespace-normal text-xs">{item.libelle || "–"}</TableCell>
+                </TableRow>
+              ))
             )}
           </TableBody>
         </Table>

@@ -1,125 +1,73 @@
 import { db } from "@/lib/db";
-import { can } from "@/features/access/services/access-rules";
-import { requireTreasury } from "@/features/treasury/services/treasury-access";
 import type { AuthUser } from "@/features/access/types";
-import { logAction } from "@/features/journal/services/journal-service";
-import { OPERATORS, operatorOf, readDpMonths, parseTelecom, type TelecomEntry, type TelecomSuggestion } from "@/features/telecom/lib/telecom";
+import { monthsBetween, monthsFromText, operatorOf, readDpMonths, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { fail, ok, type ActionResult } from "@/types";
-import { formatDA } from "@/utils/format";
 
-const KEY = "telecom:suivi";
-
-async function read(): Promise<TelecomEntry[]> {
-  const row = await db.setting.findUnique({ where: { key: KEY } });
-  return parseTelecom(row?.value);
-}
-
-async function save(entries: TelecomEntry[]): Promise<void> {
-  const value = JSON.parse(JSON.stringify(entries)) as never;
-  await db.setting.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
-}
-
-/** Saisie d'une facture ou d'un paiement télécom. */
-export interface TelecomInput {
-  operateur: (typeof OPERATORS)[number];
-  ligne: string;
-  periode: string;
-  periodeFin: string;
-  montant: number;
-  echeance: string;
-  recueLe: string;
-  payeLe: string;
-  commentaire: string;
-}
-
-/** Suivi des factures et paiements d'opérateurs : ouvert à tout utilisateur connecté. */
-export async function listTelecom(actor: AuthUser): Promise<ActionResult<TelecomEntry[]>> {
-  if (!actor) return fail("Votre session a expiré, reconnectez-vous.", "UNAUTHENTICATED");
-  try {
-    return ok(await read());
-  } catch (error) {
-    console.error("[telecom] lecture :", error);
-    return fail("Le suivi télécom n'a pas pu être lu.", "DATABASE");
-  }
-}
-
-/** Ajoute (sans `id`) ou modifie (avec `id`) une entrée du suivi télécom ; l'opération est écrite au journal. */
-export async function saveTelecom(actor: AuthUser, input: TelecomInput, id?: string): Promise<ActionResult<TelecomEntry[]>> {
-  try {
-    const entries = await read();
-    const now = new Date().toISOString();
-    const base = { operateur: input.operateur, ligne: input.ligne.trim(), periode: input.periode, periodeFin: input.periodeFin > input.periode ? input.periodeFin : "", montant: Math.round(input.montant * 100) / 100, echeance: input.echeance, recueLe: input.recueLe, payeLe: input.payeLe, commentaire: input.commentaire.trim(), par: actor.name, le: now };
-    if (id) {
-      const index = entries.findIndex((entry) => entry.id === id);
-      if (index < 0) return fail("Cette ligne n'existe plus.", "NOT_FOUND");
-      entries[index] = { id, ...base };
-    } else {
-      entries.push({ id: `tel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, ...base });
-    }
-    await save(entries);
-    await logAction(actor, id ? "Suivi télécom modifié" : "Suivi télécom ajouté", `${base.operateur} ${base.periode}${base.periodeFin ? ` à ${base.periodeFin}` : ""}${base.ligne ? ` (${base.ligne})` : ""} – ${formatDA(base.montant)}${base.payeLe ? ` payé le ${base.payeLe}` : ""}`);
-    return ok(entries);
-  } catch (error) {
-    console.error("[telecom] enregistrement :", error);
-    return fail("L'enregistrement a échoué.", "DATABASE");
-  }
-}
-
-/** Supprime une entrée du suivi télécom (Administrateur et Direction seulement) ; trace au journal. */
-export async function deleteTelecom(actor: AuthUser, id: string): Promise<ActionResult<TelecomEntry[]>> {
-  const guard = requireTreasury(actor, "settings");
-  if (!guard.success) return guard;
-  try {
-    const entries = await read();
-    const entry = entries.find((item) => item.id === id);
-    if (!entry) return fail("Cette ligne n'existe plus.", "NOT_FOUND");
-    const rest = entries.filter((item) => item.id !== id);
-    await save(rest);
-    await logAction(actor, "Suivi télécom supprimé", `${entry.operateur} ${entry.periode}${entry.ligne ? ` (${entry.ligne})` : ""} – ${formatDA(entry.montant)}`, true);
-    return ok(rest);
-  } catch (error) {
-    console.error("[telecom] suppression :", error);
-    return fail("La suppression a échoué.", "DATABASE");
-  }
-}
+const WORDS = ["mobilis", "ooredoo", "oredoo", "telecom", "djezzy", "orascom", "wataniya", "watanya", "nedjma"];
+const day = (date: Date | null): string => (date ? date.toISOString().slice(0, 10) : "");
 
 /**
- * Paiements télécom déjà passés ailleurs dans l'appli et pas encore repris dans le suivi : demandes de paiement (si accès « Demandes ») et
- * virements du relevé (si accès « Relevé »). Lecture seule : l'utilisateur décide de les reprendre.
+ * Récapitulatif des paiements d'opérateurs (Algérie Télécom, Ooredoo, Mobilis, Djezzy) : lu dans les factures fournisseurs (état et date de
+ * règlement) et dans les demandes de paiement (mois payés saisis). Rien ne se saisit ici : tout vient des factures et des demandes.
+ * Ouvert à tout utilisateur connecté, mais seules les lignes d'opérateurs sont lues.
  */
-export async function telecomSuggestions(actor: AuthUser): Promise<ActionResult<TelecomSuggestion[]>> {
+export async function telecomRecap(actor: AuthUser): Promise<ActionResult<TelecomItem[]>> {
+  if (!actor) return fail("Votre session a expiré, reconnectez-vous.", "UNAUTHENTICATED");
   try {
-    const known = await read();
-    const seen = new Set(known.filter((entry) => entry.payeLe).map((entry) => `${entry.operateur}|${entry.payeLe}|${entry.montant.toFixed(2)}`));
-    const out: TelecomSuggestion[] = [];
-    if (can(actor, "DP")) {
-      const rows = await db.paymentRequest.findMany({ where: { archived: false, beneficiaire: { not: "" } }, orderBy: { date: "desc" }, take: 400 });
-      for (const row of rows) {
-        const operateur = operatorOf(row.beneficiaire);
-        if (!operateur || !row.date) continue;
-        const months = readDpMonths(row.extra);
-        out.push({ source: "Demande de paiement", operateur, periode: months?.periode ?? "", periodeFin: months?.periodeFin ?? "", ligne: months?.ligne ?? "", date: row.date.toISOString().slice(0, 10), montant: Number(row.montant), libelle: `${row.ref || `DP ${row.num}`} – ${row.beneficiaire}` });
+    const [invoices, requests] = await Promise.all([
+      db.invoice.findMany({
+        where: { sens: "DEBIT", origine: { not: "rh" }, status: { not: "ANNULE" }, OR: WORDS.map((word) => ({ tiers: { contains: word, mode: "insensitive" as const } })) },
+        select: { id: true, legacyId: true, numero: true, tiers: true, libelle: true, periode: true, status: true, dateFacture: true, dateOperation: true, montant: true },
+      }),
+      db.paymentRequest.findMany({
+        where: { archived: false, OR: WORDS.map((word) => ({ beneficiaire: { contains: word, mode: "insensitive" as const } })) },
+        select: { id: true, ref: true, num: true, beneficiaire: true, montant: true, date: true, invoiceIds: true, extra: true, nature: true },
+      }),
+    ]);
+    const monthsByInvoice = new Map<string, ReturnType<typeof readDpMonths>>();
+    for (const request of requests) {
+      const months = readDpMonths(request.extra);
+      if (months) for (const id of request.invoiceIds) monthsByInvoice.set(id, months);
+    }
+    const linked = new Set(requests.flatMap((request) => request.invoiceIds));
+    const items: TelecomItem[] = [];
+    for (const invoice of invoices) {
+      const operateur = operatorOf(invoice.tiers);
+      if (!operateur) continue;
+      const dateFacture = day(invoice.dateFacture);
+      const payeLe = day(invoice.dateOperation);
+      const reference = invoice.dateFacture ?? invoice.dateOperation ?? new Date();
+      const fallbackYear = reference.getUTCFullYear();
+      const fromDp = monthsByInvoice.get(invoice.legacyId);
+      let months: string[] = [];
+      let monthsFrom: TelecomItem["monthsFrom"] = "aucun";
+      if (fromDp) {
+        months = monthsBetween(fromDp.periode, fromDp.periodeFin);
+        monthsFrom = "demande";
+      } else {
+        const text = monthsFromText(`${invoice.libelle} ${invoice.periode}`, fallbackYear);
+        if (text.length > 0) {
+          months = text;
+          monthsFrom = "libelle";
+        } else if (dateFacture) {
+          // Aucun mois écrit : on retient le mois de la date de facture, signalé comme « déduit ».
+          months = [dateFacture.slice(0, 7)];
+          monthsFrom = "date";
+        }
       }
+      items.push({ id: invoice.id, source: "Facture fournisseur", href: `/factures/${invoice.id}`, operateur, ref: invoice.numero, libelle: invoice.libelle, montant: Number(invoice.montant), months, monthsFrom, dateFacture, payeLe, paye: invoice.status === "REGLE" });
     }
-    if (can(actor, "RELEVE")) {
-      const rows = await db.bankStatementLine.findMany({ where: { sens: "DEBIT", OR: [{ libelle: { contains: "TELE", mode: "insensitive" } }, { libelle: { contains: "MOBILIS", mode: "insensitive" } }, { libelle: { contains: "OOREDOO", mode: "insensitive" } }] }, orderBy: { date: "desc" }, take: 200 });
-      for (const row of rows) {
-        const operateur = operatorOf(row.libelle);
-        if (!operateur) continue;
-        out.push({ source: "Relevé bancaire", operateur, periode: "", periodeFin: "", ligne: "", date: row.date.toISOString().slice(0, 10), montant: Number(row.montant), libelle: row.libelle.slice(0, 90) });
-      }
+    for (const request of requests) {
+      // Une demande reliée à une facture est déjà comptée par la facture (état et date de règlement fiables).
+      if (request.invoiceIds.some((id) => linked.has(id) && invoices.some((invoice) => invoice.legacyId === id))) continue;
+      const operateur = operatorOf(request.beneficiaire);
+      const dp = readDpMonths(request.extra);
+      if (!operateur || !dp) continue;
+      items.push({ id: request.id, source: "Demande de paiement", href: `/demandes/${request.id}`, operateur, ref: request.ref || `DP ${request.num}`, libelle: request.nature, montant: Number(request.montant), months: monthsBetween(dp.periode, dp.periodeFin), monthsFrom: "demande", dateFacture: day(request.date), payeLe: "", paye: false });
     }
-    // Un paiement présent dans une demande et dans le relevé (même opérateur, même montant) n'est proposé qu'une fois : la demande d'abord.
-    const unique: TelecomSuggestion[] = [];
-    const requested = new Set(out.filter((item) => item.source === "Demande de paiement").map((item) => `${item.operateur}|${item.montant.toFixed(2)}`));
-    for (const item of out) {
-      if (seen.has(`${item.operateur}|${item.date}|${item.montant.toFixed(2)}`)) continue;
-      if (item.source === "Relevé bancaire" && requested.has(`${item.operateur}|${item.montant.toFixed(2)}`)) continue;
-      unique.push(item);
-    }
-    return ok(unique.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40));
+    return ok(items);
   } catch (error) {
-    console.error("[telecom] propositions :", error);
-    return fail("Les paiements déjà passés n'ont pas pu être cherchés.", "DATABASE");
+    console.error("[telecom] récapitulatif :", error);
+    return fail("Le récapitulatif télécom n'a pas pu être lu.", "DATABASE");
   }
 }

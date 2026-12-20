@@ -1,65 +1,61 @@
 import { describe, expect, it } from "vitest";
-import { alertOf, parseTelecom, statusOf, summarize, type TelecomEntry } from "@/features/telecom/lib/telecom";
+import { monthGrid, monthsBetween, monthsFromText, natureWithMonths, operatorOf, readDpMonths, summarize, waitingDays, type TelecomItem } from "@/features/telecom/lib/telecom";
 
-const entry = (over: Partial<TelecomEntry>): TelecomEntry => ({ id: "a", operateur: "Ooredoo", ligne: "", periode: "2026-11", periodeFin: "", montant: 1000, echeance: "", recueLe: "", payeLe: "", commentaire: "", par: "", le: "", ...over });
+const item = (over: Partial<TelecomItem>): TelecomItem => ({ id: "a", source: "Facture fournisseur", href: "/factures/a", operateur: "Mobilis", ref: "", libelle: "", montant: 1000, months: [], monthsFrom: "libelle", dateFacture: "", payeLe: "", paye: false, ...over });
 
-describe("suivi télécom", () => {
-  it("ignore les entrées mal formées", () => {
-    expect(parseTelecom("x")).toEqual([]);
-    expect(parseTelecom([{ id: "a", operateur: "Orange", montant: 1, periode: "2026-11" }, { id: "b", operateur: "Mobilis", montant: 5, periode: "2026-13" }, { id: "c", operateur: "Mobilis", montant: 5, periode: "2026-12", payeLe: "pas une date" }])).toMatchObject([{ id: "c", payeLe: "" }]);
-  });
-  it("déduit l'état", () => {
-    expect(statusOf(entry({}))).toBe("a_recuperer");
-    expect(statusOf(entry({ recueLe: "2026-12-01" }))).toBe("a_payer");
-    expect(statusOf(entry({ recueLe: "2026-12-01", payeLe: "2026-12-05" }))).toBe("payee");
-  });
-  it("alerte sur échéance dépassée ou proche, jamais si payée", () => {
-    expect(alertOf(entry({ echeance: "2026-12-10" }), "2026-12-20")).toBe("retard");
-    expect(alertOf(entry({ echeance: "2026-12-23" }), "2026-12-20")).toBe("proche");
-    expect(alertOf(entry({ echeance: "2026-12-30" }), "2026-12-20")).toBeNull();
-    expect(alertOf(entry({ echeance: "2026-12-10", payeLe: "2026-12-09" }), "2026-12-20")).toBeNull();
-    expect(alertOf(entry({}), "2026-12-20")).toBeNull();
-  });
-  it("totalise par opérateur et par année", () => {
-    const list = [entry({ montant: 1500.5, payeLe: "2026-12-02" }), entry({ id: "b", periode: "2026-12", montant: 800, echeance: "2026-12-10" }), entry({ id: "c", periode: "2025-12", montant: 99, payeLe: "2025-12-30" })];
-    const ooredoo = summarize(list, 2026, "2026-12-20").find((item) => item.operateur === "Ooredoo");
-    expect(ooredoo).toEqual({ operateur: "Ooredoo", paid: 1500.5, pending: 800, late: 1, lastPayment: "2026-12-02" });
-  });
-});
-
-import { operatorOf } from "@/features/telecom/lib/telecom";
 describe("reconnaissance de l'opérateur", () => {
-  it("reconnaît les bénéficiaires et libellés bancaires, pas les virements « Telecompens »", () => {
+  it("reconnaît les bénéficiaires et libellés, pas les virements « Telecompens »", () => {
     expect(operatorOf("ALGERIE TELECOM")).toBe("Algérie Télécom");
-    expect(operatorOf("Execution virement électronique en Faveur:  SPA ALGERIE  TELECOM")).toBe("Algérie Télécom");
-    expect(operatorOf("MOBILIS")).toBe("Mobilis");
-    expect(operatorOf("Ooredoo Algérie")).toBe("Ooredoo");
+    expect(operatorOf("Algerie telecome")).toBe("Algérie Télécom");
+    expect(operatorOf("SPA ALGERIE TELECOME")).toBe("Algérie Télécom");
+    expect(operatorOf("ATM Mobilis")).toBe("Mobilis");
     expect(operatorOf("WATANIYA TELECOM ALGERIE")).toBe("Ooredoo");
+    expect(operatorOf("Ooredoo Algérie")).toBe("Ooredoo");
     expect(operatorOf("ORASCOM TELECOM ALGERIE")).toBe("Djezzy");
     expect(operatorOf("Virt Telecompens/donneur d'ordre: CAAT SUCCURSALE SETIF")).toBeNull();
+    expect(operatorOf("FELLAHI RIAD")).toBeNull();
   });
 });
 
-import { coverage, coversYear, monthsOf } from "@/features/telecom/lib/telecom";
-describe("paiement de plusieurs mois", () => {
-  it("liste les mois couverts, même à cheval sur deux années", () => {
-    expect(monthsOf(entry({ periode: "2026-11" }))).toEqual(["2026-11"]);
-    expect(monthsOf(entry({ periode: "2026-11", periodeFin: "2027-02" }))).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
-    expect(coversYear(entry({ periode: "2026-11", periodeFin: "2027-02" }), 2027)).toBe(true);
-    expect(coversYear(entry({ periode: "2026-11", periodeFin: "2027-02" }), 2028)).toBe(false);
+describe("mois lus dans les libellés réels", () => {
+  it("lit bimestres et mois isolés, avec ou sans année écrite", () => {
+    expect(monthsFromText("PAIEMENT JUILLET / AOUT2026", 2000)).toEqual(["2026-07", "2026-08"]);
+    expect(monthsFromText("Mensualité Mars Avril 2025", 2000)).toEqual(["2025-03", "2025-04"]);
+    expect(monthsFromText("Paiement de facture MAI & JUIN 2025", 2000)).toEqual(["2025-05", "2025-06"]);
+    expect(monthsFromText("PAIEMENT FACT BIMENSUELLE SEP+OCT 2023", 2000)).toEqual(["2023-09", "2023-10"]);
+    expect(monthsFromText("mensualité janvier fev", 2025)).toEqual(["2025-01", "2025-02"]);
+    expect(monthsFromText("TELE JANV FEV 2023", 2000)).toEqual(["2023-01", "2023-02"]);
+    expect(monthsFromText("Règlement de facture prestataire", 2026)).toEqual([]);
   });
-  it("colore tous les mois d'un bimestre payé et laisse les autres vides", () => {
-    const rows = coverage([entry({ ligne: "Siège", periode: "2026-03", periodeFin: "2026-04", payeLe: "2026-03-05" }), entry({ id: "b", ligne: "Siège", periode: "2026-05", echeance: "2026-05-10" })], 2026, "2026-12-20");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.months.slice(0, 6)).toEqual([null, null, "payee", "payee", "retard", null]);
-  });
-  it("totalise un paiement multi-mois une seule fois", () => {
-    const ooredoo = summarize([entry({ periode: "2026-11", periodeFin: "2026-12", montant: 3000, payeLe: "2026-11-02" })], 2026, "2026-12-20").find((item) => item.operateur === "Ooredoo");
-    expect(ooredoo?.paid).toBe(3000);
+  it("liste les mois entre deux bornes, même à cheval sur deux années", () => {
+    expect(monthsBetween("2026-11", "")).toEqual(["2026-11"]);
+    expect(monthsBetween("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
   });
 });
 
-import { natureWithMonths, readDpMonths } from "@/features/telecom/lib/telecom";
+describe("récapitulatif", () => {
+  const today = "2026-12-20";
+  const list = [
+    item({ months: ["2026-07", "2026-08"], paye: true, payeLe: "2026-11-09", montant: 310893.45 }),
+    item({ id: "b", months: ["2026-11"], dateFacture: "2026-11-30", montant: 800 }),
+    item({ id: "c", operateur: "Ooredoo", months: ["2026-12"], paye: true, payeLe: "2026-12-05", montant: 500 }),
+  ];
+  it("colore tous les mois d'un bimestre payé, marque les mois sans rien, laisse le futur vide", () => {
+    const grid = monthGrid(list, "Mobilis", 2026, today);
+    expect(grid.slice(0, 12)).toEqual(["manque", "manque", "manque", "manque", "manque", "manque", "payee", "payee", "manque", "manque", "a_payer", "manque"]);
+    expect(monthGrid(list, "Mobilis", 2027, today).every((state) => state === null)).toBe(true);
+  });
+  it("totalise payé et en attente, liste les mois manquants, compte un bimestre une fois", () => {
+    const mobilis = summarize(list, 2026, today).find((entry) => entry.operateur === "Mobilis");
+    expect(mobilis).toMatchObject({ paid: 310893.45, pending: 800, pendingCount: 1, lastPayment: "2026-11-09" });
+    expect(mobilis?.missing).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-09", "2026-10", "2026-12"]);
+  });
+  it("compte les jours d'attente d'une facture non payée seulement", () => {
+    expect(waitingDays(item({ dateFacture: "2026-12-01" }), today)).toBe(19);
+    expect(waitingDays(item({ dateFacture: "2026-12-01", paye: true }), today)).toBe(0);
+  });
+});
+
 describe("mois payés dans la demande de paiement", () => {
   it("ajoute la mention des mois sans la répéter, et la retire si ce n'est plus un opérateur", () => {
     const once = natureWithMonths("Facture internet", { periode: "2026-11", periodeFin: "2027-02" });
