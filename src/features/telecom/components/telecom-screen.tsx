@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { coverageRows, itemInYear, OPERATORS, summarize, waitingDays, type MonthState, type TelecomItem } from "@/features/telecom/lib/telecom";
+import { coverageRows, itemInYear, OPERATORS, OPTIONAL_OPERATORS, summarize, waitingDays, type MonthState, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { MONTHS_FR } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -28,7 +28,8 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
   const [operator, setOperator] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
   const years = useMemo(() => [...new Set([year, ...items.flatMap((item) => (item.months.length ? item.months : [item.dateFacture || item.payeLe]).map((value) => Number(value.slice(0, 4))))].filter(Boolean))].sort((a, b) => b - a), [items, year]);
-  const summary = useMemo(() => summarize(items, Number(showYear), today), [items, showYear, today]);
+  const operators = useMemo(() => OPERATORS.filter((name) => !OPTIONAL_OPERATORS.includes(name) || items.some((item) => item.operateur === name)), [items]);
+  const summary = useMemo(() => summarize(items, Number(showYear), today).filter((entry) => operators.includes(entry.operateur)), [items, showYear, today, operators]);
   const late = items.filter((item) => waitingDays(item, today) > LATE_DAYS).sort((a, b) => a.dateFacture.localeCompare(b.dateFacture));
   const rows = items
     .filter((item) => itemInYear(item, Number(showYear)) && (!operator || item.operateur === operator) && (!onlyOpen || !item.paye))
@@ -80,7 +81,7 @@ export function TelecomScreen({ items, today }: Readonly<{ items: TelecomItem[];
           Opérateur
           <NativeSelect value={operator} onChange={(event) => setOperator(event.target.value)} className="w-48">
             <option value="">Tous</option>
-            {OPERATORS.map((name) => (
+            {operators.map((name) => (
               <option key={name}>{name}</option>
             ))}
           </NativeSelect>

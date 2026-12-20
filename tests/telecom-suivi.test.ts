@@ -11,7 +11,7 @@ describe("reconnaissance de l'opérateur", () => {
     expect(operatorOf("ATM Mobilis")).toBe("Mobilis");
     expect(operatorOf("WATANIYA TELECOM ALGERIE")).toBe("Ooredoo");
     expect(operatorOf("Ooredoo Algérie")).toBe("Ooredoo");
-    expect(operatorOf("ORASCOM TELECOM ALGERIE")).toBeNull();
+    expect(operatorOf("ORASCOM TELECOM ALGERIE")).toBe("Djezzy");
     expect(operatorOf("Virt Telecompens/donneur d'ordre: CAAT SUCCURSALE SETIF")).toBeNull();
     expect(operatorOf("FELLAHI RIAD")).toBeNull();
   });
@@ -51,6 +51,11 @@ describe("récapitulatif", () => {
     const row = coverageRows(list, 2026, today).find((entry) => entry.operateur === "Mobilis");
     expect(row?.states).toEqual(["manque", "manque", "manque", "manque", "manque", "manque", "payee", "payee", "manque", "manque", "a_payer", "manque"]);
     expect(coverageRows(list, 2027, today).filter((entry) => entry.operateur === "Mobilis")[0]?.states.every((state) => state === null)).toBe(true);
+  });
+  it("n'affiche pas Djezzy tant qu'il n'a rien, puis le suit comme les autres", () => {
+    expect(coverageRows(list, 2026, today).some((entry) => entry.operateur === "Djezzy")).toBe(false);
+    const withDjezzy = coverageRows([...list, item({ id: "d", operateur: "Djezzy", months: ["2026-12"], paye: true })], 2026, today).find((entry) => entry.operateur === "Djezzy");
+    expect(withDjezzy?.states[11]).toBe("payee");
   });
   it("sépare Algérie Télécom en voix IP et ligne fixe", () => {
     const at = [item({ operateur: "Algérie Télécom", ligne: "Voix IP", months: ["2026-11", "2026-12"], paye: true }), item({ id: "z", operateur: "Algérie Télécom", ligne: "Ligne fixe", months: ["2026-12"], paye: true })];

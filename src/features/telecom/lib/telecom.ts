@@ -1,17 +1,20 @@
 import { daysBetween } from "@/utils/dates";
 
 /** Opérateurs suivis. */
-export const OPERATORS = ["Algérie Télécom", "Ooredoo", "Mobilis"] as const;
+export const OPERATORS = ["Algérie Télécom", "Ooredoo", "Mobilis", "Djezzy"] as const;
+/** Opérateurs sans ligne pour le moment : ils n'apparaissent (cartes, grille, alertes) que s'il existe une facture ou une demande à leur nom. */
+export const OPTIONAL_OPERATORS: readonly string[] = ["Djezzy"];
 /** Nom d'un opérateur suivi. */
 export type Operator = (typeof OPERATORS)[number];
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** Opérateur reconnu dans un libellé (bénéficiaire d'une demande de paiement ou libellé bancaire), `null` si aucun. Ooredoo = Wataniya / Nedjma. */
+/** Opérateur reconnu dans un libellé (bénéficiaire d'une demande de paiement ou libellé bancaire), `null` si aucun. Ooredoo = Wataniya / Nedjma ; Djezzy = Orascom Telecom Algérie. */
 export function operatorOf(text: string): Operator | null {
   const t = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
   if (/OOREDOO|OREDOO|WATANIYA|WATANYA|WATANIA|NEDJMA/.test(t)) return "Ooredoo";
   if (/MOBILIS/.test(t)) return "Mobilis";
+  if (/DJEZZY|DJEZZ|ORASCOM|\bOTA\b/.test(t)) return "Djezzy";
   if (/ALGERIE ?TELECOM|\bA\.?T\.?\b ?(SPA|ALGERIE)|ALGERIE TEL\b|ALGERIE TELE\b/.test(t)) return "Algérie Télécom";
   return null;
 }
@@ -171,6 +174,7 @@ export function coverageRows(items: readonly TelecomItem[], year: number, today:
   const rows: CoverageRow[] = [];
   for (const operateur of OPERATORS) {
     const own = items.filter((item) => item.operateur === operateur);
+    if (OPTIONAL_OPERATORS.includes(operateur) && own.length === 0) continue;
     const lignes: string[] = operateur === "Algérie Télécom" ? [...AT_LINES, ...(own.some((item) => !AT_LINES.includes(item.ligne as never)) ? [""] : [])] : [""];
     for (const ligne of lignes) {
       const scope = operateur === "Algérie Télécom" ? own.filter((item) => (AT_LINES.includes(item.ligne as never) ? item.ligne : "") === ligne) : own;
