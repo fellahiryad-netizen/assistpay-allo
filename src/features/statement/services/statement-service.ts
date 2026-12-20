@@ -749,6 +749,83 @@ export async function assignLine(actor: AuthUser, input: AssignLineInput): Promi
   }
 }
 
+/** Facture en attente proposée pour y rapprocher plusieurs virements reçus. */
+export interface InvoiceForLines {
+  invoiceId: string;
+  label: string;
+  /** Reste à régler. */
+  remaining: number;
+}
+
+/** Recherche des factures clients en attente (nom, n° de facture, succursale, libellé ou montant) pour y rapprocher plusieurs virements. */
+export async function searchInvoicesForLines(actor: AuthUser, input: { q: string }): Promise<ActionResult<InvoiceForLines[]>> {
+  const guard = guardEdit(actor);
+  if (!guard.success) return guard;
+  const rows = await db.invoice.findMany({ where: { sens: "CREDIT", status: "EN_ATTENTE", payroll: false }, orderBy: { dateFacture: "desc" } });
+  const words = upperPlain(input.q).split(/\s+/).filter(Boolean);
+  const typed = Number(input.q.replace(/[\s\u00a0]/g, "").replace(",", "."));
+  const out: InvoiceForLines[] = [];
+  for (const row of rows) {
+    const invoice = toPayable(row);
+    const left = remaining(invoice);
+    if (left <= 0.5 || isSplit(invoice)) continue;
+    const text = upperPlain(`${invoice.tiers} ${invoice.categorie} ${invoice.numero} ${invoice.libelle} ${invoice.succursale}`);
+    const byAmount = Number.isFinite(typed) && typed > 0 && Math.abs(Math.max(invoice.montant, left) - typed) <= 0.5;
+    if (words.length > 0 && !byAmount && !words.every((word) => text.includes(word))) continue;
+    const branch = invoice.succursale ? ` · ${invoice.succursale}` : "";
+    out.push({ invoiceId: invoice.id, label: `${invoice.tiers || invoice.categorie}${invoice.numero ? ` · ${invoice.numero}` : ""}${branch} · ${invoice.libelle}`, remaining: left });
+    if (out.length >= 40) break;
+  }
+  return ok(out);
+}
+
+/**
+ * Rapproche plusieurs virements reçus d'une même facture : chaque virement est enregistré comme un paiement partiel
+ * (le dernier solde la facture). Le total des virements ne peut pas dépasser le reste à régler.
+ * Les règles de règlement sont celles d'une affectation habituelle (`settle`).
+ */
+export async function assignLinesToInvoice(actor: AuthUser, input: { lineIds: string[]; invoiceId: string }): Promise<ActionResult<{ lines: number; remaining: number }>> {
+  const guard = guardEdit(actor);
+  if (!guard.success) return guard;
+  const ids = [...new Set(input.lineIds)];
+  const rows = await db.bankStatementLine.findMany({ where: { id: { in: ids } } });
+  if (rows.length !== ids.length) return fail("Une ligne du relevé est introuvable.", "NOT_FOUND");
+  const bad = rows.find((row) => row.sens !== "CREDIT" || row.status !== "A_TRAITER");
+  if (bad) return fail(`Le virement du ${formatDate(toIsoDate(bad.date))} (${formatDA(decimalToNumber(bad.montant))}) n'est pas un paiement reçu « à traiter ».`, "CONFLICT");
+  const ordered = [...rows].sort((a, b) => a.date.getTime() - b.date.getTime() || a.numero.localeCompare(b.numero));
+  const total = round2(ordered.reduce((sum, row) => sum + decimalToNumber(row.montant), 0));
+  try {
+    const result = await db.$transaction(async (tx) => {
+      const first = await tx.invoice.findUnique({ where: { id: input.invoiceId } });
+      if (!first) throw new Error("Facture introuvable.");
+      const before = toPayable(first);
+      if (before.status !== "EN_ATTENTE") throw new Error("Cette facture n'est plus en attente de paiement.");
+      if (isSplit(before)) throw new Error("Cette facture a deux parties (débours et frais) : utilisez l'affectation ligne par ligne.");
+      const due = remaining(before);
+      if (total > due + 0.5) throw new Error(`Le total des virements (${formatDA(total)}) dépasse le reste à régler de la facture (${formatDA(due)}).`);
+      const refs: string[] = [];
+      for (const row of ordered) {
+        const montant = decimalToNumber(row.montant);
+        const fresh = await tx.invoice.findUnique({ where: { id: input.invoiceId } });
+        if (!fresh) throw new Error("Facture introuvable.");
+        const amount = round2(Math.min(remaining(toPayable(fresh)), montant));
+        const payment: PaymentInfo = { date: toIsoDate(row.date) ?? "", mode: bankTypeToMode(row.type), numero: row.numero };
+        const settled = await settleInvoice(tx, actor, input.invoiceId, "tout", payment, amount);
+        if (!settled.success) throw new Error(settled.error);
+        await tx.bankStatementLine.update({ where: { id: row.id }, data: { status: "RAPPROCHE", invoiceRefs: [settled.data] } });
+        refs.push(row.numero || formatDA(montant));
+      }
+      const last = await tx.invoice.findUnique({ where: { id: input.invoiceId } });
+      return { name: `${before.numero || before.tiers}`, left: last ? remaining(toPayable(last)) : 0, refs };
+    });
+    await logAction(actor, "Relevé : plusieurs virements rapprochés d'une facture", `${result.name} – ${ordered.length} virement(s) (${result.refs.join(", ")}) – ${formatDA(total)}`);
+    return ok({ lines: ordered.length, remaining: result.left });
+  } catch (error) {
+    console.error("[releve] rapprochement groupé :", error);
+    return fail(error instanceof Error ? error.message : "Le rapprochement a échoué.", "CONFLICT");
+  }
+}
+
 /** Crée la facture correspondant à un paiement absent du suivi (réglée à la date du relevé). */
 export async function createInvoiceFromLine(actor: AuthUser, input: CreateFromLineInput): Promise<ActionResult<{ invoiceId: string }>> {
   const guard = guardEdit(actor);

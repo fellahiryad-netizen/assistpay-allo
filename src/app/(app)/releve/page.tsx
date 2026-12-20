@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { getInvoiceFilterOptions } from "@/features/invoices/services/invoice-service";
 import { StatementImporter } from "@/features/statement/components/statement-importer";
+import { MultiAssignPanel } from "@/features/statement/components/multi-assign-panel";
 import { StatementLines } from "@/features/statement/components/statement-lines";
 import { statementQuerySchema, type StatementQuery } from "@/features/statement/schemas";
 import { listStatementLines } from "@/features/statement/services/statement-service";
@@ -77,6 +78,7 @@ export default async function StatementPage({ searchParams }: Readonly<{ searchP
             <p className="mb-3 text-sm text-muted-foreground">
               Paiements du relevé absents du suivi : affectez-les à une facture, ajoutez-les au suivi ou ignorez-les.
             </p>
+            {data.canEdit ? <MultiAssignPanel lines={data.items} /> : null}
             <StatementLines lines={data.items} canEdit={data.canEdit} categories={categories} />
             <Pagination page={data.page} pageCount={data.pageCount} hrefFor={(page) => `/releve?onglet=a-traiter&page=${page}`} />
           </>

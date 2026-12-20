@@ -88,6 +88,16 @@ export const assignLineSchema = z.object({
 });
 export type AssignLineInput = z.infer<typeof assignLineSchema>;
 
+/** Rapprochement de plusieurs virements reçus d'une même facture. */
+export const assignLinesSchema = z.object({
+  lineIds: z.array(lineIdSchema).min(1, "Choisissez au moins un virement.").max(30),
+  invoiceId: z.string().min(1).max(64),
+});
+export type AssignLinesInput = z.infer<typeof assignLinesSchema>;
+
+/** Recherche de factures pour le rapprochement de plusieurs virements. */
+export const invoiceSearchSchema = z.object({ q: z.string().trim().max(120).default("") });
+
 /** Création d'une facture à partir d'une ligne du relevé (paiement absent du suivi). */
 export const createFromLineSchema = z.object({
   lineId: lineIdSchema,

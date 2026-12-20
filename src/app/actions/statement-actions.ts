@@ -10,6 +10,8 @@ import {
   assignCaatSchema,
   assignCaatMonthsSchema,
   assignLineSchema,
+  assignLinesSchema,
+  invoiceSearchSchema,
   assignSearchSchema,
   columnMappingSchema,
   createFromLineSchema,
@@ -24,6 +26,7 @@ import {
   type AssignCaatInput,
   type AssignCaatMonthsInput,
   type AssignLineInput,
+  type AssignLinesInput,
   type AssignSearchInput,
   type CreateFromLineInput,
   type DoubleEntryInput,
@@ -47,6 +50,8 @@ import {
   rejectProposals,
   assignCandidates,
   assignLine,
+  assignLinesToInvoice,
+  searchInvoicesForLines,
   assignToCaatAdvance,
   assignToCaatMonths,
   createInvoiceFromLine,
@@ -56,7 +61,7 @@ import {
   recheckTodo,
   reopenLine,
 } from "@/features/statement/services/statement-service";
-import type { DetachResult } from "@/features/statement/services/statement-service";
+import type { DetachResult, InvoiceForLines } from "@/features/statement/services/statement-service";
 import type { AssignCandidate, StatementAnalysis, StatementPreview } from "@/features/statement/types";
 import { fail, type ActionResult } from "@/types";
 
@@ -128,6 +133,18 @@ export async function detachLineAction(lineId: string): Promise<ActionResult<Det
   const result = await runAction(lineIdSchema, lineId, detachLine);
   if (result.success) refresh();
   return result;
+}
+
+/** Rapproche plusieurs virements reçus d'une même facture (paiements partiels). */
+export async function assignLinesAction(input: AssignLinesInput): Promise<ActionResult<{ lines: number; remaining: number }>> {
+  const result = await runAction(assignLinesSchema, input, assignLinesToInvoice);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Factures en attente proposées pour le rapprochement de plusieurs virements. */
+export async function searchInvoicesForLinesAction(input: { q: string }): Promise<ActionResult<InvoiceForLines[]>> {
+  return runAction(invoiceSearchSchema, input, searchInvoicesForLines);
 }
 
 /** Factures proposées pour une affectation manuelle. */
