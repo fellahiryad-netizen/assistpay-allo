@@ -213,6 +213,23 @@ async function nextNumber(year: number): Promise<number> {
 }
 
 
+/**
+ * Reporte la retenue d'une demande sur sa facture (`extra.retenueDp`) quand la demande n'en regroupe qu'une : le virement du net
+ * solde alors la facture au lieu de la laisser « à payer » du montant de la retenue. Sans retenue, la marque est retirée.
+ * Une demande qui regroupe plusieurs factures n'est pas touchée (on ne sait pas sur laquelle porte la retenue).
+ */
+async function syncInvoiceRetenue(invoiceIds: readonly string[], total: number): Promise<void> {
+  if (invoiceIds.length !== 1) return;
+  const row = await db.invoice.findUnique({ where: { legacyId: invoiceIds[0]! } });
+  if (!row || row.status !== "EN_ATTENTE") return;
+  const extra = extraObject(row.extra);
+  const same = total > 0 ? extra.retenueDp === round2(total) : extra.retenueDp === undefined;
+  if (same) return;
+  if (total > 0) extra.retenueDp = round2(total);
+  else delete extra.retenueDp;
+  await db.invoice.update({ where: { id: row.id }, data: { extra: extra as Prisma.InputJsonObject } });
+}
+
 /** Enregistre les modifications d'une demande ; `validate` la passe « émise ». */
 export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Promise<ActionResult<PaymentRequestDTO>> {
   const guard = requireAccess(actor, "DP", "EDIT");
@@ -264,6 +281,7 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
         ...(input.validate ? { status: "emise" } : {}),
       },
     });
+    await syncInvoiceRetenue(updated.invoiceIds, input.retenue ? retenueTotal(input.retenue.lignes) : 0);
     await logAction(actor, input.validate ? "Validation demande de paiement" : "Modification demande de paiement", `${updated.ref} – ${updated.beneficiaire} – ${formatDA(input.montant)}${input.retenue ? ` (net après retenue de ${formatDA(retenueTotal(input.retenue.lignes))} sur ${input.retenue.lignes.length} dossier(s))` : ""}`);
     const maps = await invoiceMaps([updated]);
     return ok(toDTO(updated, linkedInvoices(updated, maps.byLegacy, maps.debitByNumber)));

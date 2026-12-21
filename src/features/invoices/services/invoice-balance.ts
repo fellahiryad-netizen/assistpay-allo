@@ -147,11 +147,14 @@ export function settle(invoice: PayableInvoice, part: PaymentPart, payment: Paym
   let done = isSplit(invoice) ? splitDone : true;
   if (!isSplit(invoice) && amount !== undefined) {
     const already = paidSum(invoice);
-    if ((extra.paiements ?? []).length > 0 || round2(already + amount) < invoice.montant - 0.5) {
+    // Retenue de la demande de paiement (trop-versé déjà déduit du net payé) : elle compte comme réglée, la facture est soldée par le net.
+    const retenue = Math.max(0, invoice.extra.retenueDp ?? 0);
+    if ((extra.paiements ?? []).length > 0 || retenue > 0 || round2(already + amount) < invoice.montant - 0.5) {
       const list: PartialPayment[] = [...(extra.paiements ?? []), { date: payment.date, montant: amount, type: payment.mode ?? "", numero: payment.numero }];
-      extra.paiements = list;
       if (payment.mode === "CHEQUE" && payment.numero && invoice.cheque && !invoice.cheque.includes(payment.numero)) cheque = `${invoice.cheque} / ${payment.numero}`;
-      done = round2(already + amount) >= invoice.montant - 0.5;
+      done = round2(already + amount + retenue) >= invoice.montant - 0.5;
+      if (done && retenue > 0 && round2(already + amount) < invoice.montant - 0.5) list.push({ date: payment.date, montant: round2(invoice.montant - already - amount), type: "RETENUE", numero: "Retenue" });
+      extra.paiements = list;
     }
   }
   return {

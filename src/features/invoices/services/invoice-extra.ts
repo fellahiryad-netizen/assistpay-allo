@@ -43,6 +43,8 @@ export const invoiceExtraSchema = z
     refPaiement: loose(z.string()),
     dblOk: loose(z.boolean()),
     dblOkWith: loose(z.array(z.string())),
+    /** Retenue (trop-versé à déduire) de la demande de paiement de cette facture : le net payé la solde avec cette retenue. */
+    retenueDp: loose(z.number().finite()),
     /** Activité d'une facture fournisseur : assistance, bdg ou autre (voir `activityOf`). */
     activite: loose(z.string()),
     /** Geste commercial : la créance est abandonnée (facture annulée) avec son motif, l'auteur et la date. */
