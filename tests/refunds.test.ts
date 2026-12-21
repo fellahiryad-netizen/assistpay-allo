@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_REFUND_COMPANIES, normalizeCompany, readRefund, refundNature, summarizeRefunds, type RefundRow } from "@/features/refunds/lib/refunds";
+import { DEFAULT_REFUND_COMPANIES, normalizeCompany, readRefund, refundNature, resolveRefund, summarizeRefunds, type RefundRow } from "@/features/refunds/lib/refunds";
 
 const row = (compagnie: string, succursale: string, montant: number): RefundRow => ({ id: `${compagnie}${succursale}${montant}`, ref: "1/2026", date: "2026-11-02", beneficiaire: "CLIENT", montant, nature: "", compagnie, succursale, statut: "Émise" });
 
@@ -71,5 +71,27 @@ describe("date d'établissement d'une ancienne demande", () => {
   it("reste vide quand rien n'est connu", () => {
     expect(requestDate(null, { factures: [{ n: "", d: "" }] })).toBeNull();
     expect(requestDate(null, null)).toBeNull();
+  });
+});
+
+describe("Remboursement lu dans le canevas fournisseurs (compagnie et succursale)", () => {
+  const companies = DEFAULT_REFUND_COMPANIES;
+
+  it("reconnaît la compagnie même écrite autrement, sans succursale pour GAM et TRUST", () => {
+    expect(resolveRefund("gam assurance", "", companies)).toEqual({ ok: true, info: { compagnie: "GAM", succursale: "" } });
+    expect(resolveRefund("TRUST", "Alger", companies)).toEqual({ ok: true, info: { compagnie: "TRUST", succursale: "" } });
+  });
+
+  it("exige la succursale pour CAAT et CAAR, et la reconnaît (Alger 1, ALGER I, accents)", () => {
+    expect(resolveRefund("CAAT", "alger 1", companies)).toEqual({ ok: true, info: { compagnie: "CAAT", succursale: "Alger I" } });
+    expect(resolveRefund("caat", "ALGER III", companies)).toEqual({ ok: true, info: { compagnie: "CAAT", succursale: "Alger III" } });
+    expect(resolveRefund("CAAR", "bouzareah", companies)).toEqual({ ok: true, info: { compagnie: "CAAR", succursale: "Bouzaréah" } });
+    expect(resolveRefund("CAAT", "", companies)).toMatchObject({ ok: false });
+    expect(resolveRefund("CAAR", "Sétif", companies)).toMatchObject({ ok: false });
+  });
+
+  it("refuse une compagnie manquante ou inconnue", () => {
+    expect(resolveRefund("", "", companies)).toMatchObject({ ok: false });
+    expect(resolveRefund("AXA", "", companies)).toMatchObject({ ok: false });
   });
 });

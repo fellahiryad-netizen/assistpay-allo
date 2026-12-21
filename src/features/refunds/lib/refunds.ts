@@ -118,3 +118,38 @@ export function requestDate(date: string | null, extra: unknown): string | null 
   }
   return null;
 }
+
+const plainKey = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+
+/** Clé d'une succursale : « Alger 1 », « ALGER I » et « Alger I » donnent la même clé. */
+function branchKey(text: string): string {
+  const key = plainKey(text);
+  return key.startsWith("ALGER") ? key.replace(/III$/, "3").replace(/II$/, "2").replace(/I$/, "1") : key;
+}
+
+/** Compagnie et succursale lues dans un fichier (colonnes du canevas), ou la raison du refus. */
+export type RefundResolution = { ok: true; info: RefundInfo } | { ok: false; error: string };
+
+/**
+ * Rattache un remboursement à une compagnie et, pour CAAT et CAAR, à une succursale, d'après le texte saisi dans le canevas.
+ * La compagnie est reconnue même écrite autrement (« GAM ASSURANCE », « caat ») ; la succursale est exigée seulement
+ * pour les compagnies qui en ont (CAAT, CAAR) et ignorée pour les autres (GAM, TRUST…).
+ */
+export function resolveRefund(companyText: string, branchText: string, companies: readonly RefundCompany[]): RefundResolution {
+  const typed = plainKey(companyText);
+  if (!typed) return { ok: false, error: `compagnie manquante (${companies.map((company) => company.nom).join(", ")})` };
+  const byLength = [...companies].sort((a, b) => plainKey(b.nom).length - plainKey(a.nom).length);
+  const company = byLength.find((entry) => plainKey(entry.nom) === typed) ?? byLength.find((entry) => typed.includes(plainKey(entry.nom))) ?? (typed.startsWith("EMPLOY") ? companies.find((entry) => entry.nom === EMPLOYEES_COMPANY) : undefined);
+  if (!company) return { ok: false, error: `compagnie « ${companyText.trim()} » inconnue (${companies.map((entry) => entry.nom).join(", ")})` };
+  if (company.succursales.length === 0) return { ok: true, info: { compagnie: company.nom, succursale: "" } };
+  const wanted = branchKey(branchText);
+  if (!wanted) return { ok: false, error: `succursale manquante pour ${company.nom} (${company.succursales.join(", ")})` };
+  const branch = company.succursales.find((name) => branchKey(name) === wanted);
+  if (!branch) return { ok: false, error: `succursale « ${branchText.trim()} » inconnue pour ${company.nom} (${company.succursales.join(", ")})` };
+  return { ok: true, info: { compagnie: company.nom, succursale: branch } };
+}
