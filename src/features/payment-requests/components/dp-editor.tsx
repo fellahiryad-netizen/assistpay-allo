@@ -18,7 +18,7 @@ import { InvoicePickerDialog } from "@/features/payment-requests/components/invo
 import { grossAmount, netAmount, retenueTotal } from "@/features/payment-requests/lib/retenue";
 import { dpUpdateSchema } from "@/features/payment-requests/schemas";
 import { DP_PRODUCTS, type DpMode, type DpProduct, type PaymentRequestDTO } from "@/features/payment-requests/types";
-import { REFUND_NATURE, refundNature, type RefundCompany } from "@/features/refunds/lib/refunds";
+import { DIRECTION_GENERALE, EMPLOYEES_COMPANY, REFUND_NATURE, refundNature, type RefundCompany } from "@/features/refunds/lib/refunds";
 import { AT_LINES, natureWithMonths, operatorOf } from "@/features/telecom/lib/telecom";
 import { parseLooseAmount } from "@/utils/amounts";
 import { formatDA } from "@/utils/format";
@@ -50,10 +50,11 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
     produit: (isProduct(request.produit) ? request.produit : "Autre") as DpProduct,
     pieces: request.pieces.join("\n"),
   });
-  const [refund, setRefund] = useState<{ on: boolean; compagnie: string; succursale: string }>({
+  const [refund, setRefund] = useState<{ on: boolean; compagnie: string; succursale: string; agence: string }>({
     on: Boolean(request.remboursement) || request.remboursementIncomplet,
     compagnie: request.remboursement?.compagnie ?? "",
     succursale: request.remboursement?.succursale ?? "",
+    agence: request.remboursement?.agence ?? "",
   });
   const [retenue, setRetenue] = useState<{ on: boolean; lignes: Array<{ dossier: string; facture: string; date: string; montant: string }>; motif: string }>({
     on: Boolean(request.retenue),
@@ -83,7 +84,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
       validate,
       telecom: operator ? telecom : null,
       retenue: retenue.on ? { lignes: retenueLines.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: Number.isFinite(line.montant) ? line.montant : 0 })), motif: retenue.motif } : null,
-      remboursement: refund.on ? { compagnie: refund.compagnie, succursale: refund.succursale } : null,
+      remboursement: refund.on ? { compagnie: refund.compagnie, succursale: refund.succursale, agence: refund.agence } : null,
     });
     if (!parsed.success) {
       setMessage({ tone: "error", text: parsed.error.issues[0]?.message ?? "Formulaire incomplet." });
@@ -144,7 +145,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
           {request.remboursementIncomplet ? (
             <Notice tone="error">
               <strong>Remboursement incomplet.</strong> Choisissez la compagnie d&apos;assurance{" "}
-              {refund.compagnie === "CAAT" || refund.compagnie === "CAAR" ? "et la succursale " : "(et la succursale pour CAAT ou CAAR) "}puis enregistrez.
+              {refund.compagnie === "CAAT" || refund.compagnie === "CAAR" ? ", la succursale " : ""}et l&apos;agence, puis enregistrez.
             </Notice>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
@@ -201,7 +202,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
             {refund.on ? (
               <>
                 <Field id="dp-compagnie" label="Compagnie d'assurance">
-                  <NativeSelect id="dp-compagnie" value={refund.compagnie} disabled={!canEdit} onChange={(event) => setRefund({ on: true, compagnie: event.target.value, succursale: "" })}>
+                  <NativeSelect id="dp-compagnie" value={refund.compagnie} disabled={!canEdit} onChange={(event) => setRefund((current) => ({ ...current, on: true, compagnie: event.target.value, succursale: "" }))}>
                     <option value="">Choisir…</option>
                     {companies.map((company) => (
                       <option key={company.nom} value={company.nom}>
@@ -220,6 +221,15 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
                         </option>
                       ))}
                     </NativeSelect>
+                  </Field>
+                ) : chosen && chosen.nom !== EMPLOYEES_COMPANY ? (
+                  <Field id="dp-succursale" label={`Succursale ${chosen.nom}`}>
+                    <Input id="dp-succursale" value={DIRECTION_GENERALE} readOnly disabled />
+                  </Field>
+                ) : null}
+                {chosen && chosen.nom !== EMPLOYEES_COMPANY ? (
+                  <Field id="dp-agence" label="Agence (obligatoire)">
+                    <Input id="dp-agence" value={refund.agence} disabled={!canEdit} onChange={(event) => setRefund((current) => ({ ...current, agence: event.target.value }))} />
                   </Field>
                 ) : null}
                 {isAdmin && canEdit ? (
@@ -404,7 +414,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
               beneficiaire: values.beneficiaire.toUpperCase(),
               adresse: values.adresse,
               montant: Number.isFinite(amount) ? amount : 0,
-              nature: operator && telecom.periode ? natureWithMonths(values.nature, telecom) : refund.on ? (refund.compagnie ? refundNature({ compagnie: refund.compagnie, succursale: refund.succursale }) : `${REFUND_NATURE} client`) : values.nature,
+              nature: operator && telecom.periode ? natureWithMonths(values.nature, telecom) : refund.on ? (refund.compagnie ? refundNature({ compagnie: refund.compagnie, succursale: refund.compagnie === EMPLOYEES_COMPANY || chosen?.succursales.length ? refund.succursale : DIRECTION_GENERALE, agence: refund.agence.trim() }) : `${REFUND_NATURE} client`) : values.nature,
               mode: values.mode,
               produit: values.produit,
               pieces: values.pieces.split("\n").map((line) => line.trim()).filter(Boolean),

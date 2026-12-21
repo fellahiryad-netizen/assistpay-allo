@@ -63,7 +63,7 @@ export interface SupplierPlan {
   errors: string[];
 }
 
-type Field = "benef" | "facture" | "dateDoc" | "montant" | "produit" | "categorie" | "nature" | "mode" | "cheque" | "banque" | "datePay" | "groupe" | "adresse" | "objet" | "rib" | "compagnie" | "succursale";
+type Field = "benef" | "facture" | "dateDoc" | "montant" | "produit" | "categorie" | "nature" | "mode" | "cheque" | "banque" | "datePay" | "groupe" | "adresse" | "objet" | "rib" | "compagnie" | "succursale" | "agence";
 
 const COLUMNS: ReadonlyArray<readonly [Field, readonly string[]]> = [
   ["benef", ["NOM & PRENOM / RAISON SOCIALE", "NOM & PRENOM", "NOM ET PRENOM / RAISON SOCIALE", "NOM ET PRENOM", "NOM PRENOM", "RAISON SOCIALE", "BENEFICIAIRE", "FOURNISSEUR"]],
@@ -80,8 +80,9 @@ const COLUMNS: ReadonlyArray<readonly [Field, readonly string[]]> = [
   ["groupe", ["DP COMMUNE", "GROUPE DP", "GROUPE"]],
   ["adresse", ["ADRESSE / WILAYA", "ADRESSE", "WILAYA"]],
   ["objet", ["OBJET", "OBSERVATION"]],
-  ["compagnie", ["COMPAGNIE", "COMPAGNIE D ASSURANCE", "COMPAGNIE DASSURANCE", "AGENCE"]],
+  ["compagnie", ["COMPAGNIE", "COMPAGNIE D ASSURANCE", "COMPAGNIE DASSURANCE"]],
   ["succursale", ["SUCCURSALE"]],
+  ["agence", ["AGENCE"]],
   ["rib", ["RIB", "N° RIB", "N RIB", "RIB BANCAIRE", "COMPTE BANCAIRE"]],
 ];
 
@@ -159,7 +160,8 @@ export function supplierTemplate(): Uint8Array {
     "Type de prestataire *",
     "Type de règlement *",
     "Compagnie (si remboursement)",
-    "Succursale (si remboursement CAAT ou CAAR)",
+    "Succursale (si remboursement ; GAM et TRUST : Direction générale)",
+    "Agence (obligatoire si remboursement)",
     "Objet (facultatif)",
     "DP commune (facultatif)",
     "RIB (facultatif, 20 chiffres)",
@@ -168,12 +170,12 @@ export function supplierTemplate(): Uint8Array {
   return writeWorkbook([
     {
       name: "Factures fournisseurs",
-      widths: [32, 22, 14, 18, 21, 18, 22, 26, 34, 16, 26, 20],
+      widths: [32, 22, 14, 18, 21, 18, 22, 30, 26, 34, 16, 26, 20],
       rows: [
         ["ALLO ASSISTANCE – Recensement des factures fournisseurs déposées"],
-        ["Une ligne = une facture. Remplir à partir de la ligne 5 ; la ligne 4 (EXEMPLE) est ignorée. Type de prestataire : Assistance routière, BDG, Tiers payant, Autre ou Remboursement. Type de règlement : Virement ou Chèque. Remboursement : remplir aussi Compagnie (CAAT, CAAR, GAM, TRUST…) et, pour CAAT et CAAR seulement, Succursale."],
+        ["Une ligne = une facture. Remplir à partir de la ligne 5 ; la ligne 4 (EXEMPLE) est ignorée. Type de prestataire : Assistance routière, BDG, Tiers payant, Autre ou Remboursement. Type de règlement : Virement ou Chèque. Remboursement : remplir aussi Compagnie (CAAT, CAAR, GAM, TRUST…), Succursale (GAM et TRUST : Direction générale) et Agence."],
         header,
-        ["EXEMPLE – SARL SOS GLASS", "FACT 013/2026", "11/07/2026", 2215720.5, "BDG", "Virement", "", "", "Sinistre BDG juin 2026", "", "00100291020000092343", "ALGER"],
+        ["EXEMPLE – SARL SOS GLASS", "FACT 013/2026", "11/07/2026", 2215720.5, "BDG", "Virement", "", "", "", "Sinistre BDG juin 2026", "", "00100291020000092343", "ALGER"],
       ],
     },
     {
@@ -185,8 +187,8 @@ export function supplierTemplate(): Uint8Array {
         ["Le n° de chèque se saisit plus tard dans le suivi (« Marquer réglé ») quand la comptabilité remet le chèque."],
         ["DP commune : le même code sur plusieurs factures d'un même bénéficiaire regroupe ces factures dans une seule demande de paiement."],
         ["Les factures déjà enregistrées (même bénéficiaire, même montant, même n°) sont ignorées."],
-        ["Remboursement client : choisir « Remboursement » dans Type de prestataire, puis remplir Compagnie et, pour CAAT et CAAR, Succursale. La demande de paiement est alors créée complète (nature « Remboursement client – compagnie – succursale ») et classée dans l'extraction des remboursements : rien à ressaisir."],
-        ["GAM et TRUST n'ont pas de succursale : laisser la colonne Succursale vide. Pour CAAT : Alger I, Alger II, Alger III, Annaba, Constantine, Oran, Sétif, Sud, Tlemcen. Pour CAAR : Chéraga, Bouzaréah, Constantine, Annaba, Oran."],
+        ["Remboursement client : choisir « Remboursement » dans Type de prestataire, puis remplir Compagnie, Succursale et Agence (les trois sont obligatoires). La demande de paiement est alors créée complète (nature « Remboursement client – compagnie – succursale – agence ») et classée dans l'extraction des remboursements : rien à ressaisir."],
+        ["GAM et TRUST : la succursale est la Direction générale (laisser vide ou écrire Direction générale), mais l'agence reste obligatoire. Pour CAAT : Alger I, Alger II, Alger III, Annaba, Constantine, Oran, Sétif, Sud, Tlemcen. Pour CAAR : Chéraga, Bouzaréah, Constantine, Annaba, Oran."],
       ],
     },
   ]);
@@ -248,7 +250,7 @@ async function buildPlan(actor: AuthUser, file: SupplierFile): Promise<ActionRes
     const isRefund = /REMBOURS/.test(upperPlain(typed)) || companyText !== "";
     let remboursement: RefundInfo | null = null;
     if (isRefund && cols.compagnie >= 0) {
-      const resolved = resolveRefund(companyText, clean(get(row, "succursale")), companies);
+      const resolved = resolveRefund(companyText, clean(get(row, "succursale")), companies, clean(get(row, "agence")));
       if (!resolved.ok) {
         errors.push(`Ligne ${line} : remboursement – ${resolved.error}`);
         return;
@@ -257,7 +259,7 @@ async function buildPlan(actor: AuthUser, file: SupplierFile): Promise<ActionRes
       nature = refundNature(resolved.info);
     } else if (isRefund) {
       // Ancien canevas sans colonnes Compagnie / Succursale : remboursement reconnu, à compléter dans la demande.
-      remboursement = { compagnie: "", succursale: "" };
+      remboursement = { compagnie: "", succursale: "", agence: "" };
     }
     if (isPayrollInvoice(categorie, `${nature} ${benef}`)) {
       errors.push(`Ligne ${line} : salaires / CNAS / G50 à saisir dans l'onglet RH`);
@@ -347,7 +349,7 @@ async function applySupplierImportCore(actor: AuthUser, file: SupplierFile): Pro
         extra: {
           factures: group.rows.map((item) => ({ n: item.facture, d: item.dateDoc })),
           ...(group.rows.find((item) => item.rib)?.rib ? { rib: group.rows.find((item) => item.rib)?.rib } : {}),
-          ...(refund ? { remboursement: { compagnie: refundInfo?.compagnie ?? "", succursale: refundInfo?.succursale ?? "" } } : {}),
+          ...(refund ? { remboursement: { compagnie: refundInfo?.compagnie ?? "", succursale: refundInfo?.succursale ?? "", agence: refundInfo?.agence ?? "" } } : {}),
           cree: { nom: actor.name, par: actor.id, le: new Date().toISOString() },
         } as Prisma.InputJsonObject,
       });

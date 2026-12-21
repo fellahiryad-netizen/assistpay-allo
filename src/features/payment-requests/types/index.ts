@@ -36,7 +36,7 @@ export interface PaymentRequestDTO {
   transferSent: string | null;
   createdBy: string;
   /** Rattachement d'un remboursement client (compagnie, succursale) ; null pour une autre nature de dépense. */
-  remboursement: { compagnie: string; succursale: string } | null;
+  remboursement: { compagnie: string; succursale: string; agence?: string } | null;
   /** Remboursement dont la compagnie (ou la succursale) reste à choisir : à signaler en rouge. */
   remboursementIncomplet: boolean;
   /** Mois payés d'une facture d'opérateur télécom ; null si non saisis ou si le bénéficiaire n'est pas un opérateur. */

@@ -21,16 +21,21 @@ export const DEFAULT_REFUND_COMPANIES: readonly RefundCompany[] = [
   { nom: EMPLOYEES_COMPANY, succursales: [] },
 ];
 
-/** Compagnie et succursale d'un remboursement. */
+/** Succursale des compagnies qui n'en ont pas (GAM, TRUST…) : leur siège. */
+export const DIRECTION_GENERALE = "Direction générale";
+
+/** Compagnie, succursale et agence d'un remboursement. */
 export interface RefundInfo {
   compagnie: string;
   succursale: string;
+  /** Agence du client remboursé (obligatoire sauf pour les remboursements aux employés ; absente des anciennes demandes). */
+  agence?: string;
 }
 
 /** Texte de la nature de dépense imprimé sur la demande. */
 export function refundNature(info: RefundInfo): string {
   if (info.compagnie === EMPLOYEES_COMPANY) return `${REFUND_NATURE} employé – ${EMPLOYEES_COMPANY}`;
-  return `${REFUND_NATURE} client – ${info.compagnie}${info.succursale ? ` – ${info.succursale}` : ""}`;
+  return `${REFUND_NATURE} client – ${info.compagnie}${info.succursale ? ` – ${info.succursale}` : ""}${info.agence ? ` – agence ${info.agence}` : ""}`;
 }
 
 /** Lit le rattachement d'un remboursement dans le JSON `extra` d'une demande ; null si ce n'est pas un remboursement. */
@@ -41,7 +46,8 @@ export function readRefund(extra: unknown): RefundInfo | null {
   const record = value as Record<string, unknown>;
   const compagnie = typeof record.compagnie === "string" ? record.compagnie.trim() : "";
   if (!compagnie) return null;
-  return { compagnie, succursale: typeof record.succursale === "string" ? record.succursale.trim() : "" };
+  const agence = typeof record.agence === "string" ? record.agence.trim() : "";
+  return { compagnie, succursale: typeof record.succursale === "string" ? record.succursale.trim() : "", ...(agence ? { agence } : {}) };
 }
 
 /** Nom de compagnie normalisé (majuscules, espaces simples). */
@@ -136,20 +142,24 @@ function branchKey(text: string): string {
 export type RefundResolution = { ok: true; info: RefundInfo } | { ok: false; error: string };
 
 /**
- * Rattache un remboursement à une compagnie et, pour CAAT et CAAR, à une succursale, d'après le texte saisi dans le canevas.
- * La compagnie est reconnue même écrite autrement (« GAM ASSURANCE », « caat ») ; la succursale est exigée seulement
- * pour les compagnies qui en ont (CAAT, CAAR) et ignorée pour les autres (GAM, TRUST…).
+ * Rattache un remboursement à une compagnie, une succursale et une agence, d'après le texte saisi dans le canevas.
+ * La compagnie est reconnue même écrite autrement (« GAM ASSURANCE », « caat »). CAAT et CAAR : succursale à choisir.
+ * Les compagnies sans succursale (GAM, TRUST…) sont rattachées à la « Direction générale ». L'agence est obligatoire,
+ * sauf pour les remboursements aux employés.
  */
-export function resolveRefund(companyText: string, branchText: string, companies: readonly RefundCompany[]): RefundResolution {
+export function resolveRefund(companyText: string, branchText: string, companies: readonly RefundCompany[], agenceText = ""): RefundResolution {
   const typed = plainKey(companyText);
   if (!typed) return { ok: false, error: `compagnie manquante (${companies.map((company) => company.nom).join(", ")})` };
   const byLength = [...companies].sort((a, b) => plainKey(b.nom).length - plainKey(a.nom).length);
   const company = byLength.find((entry) => plainKey(entry.nom) === typed) ?? byLength.find((entry) => typed.includes(plainKey(entry.nom))) ?? (typed.startsWith("EMPLOY") ? companies.find((entry) => entry.nom === EMPLOYEES_COMPANY) : undefined);
   if (!company) return { ok: false, error: `compagnie « ${companyText.trim()} » inconnue (${companies.map((entry) => entry.nom).join(", ")})` };
-  if (company.succursales.length === 0) return { ok: true, info: { compagnie: company.nom, succursale: "" } };
+  if (company.nom === EMPLOYEES_COMPANY) return { ok: true, info: { compagnie: company.nom, succursale: "" } };
+  const agence = agenceText.replace(/\s+/g, " ").trim();
+  if (!agence) return { ok: false, error: `agence manquante pour ${company.nom}` };
+  if (company.succursales.length === 0) return { ok: true, info: { compagnie: company.nom, succursale: DIRECTION_GENERALE, agence } };
   const wanted = branchKey(branchText);
   if (!wanted) return { ok: false, error: `succursale manquante pour ${company.nom} (${company.succursales.join(", ")})` };
   const branch = company.succursales.find((name) => branchKey(name) === wanted);
   if (!branch) return { ok: false, error: `succursale « ${branchText.trim()} » inconnue pour ${company.nom} (${company.succursales.join(", ")})` };
-  return { ok: true, info: { compagnie: company.nom, succursale: branch } };
+  return { ok: true, info: { compagnie: company.nom, succursale: branch, agence } };
 }

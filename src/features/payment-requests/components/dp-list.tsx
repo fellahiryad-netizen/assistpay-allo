@@ -91,7 +91,7 @@ export function DpList({ items, isAdmin = false }: Readonly<{ items: PaymentRequ
               <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{formatDA(request.montant)}</TableCell>
               <TableCell className="hidden whitespace-nowrap md:table-cell">
                 {request.produit || "—"}
-                {request.remboursement ? <span className="block text-xs font-medium">Remb. {request.remboursement.compagnie}{request.remboursement.succursale ? ` · ${request.remboursement.succursale}` : ""}</span> : null}
+                {request.remboursement ? <span className="block text-xs font-medium">Remb. {request.remboursement.compagnie}{request.remboursement.succursale ? ` · ${request.remboursement.succursale}` : ""}{request.remboursement.agence ? ` · ${request.remboursement.agence}` : ""}</span> : null}
                 <span className="block text-xs text-muted-foreground">{request.mode === "CHEQUE" ? "chèque" : request.mode ? "virement" : ""}</span>
               </TableCell>
               <TableCell>

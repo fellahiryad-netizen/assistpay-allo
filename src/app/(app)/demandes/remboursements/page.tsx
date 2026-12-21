@@ -158,6 +158,7 @@ export default async function RefundsPage({
                   <TableHead>Date</TableHead>
                   <TableHead>Compagnie</TableHead>
                   <TableHead>Succursale</TableHead>
+                  <TableHead>Agence</TableHead>
                   <TableHead>Bénéficiaire</TableHead>
                   <TableHead className="text-right">Montant</TableHead>
                 </TableRow>
@@ -173,6 +174,7 @@ export default async function RefundsPage({
                     <TableCell>{row.date ? formatDate(row.date) : "—"}</TableCell>
                     <TableCell>{row.compagnie}</TableCell>
                     <TableCell>{row.succursale || "—"}</TableCell>
+                    <TableCell>{row.agence || "—"}</TableCell>
                     <TableCell>{row.beneficiaire}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">{formatDA(row.montant)}</TableCell>
                   </TableRow>

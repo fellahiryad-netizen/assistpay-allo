@@ -34,7 +34,7 @@ export const dpUpdateSchema = z.object({
     .default(null),
   /** Remboursement client : compagnie d'assurance et, pour CAAT/CAAR, succursale. Absent pour une autre nature de dépense. */
   remboursement: z
-    .object({ compagnie: z.string().trim().min(1, "Choisissez la compagnie d'assurance.").max(60), succursale: z.string().trim().max(60).default("") })
+    .object({ compagnie: z.string().trim().min(1, "Choisissez la compagnie d'assurance.").max(60), succursale: z.string().trim().max(60).default(""), agence: z.string().trim().max(80).default("") })
     .nullable()
     .default(null),
   /** Trop-versé à déduire : dossiers à tort et motif. `montant` ci-dessus est alors le net à payer. Absent : aucune retenue. */

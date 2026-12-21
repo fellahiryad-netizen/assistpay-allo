@@ -14,7 +14,7 @@ import { checkTwins, settledInvoiceMessage } from "@/features/payment-requests/s
 import type { DpImportPlan, DpInvoiceOption, DpPaymentState, DpPrintableDTO, DpProduct, ImportedRequest, PaymentRequestDTO } from "@/features/payment-requests/types";
 import { getRefundCompanies } from "@/features/refunds/services/refund-service";
 import { AT_LINES, natureWithMonths, operatorOf, readDpMonths } from "@/features/telecom/lib/telecom";
-import { normalizeCompany, readRefund, requestDate, refundNature, refundStatus } from "@/features/refunds/lib/refunds";
+import { DIRECTION_GENERALE, EMPLOYEES_COMPANY, normalizeCompany, readRefund, requestDate, refundNature, refundStatus, type RefundInfo } from "@/features/refunds/lib/refunds";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { fromIsoDate, toIsoDate, todayIso } from "@/utils/dates";
@@ -245,7 +245,14 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
       const known = companies.find((company) => company.nom === compagnie);
       if (!known) return fail(`La compagnie « ${compagnie} » n'est pas dans la liste.`, "VALIDATION");
       if (known.succursales.length > 0 && !known.succursales.includes(input.remboursement.succursale)) return fail(`Choisissez la succursale ${known.nom}.`, "VALIDATION");
-      const info = { compagnie: known.nom, succursale: known.succursales.length > 0 ? input.remboursement.succursale : "" };
+      const agence = input.remboursement.agence.replace(/\s+/g, " ").trim();
+      const employees = known.nom === EMPLOYEES_COMPANY;
+      if (!employees && !agence) return fail("Indiquez l'agence du client remboursé.", "VALIDATION");
+      const info: RefundInfo = {
+        compagnie: known.nom,
+        succursale: employees ? "" : known.succursales.length > 0 ? input.remboursement.succursale : DIRECTION_GENERALE,
+        ...(employees ? {} : { agence }),
+      };
       extra.remboursement = info;
       nature = refundNature(info);
     } else {

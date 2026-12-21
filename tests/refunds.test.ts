@@ -77,17 +77,23 @@ describe("date d'établissement d'une ancienne demande", () => {
 describe("Remboursement lu dans le canevas fournisseurs (compagnie et succursale)", () => {
   const companies = DEFAULT_REFUND_COMPANIES;
 
-  it("reconnaît la compagnie même écrite autrement, sans succursale pour GAM et TRUST", () => {
-    expect(resolveRefund("gam assurance", "", companies)).toEqual({ ok: true, info: { compagnie: "GAM", succursale: "" } });
-    expect(resolveRefund("TRUST", "Alger", companies)).toEqual({ ok: true, info: { compagnie: "TRUST", succursale: "" } });
+  it("GAM et TRUST : succursale = Direction générale, agence obligatoire", () => {
+    expect(resolveRefund("gam assurance", "", companies, "Agence Kouba")).toEqual({ ok: true, info: { compagnie: "GAM", succursale: "Direction générale", agence: "Agence Kouba" } });
+    expect(resolveRefund("TRUST", "Alger", companies, "Hydra")).toEqual({ ok: true, info: { compagnie: "TRUST", succursale: "Direction générale", agence: "Hydra" } });
+    expect(resolveRefund("GAM", "", companies)).toMatchObject({ ok: false });
   });
 
-  it("exige la succursale pour CAAT et CAAR, et la reconnaît (Alger 1, ALGER I, accents)", () => {
-    expect(resolveRefund("CAAT", "alger 1", companies)).toEqual({ ok: true, info: { compagnie: "CAAT", succursale: "Alger I" } });
-    expect(resolveRefund("caat", "ALGER III", companies)).toEqual({ ok: true, info: { compagnie: "CAAT", succursale: "Alger III" } });
-    expect(resolveRefund("CAAR", "bouzareah", companies)).toEqual({ ok: true, info: { compagnie: "CAAR", succursale: "Bouzaréah" } });
-    expect(resolveRefund("CAAT", "", companies)).toMatchObject({ ok: false });
-    expect(resolveRefund("CAAR", "Sétif", companies)).toMatchObject({ ok: false });
+  it("exige la succursale et l'agence pour CAAT et CAAR, et reconnaît la succursale (Alger 1, ALGER I, accents)", () => {
+    expect(resolveRefund("CAAT", "alger 1", companies, "75705")).toEqual({ ok: true, info: { compagnie: "CAAT", succursale: "Alger I", agence: "75705" } });
+    expect(resolveRefund("caat", "ALGER III", companies, "X")).toEqual({ ok: true, info: { compagnie: "CAAT", succursale: "Alger III", agence: "X" } });
+    expect(resolveRefund("CAAR", "bouzareah", companies, "X")).toEqual({ ok: true, info: { compagnie: "CAAR", succursale: "Bouzaréah", agence: "X" } });
+    expect(resolveRefund("CAAT", "", companies, "X")).toMatchObject({ ok: false });
+    expect(resolveRefund("CAAR", "Sétif", companies, "X")).toMatchObject({ ok: false });
+    expect(resolveRefund("CAAR", "Annaba", companies)).toMatchObject({ ok: false });
+  });
+
+  it("la nature imprimée reprend compagnie, succursale et agence", () => {
+    expect(refundNature({ compagnie: "TRUST", succursale: "Direction générale", agence: "Hydra" })).toBe("Remboursement client – TRUST – Direction générale – agence Hydra");
   });
 
   it("refuse une compagnie manquante ou inconnue", () => {

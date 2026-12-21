@@ -85,6 +85,7 @@ export async function listRefunds(actor: AuthUser, filters: RefundFilters): Prom
         nature: request.nature,
         compagnie: info.compagnie,
         succursale: info.succursale,
+        agence: info.agence ?? "",
         statut: request.status === "a_valider" ? "À valider" : "Émise",
       });
     }
@@ -141,11 +142,11 @@ export async function refundsWorkbook(actor: AuthUser, filters: RefundFilters): 
       ],
     });
   }
-  const detailHeader = ["N° demande", "Date", "Compagnie", "Succursale", "Bénéficiaire", "Nature", "Montant (DA)", "État"];
-  const detail = (list: RefundRow[]): Array<Array<string | number>> => list.map((row) => [row.ref, row.date ? formatDate(row.date) : "", row.compagnie, row.succursale, row.beneficiaire, row.nature, row.montant, row.statut]);
+  const detailHeader = ["N° demande", "Date", "Compagnie", "Succursale", "Agence", "Bénéficiaire", "Nature", "Montant (DA)", "État"];
+  const detail = (list: RefundRow[]): Array<Array<string | number>> => list.map((row) => [row.ref, row.date ? formatDate(row.date) : "", row.compagnie, row.succursale, row.agence ?? "", row.beneficiaire, row.nature, row.montant, row.statut]);
   for (const company of summary.byCompany) {
     const list = rows.filter((row) => row.compagnie === company.label).sort((a, b) => a.succursale.localeCompare(b.succursale, "fr") || (a.date ?? "").localeCompare(b.date ?? ""));
-    sheets.push({ name: `Détail ${company.label}`, widths: [14, 12, 12, 18, 34, 40, 18, 12], moneyCols: [6], rows: [[`${company.label} — détail des remboursements`], [scope], [], detailHeader, ...detail(list), ["TOTAL", "", "", "", "", "", company.total, ""], [], [signature]] });
+    sheets.push({ name: `Détail ${company.label}`, widths: [14, 12, 12, 18, 22, 34, 40, 18, 12], moneyCols: [7], rows: [[`${company.label} — détail des remboursements`], [scope], [], detailHeader, ...detail(list), ["TOTAL", "", "", "", "", "", "", company.total, ""], [], [signature]] });
   }
   if (sheets.length === 1) sheets.push({ name: "Détail", rows: [detailHeader, ...detail(rows)] });
   const bytes = writeWorkbook(sheets, { author: actor.name, title: "Remboursements clients" });
