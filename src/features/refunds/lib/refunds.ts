@@ -144,8 +144,8 @@ export type RefundResolution = { ok: true; info: RefundInfo } | { ok: false; err
 /**
  * Rattache un remboursement à une compagnie, une succursale et une agence, d'après le texte saisi dans le canevas.
  * La compagnie est reconnue même écrite autrement (« GAM ASSURANCE », « caat »). CAAT et CAAR : succursale à choisir.
- * Les compagnies sans succursale (GAM, TRUST…) sont rattachées à la « Direction générale ». L'agence est obligatoire,
- * sauf pour les remboursements aux employés.
+ * Les compagnies sans succursale (GAM, TRUST…) sont rattachées à la « Direction générale ». L'agence est obligatoire pour CAAT et CAAR,
+ * facultative pour GAM et TRUST, sans objet pour les employés.
  */
 export function resolveRefund(companyText: string, branchText: string, companies: readonly RefundCompany[], agenceText = ""): RefundResolution {
   const typed = plainKey(companyText);
@@ -155,8 +155,9 @@ export function resolveRefund(companyText: string, branchText: string, companies
   if (!company) return { ok: false, error: `compagnie « ${companyText.trim()} » inconnue (${companies.map((entry) => entry.nom).join(", ")})` };
   if (company.nom === EMPLOYEES_COMPANY) return { ok: true, info: { compagnie: company.nom, succursale: "" } };
   const agence = agenceText.replace(/\s+/g, " ").trim();
+  // Compagnie sans succursale (GAM, TRUST…) : rattachée à la Direction générale, agence facultative.
+  if (company.succursales.length === 0) return { ok: true, info: { compagnie: company.nom, succursale: DIRECTION_GENERALE, ...(agence ? { agence } : {}) } };
   if (!agence) return { ok: false, error: `agence manquante pour ${company.nom}` };
-  if (company.succursales.length === 0) return { ok: true, info: { compagnie: company.nom, succursale: DIRECTION_GENERALE, agence } };
   const wanted = branchKey(branchText);
   if (!wanted) return { ok: false, error: `succursale manquante pour ${company.nom} (${company.succursales.join(", ")})` };
   const branch = company.succursales.find((name) => branchKey(name) === wanted);

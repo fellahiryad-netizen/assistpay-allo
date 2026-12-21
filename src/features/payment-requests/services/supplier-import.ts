@@ -161,7 +161,7 @@ export function supplierTemplate(): Uint8Array {
     "Type de règlement *",
     "Compagnie (si remboursement)",
     "Succursale (si remboursement ; GAM et TRUST : Direction générale)",
-    "Agence (obligatoire si remboursement)",
+    "Agence (obligatoire si remboursement CAAT ou CAAR)",
     "Objet (facultatif)",
     "DP commune (facultatif)",
     "RIB (facultatif, 20 chiffres)",
@@ -173,7 +173,7 @@ export function supplierTemplate(): Uint8Array {
       widths: [32, 22, 14, 18, 21, 18, 22, 30, 26, 34, 16, 26, 20],
       rows: [
         ["ALLO ASSISTANCE – Recensement des factures fournisseurs déposées"],
-        ["Une ligne = une facture. Remplir à partir de la ligne 5 ; la ligne 4 (EXEMPLE) est ignorée. Type de prestataire : Assistance routière, BDG, Tiers payant, Autre ou Remboursement. Type de règlement : Virement ou Chèque. Remboursement : remplir aussi Compagnie (CAAT, CAAR, GAM, TRUST…), Succursale (GAM et TRUST : Direction générale) et Agence."],
+        ["Une ligne = une facture. Remplir à partir de la ligne 5 ; la ligne 4 (EXEMPLE) est ignorée. Type de prestataire : Assistance routière, BDG, Tiers payant, Autre ou Remboursement. Type de règlement : Virement ou Chèque. Remboursement : remplir aussi Compagnie (CAAT, CAAR, GAM, TRUST…), Succursale (GAM et TRUST : Direction générale, sans agence obligatoire) et Agence."],
         header,
         ["EXEMPLE – SARL SOS GLASS", "FACT 013/2026", "11/07/2026", 2215720.5, "BDG", "Virement", "", "", "", "Sinistre BDG juin 2026", "", "00100291020000092343", "ALGER"],
       ],
@@ -187,8 +187,8 @@ export function supplierTemplate(): Uint8Array {
         ["Le n° de chèque se saisit plus tard dans le suivi (« Marquer réglé ») quand la comptabilité remet le chèque."],
         ["DP commune : le même code sur plusieurs factures d'un même bénéficiaire regroupe ces factures dans une seule demande de paiement."],
         ["Les factures déjà enregistrées (même bénéficiaire, même montant, même n°) sont ignorées."],
-        ["Remboursement client : choisir « Remboursement » dans Type de prestataire, puis remplir Compagnie, Succursale et Agence (les trois sont obligatoires). La demande de paiement est alors créée complète (nature « Remboursement client – compagnie – succursale – agence ») et classée dans l'extraction des remboursements : rien à ressaisir."],
-        ["GAM et TRUST : la succursale est la Direction générale (laisser vide ou écrire Direction générale), mais l'agence reste obligatoire. Pour CAAT : Alger I, Alger II, Alger III, Annaba, Constantine, Oran, Sétif, Sud, Tlemcen. Pour CAAR : Chéraga, Bouzaréah, Constantine, Annaba, Oran."],
+        ["Remboursement client : choisir « Remboursement » dans Type de prestataire, puis remplir Compagnie, Succursale et Agence (Agence obligatoire pour CAAT et CAAR ; GAM et TRUST sont rattachées automatiquement à la Direction générale). La demande de paiement est alors créée complète (nature « Remboursement client – compagnie – succursale – agence ») et classée dans l'extraction des remboursements : rien à ressaisir."],
+        ["GAM et TRUST : la succursale est la Direction générale (laisser vide ou écrire Direction générale), l'agence est facultative. Pour CAAT : Alger I, Alger II, Alger III, Annaba, Constantine, Oran, Sétif, Sud, Tlemcen. Pour CAAR : Chéraga, Bouzaréah, Constantine, Annaba, Oran."],
       ],
     },
   ]);

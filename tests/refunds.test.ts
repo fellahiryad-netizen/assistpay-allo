@@ -77,10 +77,11 @@ describe("date d'établissement d'une ancienne demande", () => {
 describe("Remboursement lu dans le canevas fournisseurs (compagnie et succursale)", () => {
   const companies = DEFAULT_REFUND_COMPANIES;
 
-  it("GAM et TRUST : succursale = Direction générale, agence obligatoire", () => {
+  it("GAM et TRUST : succursale = Direction générale, agence facultative", () => {
     expect(resolveRefund("gam assurance", "", companies, "Agence Kouba")).toEqual({ ok: true, info: { compagnie: "GAM", succursale: "Direction générale", agence: "Agence Kouba" } });
     expect(resolveRefund("TRUST", "Alger", companies, "Hydra")).toEqual({ ok: true, info: { compagnie: "TRUST", succursale: "Direction générale", agence: "Hydra" } });
-    expect(resolveRefund("GAM", "", companies)).toMatchObject({ ok: false });
+    expect(resolveRefund("GAM", "", companies)).toEqual({ ok: true, info: { compagnie: "GAM", succursale: "Direction générale" } });
+    expect(resolveRefund("trust", "", companies)).toEqual({ ok: true, info: { compagnie: "TRUST", succursale: "Direction générale" } });
   });
 
   it("exige la succursale et l'agence pour CAAT et CAAR, et reconnaît la succursale (Alger 1, ALGER I, accents)", () => {

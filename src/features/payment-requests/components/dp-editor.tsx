@@ -228,7 +228,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
                   </Field>
                 ) : null}
                 {chosen && chosen.nom !== EMPLOYEES_COMPANY ? (
-                  <Field id="dp-agence" label="Agence (obligatoire)">
+                  <Field id="dp-agence" label={chosen.succursales.length > 0 ? "Agence (obligatoire)" : "Agence (facultatif)"}>
                     <Input id="dp-agence" value={refund.agence} disabled={!canEdit} onChange={(event) => setRefund((current) => ({ ...current, agence: event.target.value }))} />
                   </Field>
                 ) : null}

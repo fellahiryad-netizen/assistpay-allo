@@ -247,11 +247,11 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
       if (known.succursales.length > 0 && !known.succursales.includes(input.remboursement.succursale)) return fail(`Choisissez la succursale ${known.nom}.`, "VALIDATION");
       const agence = input.remboursement.agence.replace(/\s+/g, " ").trim();
       const employees = known.nom === EMPLOYEES_COMPANY;
-      if (!employees && !agence) return fail("Indiquez l'agence du client remboursé.", "VALIDATION");
+      if (!employees && known.succursales.length > 0 && !agence) return fail("Indiquez l'agence du client remboursé.", "VALIDATION");
       const info: RefundInfo = {
         compagnie: known.nom,
         succursale: employees ? "" : known.succursales.length > 0 ? input.remboursement.succursale : DIRECTION_GENERALE,
-        ...(employees ? {} : { agence }),
+        ...(employees || !agence ? {} : { agence }),
       };
       extra.remboursement = info;
       nature = refundNature(info);
