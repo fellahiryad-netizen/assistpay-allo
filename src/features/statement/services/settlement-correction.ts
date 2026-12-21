@@ -7,7 +7,7 @@ import { logAction } from "@/features/journal/services/journal-service";
 import { allocatePayment } from "@/features/statement/lib/allocate";
 import { fail, ok, type ActionResult } from "@/types";
 import { formatDA, formatDate } from "@/utils/format";
-import { nameSimilarity, sameBeneficiary } from "@/utils/text";
+import { sameBeneficiaryStrict } from "@/utils/text";
 
 /** Paiement déjà fait (ligne créée au rapprochement) alors que des factures du même prestataire restent « en attente ». */
 export interface SettlementCorrection {
@@ -46,7 +46,7 @@ async function findCorrections(): Promise<Found[]> {
     if (typeof created.extra.envoi !== "string" || !created.extra.envoi) continue;
     const envoi = typeof created.extra.envoi === "string" ? created.extra.envoi : "";
     if (!envoi || !created.tiers) continue;
-    const mine = pending.filter((invoice) => !used.has(invoice.id) && (nameSimilarity(invoice.tiers, created.tiers) >= 0.99 || sameBeneficiary(invoice.tiers, created.tiers)));
+    const mine = pending.filter((invoice) => !used.has(invoice.id) && sameBeneficiaryStrict(invoice.tiers, created.tiers));
     const split = allocatePayment(mine.map((invoice) => ({ id: invoice.id, remaining: remaining(invoice), dateFacture: invoice.dateFacture })), created.montant);
     if (split.allocations.length === 0) continue;
     for (const part of split.allocations) used.add(part.id);

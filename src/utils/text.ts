@@ -60,3 +60,23 @@ export function sameBeneficiary(a: string, b: string): boolean {
   if (firstA && firstA === wordsB[0] && firstA.length >= 5) return true;
   return wordsA.filter((word) => wordsB.includes(word)).length >= 2;
 }
+
+/**
+ * Même bénéficiaire, version stricte pour les opérations qui touchent à l'argent (affecter un virement déjà fait à une facture en attente).
+ * Deux noms sont les mêmes si tous les mots de l'un se retrouvent dans l'autre (au moins deux mots, ou noms identiques), ou si les dix
+ * premières lettres collées sont identiques (fautes de frappe en fin de nom). Un prénom ou un nom de famille en commun ne suffit pas :
+ * « SAKHRI AHMED » n'est pas « SAKHRI LARNANE MOHAMED », « EURL NABIL » n'est pas « MENELLA NABILA SOUAD ».
+ */
+export function sameBeneficiaryStrict(a: string, b: string): boolean {
+  const left = nameTokens(a);
+  const right = nameTokens(b);
+  if (left.length === 0 || right.length === 0) return false;
+  const setLeft = new Set(left);
+  const setRight = new Set(right);
+  const [small, large] = setLeft.size <= setRight.size ? [setLeft, setRight] : [setRight, setLeft];
+  const included = [...small].every((token) => large.has(token));
+  if (included && (small.size >= 2 || small.size === large.size)) return true;
+  const x = left.join("");
+  const y = right.join("");
+  return x.length >= 10 && y.length >= 10 && x.slice(0, 10) === y.slice(0, 10);
+}
