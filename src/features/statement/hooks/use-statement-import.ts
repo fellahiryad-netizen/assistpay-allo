@@ -120,9 +120,15 @@ export function useStatementImport(): UseStatementImport {
         setError(result.error);
         return;
       }
-      const done = new Set(selected.map((state) => state.proposal.line.key));
+      // Seules les propositions validées quittent la liste ; celles refusées restent, avec leur raison.
+      const done = new Set(result.data.validated);
       setProposals((current) => current.filter((state) => !done.has(state.proposal.line.key)));
       setMessage(`${result.data.invoices} règlement(s) enregistré(s) pour ${result.data.lines} paiement(s) du relevé. Les totaux sont à jour.`);
+      const { failures } = result.data;
+      const first = failures[0];
+      if (first) {
+        setError(`${failures.length} paiement(s) n'ont pas été validés et restent dans la liste. Premier motif : ${first.reason}`);
+      }
     });
   }
 

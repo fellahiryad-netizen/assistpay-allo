@@ -47,6 +47,7 @@ import { recordPayrollInHr } from "@/features/hr/services/hr-service";
 import { formatDA, formatDate } from "@/utils/format";
 import { missionPeople, namesMissionPerson } from "@/features/statement/lib/mission-people";
 import { upperPlain } from "@/utils/text";
+import { processEach } from "@/features/statement/lib/batch";
 
 const PAGE_SIZE = 50;
 
@@ -405,39 +406,61 @@ async function settleInvoice(
   return ok(`${invoice.legacyId}:${part}`);
 }
 
-/** Valide les propositions cochées : factures réglées à la date du relevé, lignes « rapprochées ». */
-export async function applyProposals(actor: AuthUser, input: ApplyProposalsInput): Promise<ActionResult<{ invoices: number; lines: number }>> {
+/** Résultat de la validation d'un lot de propositions. */
+export interface ApplyProposalsResult {
+  invoices: number;
+  lines: number;
+  /** Clés des lignes du relevé validées (y compris celles déjà validées avant). */
+  validated: string[];
+  /** Lignes refusées, avec la raison : elles restent à l'écran, les autres sont enregistrées. */
+  failures: Array<{ key: string; reason: string }>;
+}
+
+/**
+ * Valide les propositions cochées : factures réglées à la date du relevé, lignes « rapprochées ».
+ * Chaque proposition est traitée seule : un conflit sur l'une n'empêche pas les autres, et on peut relancer.
+ */
+export async function applyProposals(actor: AuthUser, input: ApplyProposalsInput): Promise<ActionResult<ApplyProposalsResult>> {
   const guard = guardEdit(actor);
   if (!guard.success) return guard;
   let invoices = 0;
   let lines = 0;
-  try {
-    for (const proposal of input.proposals) {
+  const outcome = await processEach(
+    input.proposals,
+    (proposal) => proposal.line.key,
+    async (proposal) => {
       const line = proposal.line;
-      if (!(await lineKeysValid([line]))) return fail("Une ligne du relevé a été modifiée : relancez l'analyse.", "VALIDATION");
+      if (!(await lineKeysValid([line]))) return "La ligne a été modifiée : relancez l'analyse.";
+      // Déjà validée (clic répété, ou lot relancé après une erreur) : on ne règle pas deux fois.
+      const known = await db.bankStatementLine.findUnique({ where: { legacyId: line.key }, select: { status: true } });
+      if (known?.status === "RAPPROCHE") return null;
       const payment: PaymentInfo = { date: line.date, mode: bankTypeToMode(line.type), numero: line.numero };
       const single = proposal.items.length === 1 ? proposal.items[0] : undefined;
-      const outcome = await db.$transaction(async (tx) => {
-        const refs: string[] = [];
-        for (const item of proposal.items) {
-          const partialAmount = single ? line.montant : undefined;
-          const settled = await settleInvoice(tx, actor, item.invoiceId, item.part, payment, partialAmount);
-          if (!settled.success) throw new Error(settled.error);
-          refs.push(settled.data);
-        }
-        return refs;
-      });
-      await upsertLine(line, "RAPPROCHE", outcome, actor);
-      invoices += outcome.length;
+      let failure: string | null = null;
+      const refs = await db
+        .$transaction(async (tx) => {
+          const done: string[] = [];
+          for (const item of proposal.items) {
+            const settled = await settleInvoice(tx, actor, item.invoiceId, item.part, payment, single ? line.montant : undefined);
+            if (!settled.success) throw new Error(settled.error);
+            done.push(settled.data);
+          }
+          return done;
+        })
+        .catch((error: unknown) => {
+          failure = error instanceof Error && error.message ? error.message : "La validation a échoué.";
+          return null;
+        });
+      if (failure !== null || refs === null) return failure ?? "La validation a échoué.";
+      await upsertLine(line, "RAPPROCHE", refs, actor);
+      invoices += refs.length;
       lines += 1;
-    }
-    await logAction(actor, "Rapprochement du relevé", `${lines} paiement(s) validé(s), ${invoices} facture(s) réglée(s)`);
-    return ok({ invoices, lines });
-  } catch (error) {
-    console.error("[releve] validation :", error);
-    const message = error instanceof Error && error.message ? error.message : "La validation a échoué.";
-    return fail(`${message} (${lines} paiement(s) déjà validé(s) avant l'erreur.)`, "CONFLICT");
-  }
+      return null;
+    },
+  );
+  for (const failure of outcome.failures) console.error("[releve] validation refusée :", failure.key, failure.reason);
+  if (lines > 0) await logAction(actor, "Rapprochement du relevé", `${lines} paiement(s) validé(s), ${invoices} facture(s) réglée(s)${outcome.failures.length ? `, ${outcome.failures.length} refusé(s)` : ""}`);
+  return ok({ invoices, lines, validated: outcome.done, failures: outcome.failures });
 }
 
 function motifOf(extra: Prisma.JsonValue): string {

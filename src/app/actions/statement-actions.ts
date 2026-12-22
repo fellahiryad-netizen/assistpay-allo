@@ -48,6 +48,7 @@ import {
 import {
   analyseStatement,
   applyProposals,
+  type ApplyProposalsResult,
   rejectProposals,
   assignCandidates,
   assignLine,
@@ -95,7 +96,7 @@ export async function analyseStatementAction(formData: FormData): Promise<Action
 }
 
 /** Validation des rapprochements cochés. */
-export async function applyProposalsAction(input: ApplyProposalsInput): Promise<ActionResult<{ invoices: number; lines: number }>> {
+export async function applyProposalsAction(input: ApplyProposalsInput): Promise<ActionResult<ApplyProposalsResult>> {
   const result = await runAction(applyProposalsSchema, input, applyProposals);
   if (result.success) refresh();
   return result;
