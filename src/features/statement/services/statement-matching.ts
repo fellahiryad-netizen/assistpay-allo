@@ -127,6 +127,12 @@ export function namesTiers(libelle: string, invoice: PayableInvoice): boolean {
     .some((word) => word.length >= 3 && text.includes(word));
 }
 
+/** Le libellé du relevé contient-il le numéro de la facture (au moins 4 caractères) ? */
+function citesNumero(libelle: string, invoice: PayableInvoice): boolean {
+  const numero = alnumKey(invoice.numero);
+  return numero.length >= 4 && upperPlain(libelle).replace(/[^A-Z0-9]/g, "").includes(numero);
+}
+
 function itemOf(option: PaymentOption): ProposalItem {
   const partLabel = option.part === "debours" ? " (débours)" : option.part === "frais" ? " (frais de gestion)" : "";
   const label = `${option.invoice.tiers || option.invoice.categorie}${option.invoice.numero ? ` · ${option.invoice.numero}` : ""}${partLabel}`;
@@ -228,8 +234,10 @@ function findRecorded(line: ParsedLine, recorded: PayableInvoice[], taken: Set<s
   // Le montant exact d'un règlement déjà enregistré, où qu'il soit (facture soldée, débours ou frais réglés seuls, acompte), sans limite de date :
   // la succursale du virement doit être celle de la facture.
   const lineBranch = bankBranch(line.libelle);
+  // Un décaissement ne se rattache à une facture déjà réglée que si le libellé cite son tiers ou son numéro : un montant rond identique ne prouve rien.
+  const proven = (invoice: PayableInvoice): boolean => line.sens !== "DEBIT" || namesTiers(line.libelle, invoice) || citesNumero(line.libelle, invoice);
   const exact = paidEntries(recorded.filter((invoice) => invoice.sens === line.sens))
-    .filter((entry) => Math.abs(entry.amount - line.montant) <= TOLERANCE && !taken.has(entry.invoice.id) && !taken.has(`${entry.invoice.id}:${entry.part}`) && !(entry.part === "tout" && partTaken(entry.invoice.id, taken)))
+    .filter((entry) => proven(entry.invoice) && Math.abs(entry.amount - line.montant) <= TOLERANCE && !taken.has(entry.invoice.id) && !taken.has(`${entry.invoice.id}:${entry.part}`) && !(entry.part === "tout" && partTaken(entry.invoice.id, taken)))
     .filter((entry) => inFamily(line.libelle, entry.invoice) && branchCompat(lineBranch, entry.invoice) !== "non")
     .sort(
       (a, b) =>
@@ -245,7 +253,7 @@ function findRecorded(line: ParsedLine, recorded: PayableInvoice[], taken: Set<s
     const groupId = grouped.extra.groupe.id;
     return whole(settled.filter((invoice) => invoice.extra.groupe?.id === groupId));
   }
-  const pool = settled.filter((invoice) => inFamily(line.libelle, invoice) && branchCompat(lineBranch, invoice) !== "non" && dayGap(invoice.dateOperation ?? line.date, line.date) <= 31);
+  const pool = settled.filter((invoice) => proven(invoice) && inFamily(line.libelle, invoice) && branchCompat(lineBranch, invoice) !== "non" && dayGap(invoice.dateOperation ?? line.date, line.date) <= 31);
   const single = pool
     .filter((invoice) => Math.abs(invoice.montant - line.montant) <= TOLERANCE)
     .sort((a, b) => dayGap(a.dateOperation ?? line.date, line.date) - dayGap(b.dateOperation ?? line.date, line.date))[0];
