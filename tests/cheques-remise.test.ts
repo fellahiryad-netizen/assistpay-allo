@@ -24,3 +24,25 @@ describe("chèque en remise", () => {
     expect(remiseForLine({ sens: "CREDIT", montant: 12000000, numero: "7992843", libelle: "" }, [remise])).toBeNull();
   });
 });
+
+describe("Règlement global à un fournisseur (sortie du relevé)", () => {
+  const cheque = { id: "d1", numero: "7228931", montant: 500000, invoiceIds: ["a", "b"], mode: "cheque" as const, sens: "DEBIT" as const };
+  const wire = { id: "d2", numero: "REF-1", montant: 250000, invoiceIds: ["c", "d"], mode: "virement" as const, sens: "DEBIT" as const };
+  const credit = { id: "c1", numero: "7992843", montant: 500000, invoiceIds: ["x"] };
+
+  it("reconnaît le chèque débité (même numéro et même montant)", () => {
+    expect(remiseForLine({ sens: "DEBIT", montant: 500000, numero: "7228931", libelle: "CHEQUE" }, [cheque, wire, credit])?.id).toBe("d1");
+    expect(remiseForLine({ sens: "DEBIT", montant: 499000, numero: "7228931", libelle: "" }, [cheque])).toBeNull();
+    expect(remiseForLine({ sens: "DEBIT", montant: 500000, numero: "1111111", libelle: "" }, [cheque])).toBeNull();
+  });
+
+  it("reconnaît le virement global par son montant, seulement s'il est unique", () => {
+    expect(remiseForLine({ sens: "DEBIT", montant: 250000, numero: "", libelle: "VIREMENT" }, [cheque, wire])?.id).toBe("d2");
+    expect(remiseForLine({ sens: "DEBIT", montant: 250000, numero: "", libelle: "" }, [wire, { ...wire, id: "d3" }])).toBeNull();
+  });
+
+  it("ne mélange pas encaissements et règlements fournisseurs", () => {
+    expect(remiseForLine({ sens: "CREDIT", montant: 500000, numero: "7228931", libelle: "" }, [cheque])).toBeNull();
+    expect(remiseForLine({ sens: "DEBIT", montant: 500000, numero: "7992843", libelle: "" }, [credit])).toBeNull();
+  });
+});

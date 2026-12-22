@@ -30,6 +30,8 @@ export interface ChequeRemise {
   payeur?: string;
   /** Découpage d'un virement global en plusieurs virements (le relevé peut montrer le global ou chacun d'eux). */
   lignes?: RemiseLigne[];
+  /** « DEBIT » : règlement global que NOUS faisons à un fournisseur (chèque remis ou virement), détecté sur une sortie du relevé. Absent : encaissement. */
+  sens?: "DEBIT";
 }
 
 /** Écart accepté entre le global d'un virement et la somme de ses factures (arrondis de la banque, au centime). */
@@ -64,6 +66,22 @@ export interface RemiseLite {
   invoiceIds: string[];
   mode?: "cheque" | "virement";
   lignes?: RemiseLigne[];
+  /** « DEBIT » : règlement global à un fournisseur (sortie du relevé). */
+  sens?: "DEBIT";
+}
+
+/**
+ * Règlement global à un fournisseur correspondant à une ligne de débit du relevé : chèque (même numéro, même montant à 0,50 DA près)
+ * ou virement (même montant, à condition qu'un seul règlement attendu corresponde).
+ */
+export function debitRemiseForLine(line: { sens: string; montant: number; numero: string; libelle: string }, remises: readonly RemiseLite[]): RemiseLite | null {
+  if (line.sens !== "DEBIT") return null;
+  const own = remises.filter((remise) => remise.sens === "DEBIT");
+  const lineKeys = new Set<string>([chequeNumberKey(line.numero), ...(line.libelle.match(/\d{5,}/g) ?? []).map(chequeNumberKey)].filter(Boolean));
+  const byCheque = own.find((remise) => remise.mode !== "virement" && Math.abs(remise.montant - line.montant) <= 0.5 && lineKeys.has(chequeNumberKey(remise.numero)));
+  if (byCheque) return byCheque;
+  const wires = own.filter((remise) => remise.mode === "virement" && Math.abs(remise.montant - line.montant) <= 0.5);
+  return wires.length === 1 ? (wires[0] ?? null) : null;
 }
 
 /**
@@ -71,11 +89,13 @@ export interface RemiseLite {
  * et même montant à 0,50 DA près. Sans numéro lisible, le montant seul ne suffit pas.
  */
 export function remiseForLine(line: { sens: string; montant: number; numero: string; libelle: string }, remises: readonly RemiseLite[]): RemiseLite | null {
+  if (line.sens === "DEBIT") return debitRemiseForLine(line, remises);
   if (line.sens !== "CREDIT") return null;
-  const wires = virementForLine(line.montant, remises);
+  const credits = remises.filter((remise) => remise.sens !== "DEBIT");
+  const wires = virementForLine(line.montant, credits);
   if (wires) return wires;
   const lineKeys = new Set<string>([chequeNumberKey(line.numero), ...(line.libelle.match(/\d{5,}/g) ?? []).map(chequeNumberKey)].filter(Boolean));
-  return remises.find((remise) => Math.abs(remise.montant - line.montant) <= 0.5 && lineKeys.has(chequeNumberKey(remise.numero))) ?? null;
+  return credits.find((remise) => Math.abs(remise.montant - line.montant) <= 0.5 && lineKeys.has(chequeNumberKey(remise.numero))) ?? null;
 }
 
 /**

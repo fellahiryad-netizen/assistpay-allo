@@ -6,7 +6,7 @@ import { runAction } from "@/app/actions/action-helpers";
 import { getCurrentUser } from "@/lib/auth";
 import type { BankTransferList } from "@/features/cheques/lib/bank-transfer-list";
 import { readBankTransferPdf } from "@/features/cheques/services/bank-pdf-service";
-import { cancelChequeRemise, createChequeRemise, createVirementRemise } from "@/features/cheques/services/cheque-remise-service";
+import { cancelChequeRemise, createChequeRemise, createSupplierSettlement, createVirementRemise } from "@/features/cheques/services/cheque-remise-service";
 import { fail, type ActionResult } from "@/types";
 
 const createSchema = z.object({
@@ -25,6 +25,15 @@ const virementSchema = z.object({
   lignes: z.array(z.object({ invoiceIds: z.array(z.string().min(1)).min(1).max(60) })).min(1, "Cochez au moins une facture.").max(30),
 });
 
+const settlementSchema = z.object({
+  mode: z.enum(["cheque", "virement"]),
+  numero: z.string().trim().min(1, "Saisissez le numéro du chèque ou la référence du virement.").max(40),
+  banque: z.string().trim().max(60).default(""),
+  montant: z.number().positive("Saisissez le montant global."),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide."),
+  invoiceIds: z.array(z.string().min(1)).min(1, "Cochez au moins une facture.").max(60),
+});
+
 function refresh(): void {
   revalidatePath("/creances");
   revalidatePath("/factures");
@@ -34,6 +43,13 @@ function refresh(): void {
 /** Met un chèque en remise : les factures cochées restent en attente jusqu'au rapprochement du relevé. */
 export async function createChequeRemiseAction(input: z.input<typeof createSchema>): Promise<ActionResult<{ id: string }>> {
   const result = await runAction(createSchema, input, createChequeRemise);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Règlement global à un fournisseur (un chèque ou un virement pour plusieurs factures) : détecté sur le relevé dès qu'il est débité. */
+export async function createSupplierSettlementAction(input: z.input<typeof settlementSchema>): Promise<ActionResult<{ id: string }>> {
+  const result = await runAction(settlementSchema, input, createSupplierSettlement);
   if (result.success) refresh();
   return result;
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { Briefcase, CheckCircle2, Trash2, X } from "lucide-react";
+import { Briefcase, CheckCircle2, Layers, Trash2, X } from "lucide-react";
+import { createSupplierSettlementAction } from "@/app/actions/cheque-actions";
 import { deleteInvoicesBulkAction, markInvoicesPaidBulkAction, transferToHrAction, type BulkReport } from "@/app/actions/invoice-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,6 +10,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MODE_LABELS, PAYMENT_MODE_KEYS, type PaymentModeKey } from "@/features/invoices/types";
+import { parseLooseAmount } from "@/utils/amounts";
 import { formatDA } from "@/utils/format";
 
 /** Propriétés de la barre d'actions de masse. */
@@ -19,6 +21,8 @@ export interface InvoiceBulkBarProps {
   payableIds: string[];
   /** Total des montants cochés. */
   total: number;
+  /** Total des seules factures en attente (celles du règlement global). */
+  payableTotal: number;
   today: string;
   /** Seuls les administrateurs peuvent transférer des lignes de paie vers l'onglet RH. */
   isAdmin?: boolean;
@@ -38,8 +42,9 @@ function summary(report: BulkReport, verb: string): string {
 }
 
 /** Barre fixe affichée quand des factures sont cochées : règlement groupé ou suppression groupée. */
-export function InvoiceBulkBar({ ids, payableIds, total, today, isAdmin = false, onClear }: Readonly<InvoiceBulkBarProps>): React.JSX.Element {
-  const [dialog, setDialog] = useState<"paid" | "delete" | null>(null);
+export function InvoiceBulkBar({ ids, payableIds, total, payableTotal, today, isAdmin = false, onClear }: Readonly<InvoiceBulkBarProps>): React.JSX.Element {
+  const [dialog, setDialog] = useState<"paid" | "delete" | "global" | null>(null);
+  const [globalMode, setGlobalMode] = useState<"cheque" | "virement">("cheque");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -58,6 +63,26 @@ export function InvoiceBulkBar({ ids, payableIds, total, today, isAdmin = false,
       if (!result.success) return setError(result.error);
       setDialog(null);
       setMessage(summary(result.data, "réglée(s)"));
+      onClear();
+    });
+  }
+
+  function submitGlobal(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError(null);
+    startTransition(async () => {
+      const result = await createSupplierSettlementAction({
+        mode: globalMode,
+        numero: String(form.get("numero") ?? ""),
+        banque: String(form.get("banque") ?? ""),
+        montant: parseLooseAmount(String(form.get("montant") ?? "")),
+        date: String(form.get("date") ?? ""),
+        invoiceIds: payableIds,
+      });
+      if (!result.success) return setError(result.error);
+      setDialog(null);
+      setMessage(`Règlement global enregistré pour ${payableIds.length} facture(s). Elles restent « à payer » : dès que le débit apparaît sur le relevé, il sera proposé pour toutes d'un seul coup.`);
       onClear();
     });
   }
@@ -103,6 +128,10 @@ export function InvoiceBulkBar({ ids, payableIds, total, today, isAdmin = false,
             <CheckCircle2 />
             Marquer réglées ({payableIds.length})
           </Button>
+          <Button type="button" size="sm" variant="outline" disabled={payableIds.length < 2 || pending} onClick={() => { setError(null); setDialog("global"); }}>
+            <Layers />
+            Règlement global ({payableIds.length})
+          </Button>
           {isAdmin ? (
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={transferHr}>
               <Briefcase />
@@ -119,6 +148,48 @@ export function InvoiceBulkBar({ ids, payableIds, total, today, isAdmin = false,
           </Button>
         </div>
       ) : null}
+
+      <Dialog open={dialog === "global"} onOpenChange={(open) => setDialog(open ? "global" : null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Règlement global de {payableIds.length} facture(s)</DialogTitle>
+            <DialogDescription>Un seul chèque ou un seul virement pour toutes les factures cochées. Elles restent « à payer » jusqu'à ce que le débit apparaisse sur le relevé : il sera alors reconnu et proposé pour toutes en une fois.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitGlobal} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field id="glob-mode" label="Mode de règlement">
+              <NativeSelect id="glob-mode" value={globalMode} onChange={(event) => setGlobalMode(event.target.value === "virement" ? "virement" : "cheque")}>
+                <option value="cheque">Chèque</option>
+                <option value="virement">Virement</option>
+              </NativeSelect>
+            </Field>
+            <Field id="glob-numero" label={globalMode === "cheque" ? "N° du chèque" : "Référence du virement"}>
+              <Input id="glob-numero" name="numero" required maxLength={40} />
+            </Field>
+            <Field id="glob-montant" label="Montant global (DA)" hint={`Somme des factures cochées : ${formatDA(payableTotal)}`}>
+              <Input id="glob-montant" name="montant" inputMode="decimal" required defaultValue={String(payableTotal).replace(".", ",")} />
+            </Field>
+            <Field id="glob-date" label={globalMode === "cheque" ? "Date de remise du chèque" : "Date du virement"}>
+              <Input id="glob-date" name="date" type="date" required defaultValue={today} />
+            </Field>
+            <Field id="glob-banque" label="Banque (facultatif)" className="sm:col-span-2">
+              <Input id="glob-banque" name="banque" maxLength={60} />
+            </Field>
+            {error ? (
+              <p role="alert" className="text-sm font-medium text-destructive sm:col-span-2">
+                {error}
+              </p>
+            ) : null}
+            <DialogFooter className="sm:col-span-2">
+              <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+                Annuler
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {pending ? "Enregistrement…" : "Enregistrer le règlement global"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={dialog === "paid"} onOpenChange={(open) => setDialog(open ? "paid" : null)}>
         <DialogContent>

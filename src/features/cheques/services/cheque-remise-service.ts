@@ -73,7 +73,7 @@ export async function listChequeRemises(actor: AuthUser): Promise<ActionResult<{
   const guard = requireAccess(actor, "FCLI");
   if (!guard.success) return guard;
   try {
-    const items = await load();
+    const items = (await load()).filter((item) => item.sens !== "DEBIT");
     const ids = [...new Set(items.flatMap((item) => item.invoiceIds))];
     const rows = ids.length ? await db.invoice.findMany({ where: { id: { in: ids } } }) : [];
     const remises = items.map((item): RemiseView => {
@@ -210,14 +210,65 @@ export async function createVirementRemise(actor: AuthUser, input: NewVirementIn
   }
 }
 
+/** Données d'un règlement global à un fournisseur (chèque remis ou virement) qui couvre plusieurs factures. */
+export interface NewSupplierSettlementInput {
+  mode: "cheque" | "virement";
+  /** Numéro du chèque (5 chiffres au moins) ou référence libre du virement. */
+  numero: string;
+  banque: string;
+  /** Montant global, en DA : doit égaler la somme des factures cochées. */
+  montant: number;
+  /** Date de remise du chèque ou d'ordre du virement (AAAA-MM-JJ). */
+  date: string;
+  invoiceIds: string[];
+}
+
+/**
+ * Enregistre un règlement global à un fournisseur : un chèque (ou un virement) pour plusieurs factures.
+ * Les factures restent en attente ; dès que le débit apparaît sur le relevé (même numéro de chèque et même montant, ou même montant pour un virement),
+ * le rapprochement propose toutes les factures du règlement d'un seul coup.
+ */
+export async function createSupplierSettlement(actor: AuthUser, input: NewSupplierSettlementInput): Promise<ActionResult<{ id: string }>> {
+  const guard = requireAccess(actor, "FFOUR", "EDIT");
+  if (!guard.success) return guard;
+  try {
+    if (input.mode === "cheque" && !chequeNumberKey(input.numero)) return fail("Le numéro du chèque doit comporter au moins 5 chiffres.", "VALIDATION");
+    const items = await load();
+    const key = chequeNumberKey(input.numero);
+    if (input.mode === "cheque" && items.some((item) => item.status === "remise" && item.sens === "DEBIT" && item.mode !== "virement" && chequeNumberKey(item.numero) === key)) return fail("Ce chèque est déjà enregistré pour un règlement global.", "CONFLICT");
+    const rows = await db.invoice.findMany({ where: { id: { in: input.invoiceIds } } });
+    if (rows.length !== new Set(input.invoiceIds).size) return fail("Une des factures est introuvable.", "NOT_FOUND");
+    const taken = new Set(items.filter((item) => item.status === "remise").flatMap((item) => item.invoiceIds));
+    const bad = rows.find((row) => row.sens !== "DEBIT" || row.status !== "EN_ATTENTE" || row.payroll || taken.has(row.id) || (readExtra(row.extra).paiements ?? []).length > 0);
+    if (bad) return fail(`La facture ${bad.numero || bad.tiers} n'est plus disponible (déjà réglée, déjà payée en partie ou déjà sur un autre règlement global).`, "CONFLICT");
+    const amounts = rows.map((row) => decimalToNumber(row.montant));
+    if (!remiseBalanced(input.montant, amounts)) {
+      const gap = remiseGap(input.montant, amounts);
+      return fail(`La somme des factures ne correspond pas au montant global : il ${gap > 0 ? "manque" : "y a en trop"} ${formatDA(Math.abs(gap))}.`, "VALIDATION");
+    }
+    const remise: ChequeRemise = { id: `cr-${crypto.randomUUID()}`, numero: input.numero.trim(), banque: input.banque.trim(), montant: input.montant, dateRemise: input.date, invoiceIds: rows.map((row) => row.id), status: "remise", by: actor.name, at: new Date().toISOString(), mode: input.mode, sens: "DEBIT" };
+    for (const row of rows) {
+      const extra = { ...extraObject(row.extra), chequeRemise: { id: remise.id, numero: remise.numero, banque: remise.banque, sens: "DEBIT" } } as Prisma.InputJsonObject;
+      await db.invoice.update({ where: { id: row.id }, data: { extra, updatedById: actor.id } });
+    }
+    await save([remise, ...items]);
+    await logAction(actor, input.mode === "cheque" ? "Règlement global par chèque enregistré" : "Règlement global par virement enregistré", `${input.mode === "cheque" ? "Chèque" : "Virement"} ${remise.numero} – ${formatDA(remise.montant)} – ${rows.length} facture(s) : ${rows.map((row) => `${row.tiers} ${row.numero}`.trim()).join(", ")}`);
+    return ok({ id: remise.id });
+  } catch (error) {
+    console.error("[cheques] règlement global impossible :", error);
+    return fail("Le règlement global n'a pas pu être enregistré.", "DATABASE");
+  }
+}
+
 /** Retire un chèque de la remise (chèque rejeté ou saisi par erreur) : ses factures redeviennent libres. */
 export async function cancelChequeRemise(actor: AuthUser, id: string): Promise<ActionResult<{ id: string }>> {
-  const guard = requireAccess(actor, "FCLI", "EDIT");
-  if (!guard.success) return guard;
   try {
     const items = await load();
     const remise = items.find((item) => item.id === id);
     if (!remise) return fail("Chèque introuvable.", "NOT_FOUND");
+    // Encaissement : accès aux factures clients ; règlement global à un fournisseur : accès aux factures fournisseurs.
+    const guard = requireAccess(actor, remise.sens === "DEBIT" ? "FFOUR" : "FCLI", "EDIT");
+    if (!guard.success) return guard;
     if (remise.status === "annule") return fail("Ce chèque est déjà retiré.", "CONFLICT");
     const rows = await db.invoice.findMany({ where: { id: { in: remise.invoiceIds } } });
     if (rows.length > 0 && rows.every((row) => row.status === "REGLE")) return fail("Ce chèque est déjà rapproché du relevé : ses factures sont réglées.", "CONFLICT");
@@ -239,5 +290,5 @@ export async function cancelChequeRemise(actor: AuthUser, id: string): Promise<A
 /** Chèques en remise encore en attente, pour le rapprochement du relevé (usage interne). */
 export async function loadActiveRemises(): Promise<RemiseLite[]> {
   const items = (await load()).filter((item) => item.status === "remise");
-  return items.map((item) => ({ id: item.id, numero: item.numero, montant: item.montant, invoiceIds: item.invoiceIds, mode: item.mode, lignes: item.lignes }));
+  return items.map((item) => ({ id: item.id, numero: item.numero, montant: item.montant, invoiceIds: item.invoiceIds, mode: item.mode, lignes: item.lignes, sens: item.sens }));
 }

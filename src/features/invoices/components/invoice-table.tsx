@@ -12,6 +12,7 @@ import { useOptimisticInvoices } from "@/features/invoices/hooks/use-optimistic-
 import type { MarkPaidInput } from "@/features/invoices/schemas";
 import type { InvoiceDTO, SensKey } from "@/features/invoices/types";
 import type { AvoirBadgeDTO } from "@/features/avoirs/types";
+import { round2 } from "@/utils/amounts";
 import { daysBetween } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
 
@@ -153,6 +154,7 @@ export function InvoiceTable({ items, canEdit, today, showSens, printable = {}, 
         ids={chosen.map((invoice) => invoice.id)}
         payableIds={chosen.filter((invoice) => invoice.status === "EN_ATTENTE").map((invoice) => invoice.id)}
         total={chosen.reduce((sum, invoice) => sum + invoice.montant, 0)}
+        payableTotal={round2(chosen.filter((invoice) => invoice.status === "EN_ATTENTE").reduce((sum, invoice) => sum + invoice.montant, 0))}
         today={today}
         isAdmin={isAdmin}
         onClear={() => setSelected(new Set())}
