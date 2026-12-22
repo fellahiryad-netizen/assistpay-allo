@@ -82,7 +82,8 @@ export interface StatementAnalysis {
   recorded: RecordedMatch[];
   todo: ParsedLine[];
   alreadyImported: number;
-  bankFees: { count: number; amount: number };
+  /** Frais bancaires du fichier : nombre, total, et nombre de frais nouvellement enregistrés dans la rubrique « Frais bancaires ». */
+  bankFees: { count: number; amount: number; stored: number };
   payrollLines: number;
   /** Lignes jamais vues (clés distinctes absentes de la base) et lignes identiques regroupées sous une même clé (même date, sens, montant et libellé). */
   freshness?: { brandNew: number; grouped: number };
@@ -130,4 +131,13 @@ export interface AssignCandidate {
   exact: boolean;
   /** Règlement déjà enregistré dans le suivi : on relie seulement la ligne, la facture ne change pas. */
   paid: boolean;
+}
+
+/** Un frais bancaire enregistré (rubrique « Frais bancaires »). */
+export interface BankFeeDTO {
+  id: string;
+  date: string;
+  libelle: string;
+  montant: number;
+  numero: string;
 }

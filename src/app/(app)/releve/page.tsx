@@ -10,9 +10,11 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { getInvoiceFilterOptions } from "@/features/invoices/services/invoice-service";
 import { StatementImporter } from "@/features/statement/components/statement-importer";
 import { MultiAssignPanel } from "@/features/statement/components/multi-assign-panel";
+import { BankFeesPanel } from "@/features/statement/components/bank-fees-panel";
 import { StatementLines } from "@/features/statement/components/statement-lines";
 import { statementQuerySchema, type StatementQuery } from "@/features/statement/schemas";
-import { listStatementLines } from "@/features/statement/services/statement-service";
+import { listBankFees, listStatementLines } from "@/features/statement/services/statement-service";
+import { todayIso } from "@/utils/dates";
 import { STATEMENT_STATUS_KEYS, STATEMENT_STATUS_LABELS } from "@/features/statement/types";
 
 export const metadata: Metadata = { title: "Relevé bancaire" };
@@ -56,12 +58,15 @@ export default async function StatementPage({ searchParams }: Readonly<{ searchP
     );
   }
   const data = result.data;
+  const yearRaw = Number(first(raw.annee));
+  const fees = tab === "frais" ? await listBankFees(user, Number.isInteger(yearRaw) && yearRaw > 2000 && yearRaw < 2100 ? yearRaw : Number(todayIso().slice(0, 4))) : null;
   const todoCount = data.counts.A_TRAITER ?? 0;
   const tabs = [
     ...(data.canEdit ? [{ href: "/releve?onglet=importer", label: "Importer et rapprocher", active: tab === "importer" }] : []),
     { href: "/releve?onglet=a-traiter", label: "À traiter", active: tab === "a-traiter", count: todoCount },
     { href: "/releve?onglet=historique", label: "Historique", active: tab === "historique" },
     { href: "/releve?onglet=cumules", label: "Montants cumulés", active: tab === "cumules" },
+    { href: "/releve?onglet=frais", label: "Frais bancaires", active: tab === "frais" },
   ];
   const categories = options.success ? options.data.categories : [];
 
@@ -95,6 +100,13 @@ export default async function StatementPage({ searchParams }: Readonly<{ searchP
             <StatementLines lines={data.items} canEdit={data.canEdit} categories={categories} />
             <Pagination page={data.page} pageCount={data.pageCount} hrefFor={(page) => `/releve?onglet=cumules&page=${page}`} />
           </>
+        )
+      ) : null}
+      {tab === "frais" ? (
+        fees && fees.success ? (
+          <BankFeesPanel year={fees.data.year} years={fees.data.years} items={fees.data.items} summary={fees.data.summary} />
+        ) : (
+          <StateMessage kind="error" title="Frais bancaires indisponibles" message={fees && !fees.success ? fees.error : "Chargement impossible."} />
         )
       ) : null}
       {tab === "historique" ? (

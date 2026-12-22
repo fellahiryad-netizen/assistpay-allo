@@ -37,6 +37,8 @@ vi.mock("@/lib/db", () => ({
       },
     },
     bankStatementLine: {
+      /** Enregistrement des frais bancaires du fichier (rubrique « Frais bancaires ») : sans effet sur les lignes suivies ici. */
+      createMany: async ({ data }: { data: unknown[] }) => ({ count: data.length }),
       findMany: async ({ where }: { where: { legacyId?: { in: string[] } } }) => (where.legacyId ? where.legacyId.in.filter((key) => lines.has(key)).map((key) => ({ legacyId: key, status: lines.get(key)?.status })) : []),
       upsert: async ({ where, create, update }: { where: { legacyId: string }; create: Record<string, unknown>; update: Record<string, unknown> }) => {
         hooks.upserts += 1;

@@ -138,7 +138,7 @@ export function StatementImporter(): React.JSX.Element {
           </div>
           {state.analysis.bankFees.count ? (
             <Notice tone="info">
-              {state.analysis.bankFees.count} frais bancaires (commissions, TVA, Swift) écartés : {formatDA(state.analysis.bankFees.amount)} au total.
+              {state.analysis.bankFees.count} frais bancaires (commissions, TVA, Swift) : {formatDA(state.analysis.bankFees.amount)} au total, classés dans la rubrique « Frais bancaires »{state.analysis.bankFees.stored ? ` (${state.analysis.bankFees.stored} nouveau${state.analysis.bankFees.stored > 1 ? "x" : ""})` : " (déjà tous enregistrés)"}.
             </Notice>
           ) : null}
           {state.analysis.payrollLines ? (

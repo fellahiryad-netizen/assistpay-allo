@@ -30,6 +30,7 @@ import {
 } from "@/features/statement/services/statement-parser";
 import type {
   AssignCandidate,
+  BankFeeDTO,
   BankPaymentType,
   ColumnMapping,
   ParsedLine,
@@ -48,6 +49,7 @@ import { formatDA, formatDate } from "@/utils/format";
 import { missionPeople, namesMissionPerson } from "@/features/statement/lib/mission-people";
 import { upperPlain } from "@/utils/text";
 import { processEach } from "@/features/statement/lib/batch";
+import { feesToStore, summariseFees } from "@/features/statement/lib/bank-fees";
 
 const PAGE_SIZE = 50;
 
@@ -203,6 +205,7 @@ async function analyseParsed(actor: AuthUser, all: ParsedLine[]): Promise<Action
   try {
     const fees = all.filter((line) => line.sens === "DEBIT" && BANK_FEE_PATTERN.test(upperPlain(line.libelle)));
     const keptRaw = all.filter((line) => !fees.includes(line));
+    const storedFees = await storeBankFees(actor, fees);
     // La clé d'une ligne dépend de son libellé : un export plus détaillé ne doit pas recréer des lignes déjà classées.
     const sameDays = await db.bankStatementLine.findMany({
       where: { date: { in: [...new Set(keptRaw.map((line) => line.date))].flatMap((day) => fromIsoDate(day) ?? []) } },
@@ -318,13 +321,60 @@ async function analyseParsed(actor: AuthUser, all: ParsedLine[]): Promise<Action
       recorded: [...result.recorded.map(({ line, labels }) => ({ line, labels })), ...hrRecorded],
       todo: [...result.todo, ...hrTodo],
       alreadyImported,
-      bankFees: { count: fees.length, amount: round2(fees.reduce((sum, line) => sum + line.montant, 0)) },
+      bankFees: { count: fees.length, amount: round2(fees.reduce((sum, line) => sum + line.montant, 0)), stored: storedFees },
       payrollLines: payrollLines.length,
       freshness: { brandNew, grouped: kept.length - distinctKeys.size },
     });
   } catch (error) {
     console.error("[releve] analyse :", error);
     return fail("L'analyse du relevé a échoué.", "DATABASE");
+  }
+}
+
+/**
+ * Enregistre les frais bancaires du fichier comme lignes « ignorées » (motif « Frais bancaires ») pour les retrouver dans la rubrique du même nom.
+ * Un frais déjà en base (même date, même montant) n'est pas recréé, même si la banque a changé son libellé. Renvoie le nombre de frais ajoutés.
+ */
+async function storeBankFees(actor: AuthUser, fees: ParsedLine[]): Promise<number> {
+  if (fees.length === 0) return 0;
+  const days = [...new Set(fees.map((line) => line.date))].flatMap((day) => fromIsoDate(day) ?? []);
+  const rows = await db.bankStatementLine.findMany({ where: { sens: "DEBIT", date: { in: days } }, select: { date: true, montant: true, libelle: true } });
+  const existing = rows.flatMap((row) => {
+    const day = toIsoDate(row.date);
+    return day && BANK_FEE_PATTERN.test(upperPlain(row.libelle)) ? [{ date: day, montant: decimalToNumber(row.montant) }] : [];
+  });
+  const toAdd = feesToStore(fees, existing);
+  if (toAdd.length === 0) return 0;
+  const stamp = { le: new Date().toISOString(), nom: actor.name, par: actor.id };
+  const created = await db.bankStatementLine.createMany({
+    skipDuplicates: true,
+    data: toAdd.flatMap((line) => {
+      const date = fromIsoDate(line.date);
+      return date
+        ? [{ legacyId: line.key, date, libelle: line.libelle, montant: line.montant, sens: line.sens, numero: line.numero, type: line.type, status: "IGNORE" as const, invoiceRefs: [], extra: { par: stamp, motifIgnore: "frais_bancaires", noteIgnore: "", ignoreePar: actor.name, ignoreeLe: stamp.le } }]
+        : [];
+    }),
+  });
+  return created.count;
+}
+
+/** Rubrique « Frais bancaires » : lignes ignorées au motif « Frais bancaires », avec totaux par mois, pour une année. */
+export async function listBankFees(actor: AuthUser, year: number): Promise<ActionResult<{ year: number; years: number[]; items: BankFeeDTO[]; summary: ReturnType<typeof summariseFees> }>> {
+  const guard = requireAccess(actor, "RELEVE");
+  if (!guard.success) return guard;
+  try {
+    const where: Prisma.BankStatementLineWhereInput = { status: "IGNORE", extra: { path: ["motifIgnore"], equals: "frais_bancaires" } };
+    const rows = await db.bankStatementLine.findMany({ where, orderBy: [{ date: "desc" }, { importedAt: "desc" }], select: { id: true, date: true, libelle: true, montant: true, numero: true } });
+    const all = rows.flatMap((row) => {
+      const date = toIsoDate(row.date);
+      return date ? [{ id: row.id, date, libelle: row.libelle, montant: decimalToNumber(row.montant), numero: row.numero }] : [];
+    });
+    const years = [...new Set(all.map((item) => Number(item.date.slice(0, 4))))].sort((a, b) => b - a);
+    const items = all.filter((item) => item.date.startsWith(String(year)));
+    return ok({ year, years, items, summary: summariseFees(items) });
+  } catch (error) {
+    console.error("[releve] frais bancaires :", error);
+    return fail("Les frais bancaires n'ont pas pu être chargés.", "DATABASE");
   }
 }
 
