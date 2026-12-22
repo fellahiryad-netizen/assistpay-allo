@@ -27,10 +27,12 @@ export interface HrEntryDialogProps {
   open?: boolean;
   /** Appelé quand la fenêtre demande à s'ouvrir ou se fermer (mode piloté). */
   onOpenChange?: (open: boolean) => void;
+  /** Nouvelle saisie : mois et nature proposés d'avance (ex. depuis une case à 0 de la synthèse mensuelle). */
+  defaults?: { mois?: string; nature?: string };
 }
 
 /** Nouvelle saisie ou modification d'une écriture RH (salaire, CNAS, G50, avance…). */
-export function HrEntryDialog({ entry, beneficiaries, today, triggerLabel = "Modifier", triggerAriaLabel, open: controlledOpen, onOpenChange }: Readonly<HrEntryDialogProps>): React.JSX.Element {
+export function HrEntryDialog({ entry, beneficiaries, today, triggerLabel = "Modifier", triggerAriaLabel, open: controlledOpen, onOpenChange, defaults }: Readonly<HrEntryDialogProps>): React.JSX.Element {
   const [innerOpen, setInnerOpen] = useState(false);
   const controlled = controlledOpen !== undefined;
   const open = controlled ? controlledOpen : innerOpen;
@@ -134,7 +136,7 @@ export function HrEntryDialog({ entry, beneficiaries, today, triggerLabel = "Mod
         </DialogHeader>
         <form onSubmit={submit} onChange={resetConfirmation} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field id="rh-nature" label="Nature">
-            <NativeSelect id="rh-nature" name="nature" defaultValue={entry?.nature ?? "Salaire"}>
+            <NativeSelect id="rh-nature" name="nature" defaultValue={entry?.nature ?? defaults?.nature ?? "Salaire"}>
               {HR_NATURES.map((nature) => (
                 <option key={nature}>{nature}</option>
               ))}
@@ -155,7 +157,7 @@ export function HrEntryDialog({ entry, beneficiaries, today, triggerLabel = "Mod
             </datalist>
           </Field>
           <Field id="rh-mois" label="Mois concerné">
-            <Input id="rh-mois" name="mois" type="month" defaultValue={entry?.mois || today.slice(0, 7)} required />
+            <Input id="rh-mois" name="mois" type="month" defaultValue={entry?.mois || defaults?.mois || today.slice(0, 7)} required />
           </Field>
           <Field id="rh-date" label="Date de paiement">
             <Input id="rh-date" name="date" type="date" defaultValue={entry ? (entry.date ?? "") : today} />

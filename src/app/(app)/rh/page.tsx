@@ -12,6 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { HrAnomalies } from "@/features/hr/components/hr-anomalies";
 import { HrAmountDetail } from "@/features/hr/components/hr-amount-detail";
+import { HrAddCell } from "@/features/hr/components/hr-add-cell";
 import { HrEntryDialog } from "@/features/hr/components/hr-entry-dialog";
 import { hrQuerySchema } from "@/features/hr/schemas";
 import { listHr } from "@/features/hr/services/hr-service";
@@ -23,6 +24,8 @@ import { formatDA, formatDate } from "@/utils/format";
 export const metadata: Metadata = { title: "RH (salaires)" };
 
 const GROUPS: HrGroup[] = ["sal", "cnas", "g50", "autre"];
+/** Nature proposée quand on ajoute une saisie depuis une case à 0 de la synthèse mensuelle. */
+const GROUP_DEFAULT_NATURE: Readonly<Record<HrGroup, string>> = { sal: "Salaire", cnas: "CNAS", g50: "G50", autre: "Avance sur salaire" };
 const sum = (totals: HrTotals): number => GROUPS.reduce((acc, group) => acc + totals[group], 0);
 const monthLabel = (key: string): string => (key ? `${MONTHS_FR[Number(key.slice(5)) - 1] ?? ""} ${key.slice(0, 4)}` : "Date non renseignée");
 
@@ -130,9 +133,13 @@ export default async function HrPage({
                 </TableCell>
                 {GROUPS.map((group) => (
                   <TableCell key={group} className="text-right tabular-nums">
-                    <Link href={link({ mois: month.key || "nd", groupe: group })} className="rounded px-1 hover:bg-primary/10 hover:text-primary hover:underline" title="Voir les écritures">
-                      {formatDA(month.totals[group])}
-                    </Link>
+                    {data.canEdit && month.key && month.totals[group] === 0 ? (
+                      <HrAddCell label={formatDA(month.totals[group])} mois={month.key} nature={GROUP_DEFAULT_NATURE[group]} beneficiaries={data.beneficiaries} today={today} />
+                    ) : (
+                      <Link href={link({ mois: month.key || "nd", groupe: group })} className="rounded px-1 hover:bg-primary/10 hover:text-primary hover:underline" title="Voir les écritures">
+                        {formatDA(month.totals[group])}
+                      </Link>
+                    )}
                   </TableCell>
                 ))}
                 <TableCell className="text-right font-semibold tabular-nums">
