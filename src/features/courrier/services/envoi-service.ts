@@ -2,8 +2,8 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireAccess, requireAdmin } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
-import { algiersDay, cancelEnvoiIn, createEnvoiIn, deleteEnvoiIn, ENVOI_EXPORT_HEADER, envoiKey, envoisToRows, filterEnvois, parseEnvoiYear, parseNumero, sortByNumeroDesc, updateEnvoiIn, type EnvoiChange } from "@/features/courrier/lib/envois";
-import type { EnvoiCancelInput, EnvoiCreateInput, EnvoiDeleteInput, EnvoiUpdateInput } from "@/features/courrier/schemas";
+import { addLinesIn, algiersDay, cancelEnvoiIn, createEnvoiIn, deleteEnvoiIn, ENVOI_EXPORT_HEADER, envoiKey, envoisToRows, filterEnvois, parseEnvoiYear, parseNumero, sortByNumeroDesc, updateEnvoiIn, type EnvoiChange } from "@/features/courrier/lib/envois";
+import type { EnvoiAddLinesInput, EnvoiCancelInput, EnvoiCreateInput, EnvoiDeleteInput, EnvoiUpdateInput } from "@/features/courrier/schemas";
 import { ENVOI_KEY_PREFIX, type Envoi, type EnvoiFilters, type EnvoiYear } from "@/features/courrier/types";
 import { logAction, type JournalTrace } from "@/features/journal/services/journal-service";
 import { writeTableWorkbook } from "@/lib/spreadsheet";
@@ -115,6 +115,24 @@ export async function updateEnvoi(actor: AuthUser, input: EnvoiUpdateInput): Pro
   } catch (error) {
     console.error("[courrier] modification du bordereau impossible :", error);
     return fail("Le bordereau n'a pas pu être modifié.", "DATABASE");
+  }
+}
+
+/** Ajoute une ou plusieurs succursales à un bordereau déjà établi (sans le refaire). Accès Partenaires en modification ; écrit dans le journal (avant et après). */
+export async function addEnvoiLines(actor: AuthUser, input: EnvoiAddLinesInput): Promise<ActionResult<Envoi>> {
+  const guard = requireAccess(actor, "PART", "EDIT");
+  if (!guard.success) return guard;
+  const parts = parseNumero(input.numero);
+  if (!parts) return fail("Numéro de bordereau invalide.", "VALIDATION");
+  try {
+    const result = await mutateYear(parts.year, (doc) => addLinesIn(doc, input.numero, input.lignes));
+    if (!result.success) return result;
+    const { before, after } = result.data;
+    await logAction(actor, "Succursale ajoutée à un bordereau d'envoi", `${after.numero} – ${input.lignes.map((line) => line.designation).join(", ")}`, false, { entity: "courrier-bordereau", entityId: after.numero, avant: values(before), apres: values(after) });
+    return ok(after);
+  } catch (error) {
+    console.error("[courrier] ajout au bordereau impossible :", error);
+    return fail("La succursale n'a pas pu être ajoutée au bordereau.", "DATABASE");
   }
 }
 

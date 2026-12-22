@@ -3,16 +3,18 @@
 import { useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { Printer } from "lucide-react";
-import { cancelEnvoiAction, deleteEnvoiAction, updateEnvoiAction } from "@/app/actions/envoi-actions";
+import { addEnvoiLinesAction, cancelEnvoiAction, deleteEnvoiAction, updateEnvoiAction } from "@/app/actions/envoi-actions";
 import { Notice } from "@/components/common/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { buildEditorLines } from "@/features/courrier/lib/bordereau";
 import { algiersDateTime } from "@/features/courrier/lib/envois";
 import { envoiCancelSchema, envoiUpdateSchema } from "@/features/courrier/schemas";
-import { ENVOI_STATUT_LABELS, type Envoi, type EnvoiStatut } from "@/features/courrier/types";
+import { ENVOI_STATUT_LABELS, type BranchAddress, type Envoi, type EnvoiStatut } from "@/features/courrier/types";
 import { formatDate } from "@/utils/format";
 
 /** Variante d'affichage d'un statut. */
@@ -26,26 +28,45 @@ export interface EnvoiDetailDialogProps {
   /** Administrateur : peut supprimer définitivement un bordereau. */
   isAdmin: boolean;
   today: string;
+  /** Fiches du carnet d'adresses : pour ajouter une succursale à un bordereau déjà établi. */
+  branches: BranchAddress[];
   onClose: () => void;
   onDone: (message: string) => void;
 }
 
 /** Détail d'un bordereau : toutes les lignes, modification (date de ramassage, ramasseur, remarque), réimpression à l'identique et annulation avec motif. */
-export function EnvoiDetailDialog({ envoi, canEdit, isAdmin, today, onClose, onDone }: Readonly<EnvoiDetailDialogProps>): React.JSX.Element {
+export function EnvoiDetailDialog({ envoi, canEdit, isAdmin, today, branches, onClose, onDone }: Readonly<EnvoiDetailDialogProps>): React.JSX.Element {
   return (
     <Dialog open={envoi !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-w-3xl">{envoi !== null ? <DetailBody key={envoi.numero} envoi={envoi} canEdit={canEdit} isAdmin={isAdmin} today={today} onClose={onClose} onDone={onDone} /> : null}</DialogContent>
+      <DialogContent className="max-w-3xl">{envoi !== null ? <DetailBody key={envoi.numero} envoi={envoi} canEdit={canEdit} isAdmin={isAdmin} today={today} branches={branches} onClose={onClose} onDone={onDone} /> : null}</DialogContent>
     </Dialog>
   );
 }
 
-function DetailBody({ envoi, canEdit, isAdmin, today, onClose, onDone }: Readonly<Omit<EnvoiDetailDialogProps, "envoi"> & { envoi: Envoi }>): React.JSX.Element {
+function DetailBody({ envoi, canEdit, isAdmin, today, branches, onClose, onDone }: Readonly<Omit<EnvoiDetailDialogProps, "envoi"> & { envoi: Envoi }>): React.JSX.Element {
   const locked = envoi.statut === "ANNULE";
   const [ramasseLe, setRamasseLe] = useState(envoi.ramasseLe);
   const [ramasseur, setRamasseur] = useState(envoi.ramasseur);
   const [remarque, setRemarque] = useState(envoi.remarque);
   const [lignes, setLignes] = useState(() => envoi.lignes.map((line) => ({ qnt: String(line.qnt), observation: line.observation })));
   const [motif, setMotif] = useState("");
+  const [toAdd, setToAdd] = useState("");
+  const onSheet = new Set(envoi.lignes.map((line) => line.brancheId).filter(Boolean));
+  const addable = branches.filter((branch) => !onSheet.has(branch.id)).sort((a, b) => a.compagnie.localeCompare(b.compagnie) || a.nom.localeCompare(b.nom, "fr", { numeric: true }));
+  const canAdd = canEdit && !locked && !envoi.ramasseLe;
+
+  function addBranch(): void {
+    const branch = branches.find((item) => item.id === toAdd);
+    if (!branch) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await addEnvoiLinesAction({ numero: envoi.numero, lignes: buildEditorLines([branch]) });
+      if (result.success) {
+        onDone(`${branch.nom} ajoutée au bordereau ${envoi.numero}.`);
+        onClose();
+      } else setError(result.error);
+    });
+  }
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -142,6 +163,23 @@ function DetailBody({ envoi, canEdit, isAdmin, today, onClose, onDone }: Readonl
           </tbody>
         </table>
       </div>
+      {canAdd ? (
+        <div className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-end">
+          <Field id="env-ajout" label="Ajouter une succursale à ce bordereau" hint="Le bordereau garde son numéro ; la succursale s'ajoute à la suite. Enregistrez d'abord vos modifications en cours." className="flex-1">
+            <NativeSelect id="env-ajout" value={toAdd} onChange={(event) => setToAdd(event.target.value)} disabled={pending}>
+              <option value="">Choisir une succursale…</option>
+              {addable.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.nom}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Button type="button" onClick={addBranch} disabled={pending || toAdd === ""}>
+            Ajouter
+          </Button>
+        </div>
+      ) : null}
       {locked ? (
         <Notice tone="warning">
           Annulé le {algiersDateTime(envoi.annuleLe)} par {envoi.annulePar || "—"}. Motif : {envoi.motifAnnulation || "—"}

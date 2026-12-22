@@ -159,6 +159,27 @@ export function updateEnvoiIn(doc: EnvoiYear, numero: string, patch: EnvoiPatch,
   return { ok: true, doc: { ...doc, items: doc.items.map((item) => (item.numero === numero ? after : item)) }, value: { before, after } };
 }
 
+/** Nombre maximal de lignes d'un bordereau (le même que dans le formulaire de création). */
+const MAX_LIGNES = 60;
+
+/**
+ * Ajoute des succursales (lignes) à un bordereau déjà établi, sans le refaire : le numéro et la date de création restent ceux du bordereau.
+ * Refusé si le bordereau est annulé ou déjà ramassé par EMS, si une succursale y figure déjà ou si le total dépasse 60 lignes.
+ */
+export function addLinesIn(doc: EnvoiYear, numero: string, added: readonly EnvoiLine[]): EnvoiChange<{ before: Envoi; after: Envoi }> {
+  const before = doc.items.find((item) => item.numero === numero);
+  if (!before) return refuse("Ce bordereau n'existe plus. Rechargez la page.", "NOT_FOUND");
+  if (before.statut === "ANNULE") return refuse("Ce bordereau est annulé : il ne peut plus être modifié.", "CONFLICT");
+  if (before.ramasseLe) return refuse("EMS a déjà ramassé ce bordereau : établissez un nouveau bordereau pour cette succursale.", "CONFLICT");
+  const taken = new Set(before.lignes.map((line) => (line.brancheId ? `id:${line.brancheId}` : `nom:${normalizeText(line.designation)}`)));
+  const duplicate = added.find((line) => taken.has(line.brancheId ? `id:${line.brancheId}` : `nom:${normalizeText(line.designation)}`));
+  if (duplicate) return refuse(`« ${duplicate.designation} » figure déjà sur ce bordereau.`, "CONFLICT");
+  if (before.lignes.length + added.length > MAX_LIGNES) return refuse(`Pas plus de ${MAX_LIGNES} lignes sur un bordereau.`, "VALIDATION");
+  const lignes = [...before.lignes, ...added];
+  const after: Envoi = { ...before, lignes, total: lignes.reduce((sum, line) => sum + line.qnt, 0) };
+  return { ok: true, doc: { ...doc, items: doc.items.map((item) => (item.numero === numero ? after : item)) }, value: { before, after } };
+}
+
 /** Annule un bordereau (motif obligatoire, conservé) ; il n'est jamais supprimé et son numéro n'est jamais réattribué. */
 export function cancelEnvoiIn(doc: EnvoiYear, numero: string, motif: string, par: string, instant: string): EnvoiChange<{ before: Envoi; after: Envoi }> {
   const before = doc.items.find((item) => item.numero === numero);

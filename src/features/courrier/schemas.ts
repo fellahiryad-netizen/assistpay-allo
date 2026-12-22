@@ -125,6 +125,16 @@ export const envoiUpdateSchema = z.object({
   /** Quantité de plis et observation de chaque ligne, dans l'ordre des lignes du bordereau (absent : lignes inchangées). */
   lignes: z.array(z.object({ qnt: envoiLineSchema.shape.qnt, observation: envoiLineSchema.shape.observation })).max(MAX_BORDEREAU_LINES).optional(),
 });
+/** Ajout de succursales à un bordereau déjà établi. */
+export const envoiAddLinesSchema = z.object({
+  numero: numeroSchema,
+  lignes: z.array(envoiLineSchema).min(1, "Choisissez au moins une succursale.").max(MAX_BORDEREAU_LINES, `Pas plus de ${MAX_BORDEREAU_LINES} lignes.`),
+});
+/** Ajout de succursales validé. */
+export type EnvoiAddLinesInput = z.infer<typeof envoiAddLinesSchema>;
+/** Ajout de succursales, tel que saisi. */
+export type EnvoiAddLinesValues = z.input<typeof envoiAddLinesSchema>;
+
 /** Modification validée. */
 export type EnvoiUpdateInput = z.infer<typeof envoiUpdateSchema>;
 

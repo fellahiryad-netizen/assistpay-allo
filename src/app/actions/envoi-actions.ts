@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { runAction } from "@/app/actions/action-helpers";
-import { envoiCancelSchema, envoiCreateSchema, envoiDeleteSchema, envoiUpdateSchema, type EnvoiCancelInput, type EnvoiCreateValues, type EnvoiDeleteInput, type EnvoiUpdateInput } from "@/features/courrier/schemas";
-import { cancelEnvoi, createEnvoi, deleteEnvoi, updateEnvoi } from "@/features/courrier/services/envoi-service";
+import { envoiAddLinesSchema, envoiCancelSchema, envoiCreateSchema, envoiDeleteSchema, envoiUpdateSchema, type EnvoiAddLinesValues, type EnvoiCancelInput, type EnvoiCreateValues, type EnvoiDeleteInput, type EnvoiUpdateInput } from "@/features/courrier/schemas";
+import { addEnvoiLines, cancelEnvoi, createEnvoi, deleteEnvoi, updateEnvoi } from "@/features/courrier/services/envoi-service";
 import type { Envoi } from "@/features/courrier/types";
 import type { ActionResult } from "@/types";
 
@@ -21,6 +21,13 @@ export async function createEnvoiAction(input: EnvoiCreateValues): Promise<Actio
 /** Modification de la date de ramassage, du ramasseur ou de la remarque d'un bordereau. */
 export async function updateEnvoiAction(input: EnvoiUpdateInput): Promise<ActionResult<Envoi>> {
   const result = await runAction(envoiUpdateSchema, input, updateEnvoi);
+  if (result.success) refresh();
+  return result;
+}
+
+/** Ajout de succursales à un bordereau déjà établi. */
+export async function addEnvoiLinesAction(input: EnvoiAddLinesValues): Promise<ActionResult<Envoi>> {
+  const result = await runAction(envoiAddLinesSchema, input, addEnvoiLines);
   if (result.success) refresh();
   return result;
 }

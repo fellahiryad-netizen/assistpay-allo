@@ -12,7 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EnvoiDetailDialog, STATUT_VARIANT } from "@/features/courrier/components/envoi-detail-dialog";
 import { algiersDateTime, EMPTY_FILTERS, ENVOI_SORTS, filterEnvois, paginate, sortEnvois, type EnvoiSort } from "@/features/courrier/lib/envois";
-import { COURRIER_COMPANIES, ENVOI_STATUTS, ENVOI_STATUT_LABELS, type Envoi, type EnvoiFilters } from "@/features/courrier/types";
+import { COURRIER_COMPANIES, ENVOI_STATUTS, ENVOI_STATUT_LABELS, type BranchAddress, type Envoi, type EnvoiFilters } from "@/features/courrier/types";
 import { cn } from "@/utils/cn";
 import { formatDate } from "@/utils/format";
 
@@ -20,6 +20,8 @@ import { formatDate } from "@/utils/format";
 export interface EnvoiHistoryProps {
   envois: Envoi[];
   canEdit: boolean;
+  /** Fiches du carnet d'adresses (ajout d'une succursale à un bordereau). */
+  branches: BranchAddress[];
   /** Administrateur : peut supprimer un bordereau. */
   isAdmin: boolean;
   /** Droit d'export Excel (bouton affiché seulement s'il est accordé). */
@@ -46,7 +48,7 @@ function shortDestinations(envoi: Envoi): string {
 }
 
 /** Historique des bordereaux : recherche, filtres, tri, pagination, date de ramassage modifiable en ligne, détail, export Excel. */
-export function EnvoiHistory({ envois, canEdit, isAdmin, canExport, today, initialFilters }: Readonly<EnvoiHistoryProps>): React.JSX.Element {
+export function EnvoiHistory({ envois, canEdit, branches, isAdmin, canExport, today, initialFilters }: Readonly<EnvoiHistoryProps>): React.JSX.Element {
   const [filters, setFilters] = useState<EnvoiFilters>(initialFilters);
   const [sort, setSort] = useState<EnvoiSort>("numero-desc");
   const [page, setPage] = useState(1);
@@ -256,7 +258,7 @@ export function EnvoiHistory({ envois, canEdit, isAdmin, canExport, today, initi
           </Button>
         </nav>
       ) : null}
-      <EnvoiDetailDialog envoi={opened} canEdit={canEdit} isAdmin={isAdmin} today={today} onClose={() => setDetail(null)} onDone={(text) => setFeedback({ tone: "success", text })} />
+      <EnvoiDetailDialog envoi={opened} canEdit={canEdit} branches={branches} isAdmin={isAdmin} today={today} onClose={() => setDetail(null)} onDone={(text) => setFeedback({ tone: "success", text })} />
     </>
   );
 }
