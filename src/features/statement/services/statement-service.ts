@@ -42,7 +42,8 @@ import { branchKey, partnerOfCategory, productOfCategory, sameBranch, type Partn
 import { branchLabel } from "@/features/invoices/services/branch";
 import { fail, ok, type ActionResult, type Paginated } from "@/types";
 import { round2 } from "@/utils/amounts";
-import { dayGap, fromIsoDate, shiftIsoDate, toIsoDate } from "@/utils/dates";
+import { dayGap, fromIsoDate, shiftIsoDate, todayIso, toIsoDate } from "@/utils/dates";
+import { recordPayrollInHr } from "@/features/hr/services/hr-service";
 import { formatDA, formatDate } from "@/utils/format";
 import { missionPeople, namesMissionPerson } from "@/features/statement/lib/mission-people";
 import { upperPlain } from "@/utils/text";
@@ -851,6 +852,31 @@ export async function createInvoiceFromLine(actor: AuthUser, input: CreateFromLi
     const hit = strongHrMatches([{ id: row.id, date: toIsoDate(row.date) ?? "", libelle: row.libelle, numero: row.numero, montant: decimalToNumber(row.montant), sens: row.sens }], entries).get(row.id);
     const existing = hrRows.find((entry) => entry.id === hit);
     if (existing) return fail(`Ce paiement est déjà enregistré dans l'onglet RH : ${existing.nature} ${existing.beneficiaire}, chèque ${existing.cheque}, ${formatDA(decimalToNumber(existing.montant))}. Relancez la revérification du relevé : la ligne sera classée « déjà enregistrée ».`, "CONFLICT");
+  }
+  if (payroll) {
+    // Salaire, prime, frais de mission, CNAS, G50… : jamais dans le suivi des fournisseurs. L'écriture est créée dans l'onglet RH (confidentiel)
+    // et la ligne du relevé y est rattachée (« déjà traité », lien « rh: »).
+    const date = toIsoDate(row.date) ?? todayIso();
+    const mode = bankTypeToMode(row.type);
+    const recorded = await recordPayrollInHr(actor, {
+      sens: row.sens,
+      categorie: input.categorie,
+      tiers: input.tiers,
+      libelle: input.libelle || row.libelle,
+      nature: input.nature,
+      montant: decimalToNumber(row.montant),
+      dateFacture: date,
+      dateOperation: date,
+      mode,
+      cheque: row.type === "CHEQUE" ? row.numero : "",
+      banque: "AGB",
+    });
+    if (!recorded.success) return recorded;
+    const entry = await db.hrEntry.findUnique({ where: { id: recorded.data.id } });
+    if (!entry) return fail("L'écriture RH est enregistrée, mais elle n'a pas pu être rattachée à la ligne du relevé.", "DATABASE");
+    await db.bankStatementLine.update({ where: { id: row.id }, data: { status: "DEJA", invoiceRefs: [`rh:${entry.legacyId}`] } });
+    await logAction(actor, "Relevé : paie enregistrée dans l'onglet RH", `${describeLine(row)} → ${input.tiers}`);
+    return ok({ invoiceId: recorded.data.id });
   }
   try {
     const legacyId = `rv-${crypto.randomUUID()}`;
