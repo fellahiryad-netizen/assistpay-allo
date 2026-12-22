@@ -1,5 +1,5 @@
 import { round2 } from "@/utils/amounts";
-import { sameBeneficiary, upperPlain } from "@/utils/text";
+import { sameBeneficiaryStrict, upperPlain } from "@/utils/text";
 
 /** Facture fournisseur en attente, réduite aux champs du contrôle. */
 export interface PendingCheckInvoice {
@@ -91,7 +91,7 @@ export function suspectPendingInvoices(pending: readonly PendingCheckInvoice[], 
 
   for (const done of settled) {
     if (done.montant <= 0) continue;
-    const mine = pending.filter((item) => !taken.has(item.id) && sameBeneficiary(item.tiers, done.tiers));
+    const mine = pending.filter((item) => !taken.has(item.id) && sameBeneficiaryStrict(item.tiers, done.tiers));
     if (mine.length === 0) continue;
     const group = subsetSum(mine, done.montant);
     if (!group) continue;
@@ -108,7 +108,7 @@ export function suspectPendingInvoices(pending: readonly PendingCheckInvoice[], 
 
   for (const item of pending) {
     if (taken.has(item.id) || item.montant <= 0) continue;
-    const lot = lots.find((entry) => Math.abs(entry.montant - item.montant) < EPSILON && (!item.date || entry.date >= item.date) && sameBeneficiary(entry.name, item.tiers));
+    const lot = lots.find((entry) => Math.abs(entry.montant - item.montant) < EPSILON && (!item.date || entry.date >= item.date) && sameBeneficiaryStrict(entry.name, item.tiers));
     if (lot) {
       taken.add(item.id);
       out.push({ kind: "lot", numeros: [item.numero], ids: [item.id], tiers: item.tiers, montant: round2(item.montant), detail: `Même montant payé à ce prestataire dans le lot ${lot.ref} (validé le ${lot.date}).` });

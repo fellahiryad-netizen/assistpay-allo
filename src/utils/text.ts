@@ -63,8 +63,8 @@ export function sameBeneficiary(a: string, b: string): boolean {
 
 /**
  * Même bénéficiaire, version stricte pour les opérations qui touchent à l'argent (affecter un virement déjà fait à une facture en attente).
- * Deux noms sont les mêmes si tous les mots de l'un se retrouvent dans l'autre (au moins deux mots, ou noms identiques), ou si les dix
- * premières lettres collées sont identiques (fautes de frappe en fin de nom). Un prénom ou un nom de famille en commun ne suffit pas :
+ * Deux noms sont les mêmes si tous les mots de l'un se retrouvent dans l'autre (au moins deux mots, ou noms identiques), ou s'ils ne
+ * diffèrent que d'une lettre sur un nom long (faute de frappe). Un prénom ou un nom de famille en commun ne suffit pas :
  * « SAKHRI AHMED » n'est pas « SAKHRI LARNANE MOHAMED », « EURL NABIL » n'est pas « MENELLA NABILA SOUAD ».
  */
 export function sameBeneficiaryStrict(a: string, b: string): boolean {
@@ -76,7 +76,17 @@ export function sameBeneficiaryStrict(a: string, b: string): boolean {
   const [small, large] = setLeft.size <= setRight.size ? [setLeft, setRight] : [setRight, setLeft];
   const included = [...small].every((token) => large.has(token));
   if (included && (small.size >= 2 || small.size === large.size)) return true;
+  // Faute de frappe : une seule lettre d'écart, et seulement sur un nom long (« BENALI KARIM » n'est pas « BENALI KARIMA »).
   const x = left.join("");
   const y = right.join("");
-  return x.length >= 10 && y.length >= 10 && x.slice(0, 10) === y.slice(0, 10);
+  return x.length >= 14 && y.length >= 14 && oneEditApart(x, y);
+}
+
+/** Les deux textes diffèrent-ils d'au plus une lettre (remplacée, ajoutée ou retirée) ? */
+function oneEditApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }

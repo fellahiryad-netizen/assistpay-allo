@@ -17,7 +17,7 @@ import { fail, ok, type ActionResult } from "@/types";
 import { round2 } from "@/utils/amounts";
 import { dayGap, fromIsoDate, toIsoDate } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
-import { nameSimilarity, sameBeneficiary, upperPlain } from "@/utils/text";
+import { nameSimilarity, sameBeneficiaryStrict, upperPlain } from "@/utils/text";
 
 /** Contrôle à partir de cette date (comme dans l'ancienne version). */
 const DOUBLE_ENTRY_FROM = "2026-08-01";
@@ -93,7 +93,7 @@ function matchBeneficiaries(
 ): Array<{ beneficiary: TransferBeneficiary; rows: PayableInvoice[]; candidates: PayableInvoice[]; covered: number[] }> {
   const used = new Set<string>();
   return beneficiaries.map((beneficiary) => {
-    const mine = pool.filter((invoice) => !used.has(invoice.id) && (nameSimilarity(invoice.tiers || invoice.libelle, beneficiary.nom) >= 0.99 || sameBeneficiary(invoice.tiers, beneficiary.nom)));
+    const mine = pool.filter((invoice) => !used.has(invoice.id) && (nameSimilarity(invoice.tiers || invoice.libelle, beneficiary.nom) >= 0.99 || sameBeneficiaryStrict(invoice.tiers, beneficiary.nom)));
     let rows: PayableInvoice[] | null = null;
     let covered: number[] = [];
     const single = mine.find((invoice) => Math.abs(invoice.montant - beneficiary.montant) <= 1);

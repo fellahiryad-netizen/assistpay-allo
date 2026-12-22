@@ -10,7 +10,7 @@ import { creditLines, lotLabel, lotsForPayment, type LotLine } from "@/features/
 import { fail, ok, type ActionResult } from "@/types";
 import { fromIsoDate, toIsoDate } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
-import { sameBeneficiary } from "@/utils/text";
+import { sameBeneficiaryStrict } from "@/utils/text";
 
 const CATEGORY: Readonly<Record<string, string>> = {
   "Assistance routière": "Prestataire assistance routière",
@@ -66,7 +66,7 @@ async function buildPlans(): Promise<Plan[]> {
     if (linkedInvoices(request, byLegacy, debitByNumber).length > 0) continue;
     const montant = decimalToNumber(request.montant);
     if (montant <= 0 || !request.beneficiaire.trim()) continue;
-    const same = debits.find((debit) => !taken.has(debit.id) && debit.paymentRefs.length === 0 && Math.abs(decimalToNumber(debit.montant) - montant) < 0.01 && sameBeneficiary(debit.tiers, request.beneficiaire));
+    const same = debits.find((debit) => !taken.has(debit.id) && debit.paymentRefs.length === 0 && Math.abs(decimalToNumber(debit.montant) - montant) < 0.01 && sameBeneficiaryStrict(debit.tiers, request.beneficiaire));
     if (same) taken.add(same.id);
     const found = lotsForPayment(request.beneficiaire, montant, lines);
     const dates = found.map((lot) => dateByLot.get(lot.lotId)).filter((date): date is string => Boolean(date)).sort();

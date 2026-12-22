@@ -22,3 +22,14 @@ describe("Même bénéficiaire (version stricte pour affecter un virement à une
     expect(sameBeneficiaryStrict("", "NABIL")).toBe(false);
   });
 });
+
+describe("Même bénéficiaire strict : prénoms voisins", () => {
+  it("ne confond pas KARIM et KARIMA, ni NABIL et NABILA", () => {
+    expect(sameBeneficiaryStrict("BENALI KARIM", "BENALI KARIMA")).toBe(false);
+    expect(sameBeneficiaryStrict("NABIL", "NABILA")).toBe(false);
+  });
+  it("tolère une faute de frappe d'une lettre sur un nom long", () => {
+    expect(sameBeneficiaryStrict("MESSAOUDI HOUSSEM EDDINE", "MESSAOUDI HOUSSEM EDINE")).toBe(true);
+    expect(sameBeneficiaryStrict("MESSAOUDI HOUSSEM EDDINE", "MESSAOUDI HOUSSEM EDDINEE")).toBe(true);
+  });
+});
