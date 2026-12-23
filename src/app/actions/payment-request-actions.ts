@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runAction, runUploadAction } from "@/app/actions/action-helpers";
-import { avoirRetenueStatusSchema, dpCreateSchema, dpIdSchema, dpLinkSchema, dpPrintListSchema, dpUpdateSchema, providerFiscalSchema, type AvoirRetenueStatusInput, type ProviderFiscalInput, type DpCreateInput, type DpPrintListInput, type DpLinkInput, type DpUpdateInput } from "@/features/payment-requests/schemas";
+import { avoirRetenueStatusSchema, dpCreateSchema, dpIdSchema, dpLinkSchema, dpPrintListSchema, dpUpdateSchema, avoirContenuSchema, type AvoirContenuInput, type AvoirRetenueStatusInput, type DpCreateInput, type DpPrintListInput, type DpLinkInput, type DpUpdateInput } from "@/features/payment-requests/schemas";
 import {
   applyRequestImport,
   createFromInvoices,
@@ -15,7 +15,7 @@ import {
   updateRequest,
 } from "@/features/payment-requests/services/payment-request-service";
 import type { AvoirRetenueInfo } from "@/features/payment-requests/lib/avoir-retenue";
-import { saveProviderFiscal, setAvoirRetenueStatus } from "@/features/payment-requests/services/avoir-retenue-service";
+import { saveAvoirContenu, setAvoirRetenueStatus } from "@/features/payment-requests/services/avoir-retenue-service";
 import { createMissingDebitsAfterImport } from "@/features/payment-requests/services/dp-debit-service";
 import { applySupplierImport, previewSupplierImport, type SupplierPlan } from "@/features/payment-requests/services/supplier-import";
 import type { DpImportPlan, DpInvoiceOption, DpPrintableDTO, PaymentRequestDTO } from "@/features/payment-requests/types";
@@ -119,9 +119,9 @@ export async function printableRequestsAction(input: DpPrintListInput): Promise<
   return runAction(dpPrintListSchema, input, listPrintableRequests);
 }
 
-/** Enregistre les coordonnées fiscales du prestataire d'une demande avec retenue (nécessaires pour imprimer son avoir). */
-export async function saveProviderFiscalAction(input: ProviderFiscalInput): Promise<ActionResult<AvoirRetenueInfo | null>> {
-  const result = await runAction(providerFiscalSchema, input, saveProviderFiscal);
+/** Enregistre l'avoir modifié (la version précédente est gardée dans l'historique). */
+export async function saveAvoirContenuAction(input: AvoirContenuInput): Promise<ActionResult<AvoirRetenueInfo | null>> {
+  const result = await runAction(avoirContenuSchema, input, saveAvoirContenu);
   if (result.success) {
     refresh(input.id);
     revalidatePath("/avoirs");

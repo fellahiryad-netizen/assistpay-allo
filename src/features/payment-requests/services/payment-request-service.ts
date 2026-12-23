@@ -273,7 +273,9 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
     if (input.retenue) extra.retenue = { lignes: input.retenue.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: round2(line.montant) })), motif: input.retenue.motif };
     else delete extra.retenue;
     // Une retenue crée automatiquement l'avoir à faire signer au prestataire (numéro AV-<réf. de la demande>) ; retirée, l'avoir est marqué annulé.
-    const avoirRecord = nextAvoirRecord(readAvoirRetenue(current.extra), Boolean(input.retenue), current.ref, actor.name, todayIso());
+    const previousRetenue = readRetenue(current.extra);
+    const retenueChanged = JSON.stringify(previousRetenue?.lignes ?? []) !== JSON.stringify(readRetenue({ retenue: extra.retenue })?.lignes ?? []);
+    const avoirRecord = nextAvoirRecord(readAvoirRetenue(current.extra), Boolean(input.retenue), retenueChanged, current.ref, actor.name, todayIso(), new Date().toISOString());
     if (avoirRecord) extra.avoirRetenue = avoirRecord;
     else delete extra.avoirRetenue;
     if (input.validate) extra.valideeLe = new Date().toISOString();

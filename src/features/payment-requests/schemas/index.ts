@@ -74,16 +74,23 @@ export const dpPrintListSchema = z.object({ filtre: z.enum(["a_valider", "non_pa
 /** Filtre validé de l'impression multiple. */
 export type DpPrintListInput = z.infer<typeof dpPrintListSchema>;
 
-/** Coordonnées fiscales d'un prestataire, saisies depuis la demande qui a une retenue. */
-export const providerFiscalSchema = z.object({
+/** Modification de l'avoir d'une demande avec retenue : numéro, date, prestataire, coordonnées fiscales et dossiers. */
+export const avoirContenuSchema = z.object({
   id: z.string().min(1).max(64),
-  adresse: z.string().trim().min(1, "L'adresse du prestataire est obligatoire.").max(240),
+  num: z.string().trim().min(1, "Le numéro de l'avoir est obligatoire.").max(60),
+  date: z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, "Date de l'avoir invalide.").default(""),
+  prestataire: z.string().trim().min(1, "Le nom du prestataire est obligatoire.").max(160),
+  adresse: z.string().trim().max(240).default(""),
   tel: z.string().trim().max(60).default(""),
-  rc: z.string().trim().min(1, "Le numéro de registre du commerce (RC) est obligatoire.").max(60),
-  nif: z.string().trim().min(1, "Le NIF est obligatoire.").max(60),
+  rc: z.string().trim().max(60).default(""),
+  nif: z.string().trim().max(60).default(""),
   ai: z.string().trim().max(60).default(""),
+  lignes: z
+    .array(z.object({ dossier: z.string().trim().max(60), facture: z.string().trim().max(60), date: z.string().trim().max(10), montant: z.number().positive("Chaque montant doit être supérieur à zéro.").max(1_000_000_000) }))
+    .min(1, "L'avoir doit avoir au moins une ligne.")
+    .max(200),
 });
-export type ProviderFiscalInput = z.infer<typeof providerFiscalSchema>;
+export type AvoirContenuInput = z.infer<typeof avoirContenuSchema>;
 
 /** Changement du suivi d'un avoir sur retenue. */
 export const avoirRetenueStatusSchema = z.object({ id: z.string().min(1).max(64), statut: z.enum(["a_envoyer", "envoye", "signe"]) });

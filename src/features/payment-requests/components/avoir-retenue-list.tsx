@@ -26,6 +26,7 @@ export function AvoirRetenueList({ items }: Readonly<{ items: AvoirRetenueRow[] 
                 <th className="p-2">Créé le</th>
                 <th className="p-2 text-right">Montant</th>
                 <th className="p-2">Suivi</th>
+                <th className="p-2">Versions</th>
                 <th className="p-2">Impression</th>
               </tr>
             </thead>
@@ -42,6 +43,7 @@ export function AvoirRetenueList({ items }: Readonly<{ items: AvoirRetenueRow[] 
                   <td className="p-2">{item.creeLe ? formatDate(item.creeLe) : ""}</td>
                   <td className="p-2 text-right tabular-nums">{formatDA(item.total)}</td>
                   <td className="p-2">{item.annule ? <Badge variant="muted">Annulé (retenue retirée)</Badge> : <Badge variant={item.statut === "signe" ? "success" : item.statut === "envoye" ? "default" : "warning"}>{STATUT[item.statut]}</Badge>}</td>
+                  <td className="p-2">{item.versions > 0 ? item.versions : ""}</td>
                   <td className="p-2">
                     {item.annule ? null : item.manquant.length === 0 ? (
                       <Link href={`/imprimer/avoir-retenue?id=${item.id}`} target="_blank" className="underline">

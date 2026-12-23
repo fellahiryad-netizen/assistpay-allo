@@ -73,10 +73,11 @@ export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData
           </tr>
         </tbody>
       </table>
+      {data.recap ? (
       <div className="mb-4 ml-auto w-80 border-2 border-black p-3 text-sm font-bold">
         <p className="flex justify-between">
           <span>Montant brut de la demande</span>
-          <span className="tabular-nums">{money(data.brut)} DA</span>
+          <span className="tabular-nums">{money(data.recap.brut)} DA</span>
         </p>
         <p className="flex justify-between">
           <span>Avoir (retenue)</span>
@@ -84,9 +85,10 @@ export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData
         </p>
         <p className="flex justify-between text-base font-extrabold">
           <span>Net à payer</span>
-          <span className="tabular-nums">{money(data.net)} DA</span>
+          <span className="tabular-nums">{money(data.recap.net)} DA</span>
         </p>
       </div>
+      ) : null}
       <p className="mb-2 text-sm font-extrabold">Arrêté le présent avoir à la somme de : {amountInWords(data.total)}.</p>
       <p className="mb-2 text-sm font-bold">Le présent avoir est établi parce que ces sommes ont été perçues à tort ; il est déduit du règlement de la demande de paiement n° {data.demande}.</p>
       <div className="mt-10 flex justify-end text-sm font-extrabold">

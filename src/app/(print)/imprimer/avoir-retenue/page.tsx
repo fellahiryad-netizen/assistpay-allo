@@ -14,7 +14,8 @@ export default async function PrintAvoirRetenuePage({
   const user = await requireUser();
   const raw = await searchParams;
   const id = typeof raw.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id) ? raw.id : "";
-  const result = id ? await getAvoirRetenueForPrint(user, id) : null;
+  const version = typeof raw.v === "string" && /^\d{1,3}$/.test(raw.v) ? Number(raw.v) : undefined;
+  const result = id ? await getAvoirRetenueForPrint(user, id, version) : null;
   if (!result?.success) {
     const blocked = result?.code === "VALIDATION";
     return (
@@ -29,7 +30,7 @@ export default async function PrintAvoirRetenuePage({
   const data = result.data;
   return (
     <>
-      <PrintToolbar title={`Avoir ${data.num}`} autoPrint={false} />
+      <PrintToolbar title={`Avoir ${data.num}${version !== undefined ? " (ancienne version)" : ""}`} autoPrint={false} />
       <AvoirRetenueDocument data={data} />
     </>
   );
