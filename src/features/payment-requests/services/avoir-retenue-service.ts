@@ -77,7 +77,7 @@ export async function saveAvoirContenu(actor: AuthUser, input: AvoirContenuInput
     if (changes.length === 0) return ok(infoOf(request, avoir, registry));
     const version: AvoirVersion = { le: new Date().toISOString(), par: actor.name, action: `Modifié : ${changes.join(", ")}`, avant: before };
     const next: AvoirRetenueRecord = { ...avoir, contenu: after, historique: [version, ...avoir.historique] };
-    await db.paymentRequest.update({ where: { id: request.id }, data: { extra: { ...extraOf(request), avoirRetenue: next } as Prisma.InputJsonObject } });
+    await db.paymentRequest.update({ where: { id: request.id }, data: { extra: { ...extraOf(request), avoirRetenue: next } as unknown as Prisma.InputJsonObject } });
     if (fiscal.adresse || fiscal.rc || fiscal.nif) {
       registry[providerFiscalKey(request.beneficiaire)] = fiscal;
       await db.setting.upsert({ where: { key: REGISTRY_KEY }, create: { key: REGISTRY_KEY, value: registry as Prisma.InputJsonObject }, update: { value: registry as Prisma.InputJsonObject } });
@@ -99,7 +99,7 @@ export async function setAvoirRetenueStatus(actor: AuthUser, input: AvoirRetenue
     if (!request) return fail("Demande introuvable.", "NOT_FOUND");
     const avoir = readAvoirRetenue(request.extra);
     if (!avoir) return fail("Cette demande n'a pas d'avoir.", "VALIDATION");
-    await db.paymentRequest.update({ where: { id: request.id }, data: { extra: { ...extraOf(request), avoirRetenue: { ...avoir, statut: input.statut } } as Prisma.InputJsonObject } });
+    await db.paymentRequest.update({ where: { id: request.id }, data: { extra: { ...extraOf(request), avoirRetenue: { ...avoir, statut: input.statut } } as unknown as Prisma.InputJsonObject } });
     await logAction(actor, "Suivi d'un avoir sur retenue", `${avoir.num} – ${request.beneficiaire} : ${input.statut === "signe" ? "exemplaire signé reçu" : input.statut === "envoye" ? "envoyé au prestataire" : "à envoyer"}`);
     return ok(true);
   } catch (error) {
