@@ -1,3 +1,4 @@
+import { checkPaymentDate } from "@/features/payment-requests/services/payment-date-check";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
@@ -206,6 +207,12 @@ export async function applyTransferReconciliation(actor: AuthUser, input: Transf
     const categorie = batch.type === "B" ? "Prestataire BDG" : batch.type === "C" ? "Prestataire autre" : "Prestataire assistance routière";
     let found = 0;
     let created = 0;
+    for (const match of matches) {
+      for (const row of match.rows) {
+        const tooEarly = await checkPaymentDate(row.paymentRefs ?? [], date);
+        if (tooEarly) return fail(`${row.tiers} : ${tooEarly}`, "VALIDATION");
+      }
+    }
     await db.$transaction(async (tx) => {
       const refs: string[] = [];
       for (const match of matches) {

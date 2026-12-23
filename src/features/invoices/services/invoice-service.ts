@@ -6,6 +6,7 @@ import { notifyAdmins } from "@/features/system/services/admin-notices";
 import { syncTransferAmount } from "@/features/transfers/services/transfer-service";
 import { autoRequestForInvoice, detachDeletedInvoice, syncRequestsAmount } from "@/features/payment-requests/services/payment-request-service";
 import { checkTwins } from "@/features/payment-requests/services/twin-check";
+import { checkPaymentDate } from "@/features/payment-requests/services/payment-date-check";
 import { db } from "@/lib/db";
 import type { Invoice, Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
@@ -588,6 +589,8 @@ export async function markInvoicePaid(actor: AuthUser, input: MarkPaidInput): Pr
     if (!current) return fail("Facture introuvable.", "NOT_FOUND");
     if (!canOnInvoice(actor, current, "EDIT")) return fail("Vous ne pouvez pas régler cette facture.", "FORBIDDEN");
     if (current.status === "ANNULE") return fail("Une facture annulée ne peut pas être réglée.", "CONFLICT");
+    const tooEarly = await checkPaymentDate(current.paymentRefs, input.date);
+    if (tooEarly) return fail(tooEarly, "VALIDATION");
     const row = await guardedUpdate(current, {
       status: "REGLE",
       dateOperation: fromIsoDate(input.date),

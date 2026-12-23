@@ -1,3 +1,4 @@
+import { checkPaymentDate } from "@/features/payment-requests/services/payment-date-check";
 import { db } from "@/lib/db";
 import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { readWorkbook } from "@/lib/spreadsheet";
@@ -439,6 +440,8 @@ async function settleInvoice(
   }
   const options = paymentOptions(invoice, new Set());
   if (!options.some((option) => option.part === part)) return fail(`La facture ${invoice.numero || invoice.tiers} est déjà réglée.`, "CONFLICT");
+  const tooEarly = await checkPaymentDate(row.paymentRefs, payment.date, tx);
+  if (tooEarly) return fail(`${invoice.numero || invoice.tiers} : ${tooEarly}`, "VALIDATION");
   const change = settle(invoice, part, payment, amount);
   // Écriture protégée : si quelqu'un a modifié la facture depuis sa lecture, on s'arrête (la transaction est annulée).
   const written = await tx.invoice.updateMany({
