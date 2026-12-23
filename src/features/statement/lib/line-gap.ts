@@ -36,6 +36,9 @@ export interface LineGap {
   reasons: string[];
 }
 
+/** Facture BDG : débours et frais payés séparément (logique voulue, le règlement en deux temps n'est pas un écart). */
+const isSplit = (invoice: GapInvoice): boolean => invoice.debours > 0 && invoice.frais > 0;
+
 const key = (text: string | undefined): string => (text ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /** Part d'une facture réglée par la ligne ; `null` si on ne peut pas l'attribuer sans deviner. */
@@ -44,6 +47,8 @@ function amountFrom(ref: GapRef, line: { libelle: string; numero: string; date: 
   if (!invoice) return 0;
   if (ref.part === "debours") return invoice.debours;
   if (ref.part === "frais") return invoice.frais;
+  // Facture BDG (débours + frais) réglée en deux temps : tant qu'elle n'est pas soldée, la part payée par cette ligne n'est pas attribuable sans deviner.
+  if (isSplit(invoice) && invoice.status === "EN_ATTENTE") return null;
   if (invoice.paiements.length === 0) return invoice.status === "REGLE" ? invoice.montant : 0;
   const names = new Set([key(line.libelle), key(line.numero)].filter((value) => value !== ""));
   const byNumber = invoice.paiements.filter((payment) => names.has(key(payment.numero)));
@@ -69,7 +74,7 @@ export function lineGap(line: { libelle: string; numero: string; date: string; m
       continue;
     }
     if (ref.invoice.status === "ANNULE") reasons.push("une facture rattachée est annulée");
-    if (ref.invoice.status === "EN_ATTENTE" && ref.invoice.paiements.length === 0) reasons.push("une facture rattachée est encore en attente");
+    if (ref.invoice.status === "EN_ATTENTE" && ref.invoice.paiements.length === 0 && ref.part === "tout" && !isSplit(ref.invoice)) reasons.push("une facture rattachée est encore en attente");
     const amount = amountFrom(ref, line);
     if (amount === null) unknown = true;
     else attached = round2(attached + amount);

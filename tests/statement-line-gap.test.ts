@@ -40,4 +40,14 @@ describe("écart d'une ligne du relevé", () => {
   it("une ligne sans rattachement n'est pas contrôlée", () => {
     expect(lineGap(line(100), [])).toBeNull();
   });
+
+  it("n'est pas un écart : facture BDG réglée en deux temps (débours puis frais)", () => {
+    const bdg = { status: "EN_ATTENTE", montant: 2419948.3, debours: 2375948.3, frais: 44000, paiements: [] };
+    expect(lineGap({ libelle: "Virement CAAT", numero: "", date: "2026-12-02", montant: 2375948.3 }, [{ part: "debours", invoice: bdg }])).toBeNull();
+    expect(lineGap({ libelle: "Virement CAAT", numero: "", date: "2026-12-02", montant: 44000 }, [{ part: "frais", invoice: bdg }])).toBeNull();
+  });
+  it("ne devine pas la part payée d'une facture BDG encore en attente rattachée en entier", () => {
+    const bdg = { status: "EN_ATTENTE", montant: 100, debours: 80, frais: 20, paiements: [] };
+    expect(lineGap({ libelle: "V", numero: "", date: "2026-12-02", montant: 80 }, [{ part: "tout", invoice: bdg }])).toBeNull();
+  });
 });
