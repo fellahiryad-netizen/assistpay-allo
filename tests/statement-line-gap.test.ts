@@ -50,4 +50,11 @@ describe("écart d'une ligne du relevé", () => {
     const bdg = { status: "EN_ATTENTE", montant: 100, debours: 80, frais: 20, paiements: [] };
     expect(lineGap({ libelle: "V", numero: "", date: "2026-12-02", montant: 80 }, [{ part: "tout", invoice: bdg }])).toBeNull();
   });
+
+  it("accepte l'arrondi de la banque sur des factures en « ,50 » (0,50 DA par facture)", () => {
+    const inv = (montant: number) => ({ part: "tout" as const, invoice: { status: "REGLE", montant, debours: 0, frais: 0, paiements: [] } });
+    const refs = [inv(1000.5), inv(2000.5), inv(3000.5), inv(500)];
+    expect(lineGap({ libelle: "L", numero: "", date: "2026-10-21", montant: 6500 }, refs)).toBeNull();
+    expect(lineGap({ libelle: "L", numero: "", date: "2026-10-21", montant: 6490 }, refs)).not.toBeNull();
+  });
 });

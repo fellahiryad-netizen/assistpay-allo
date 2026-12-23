@@ -80,6 +80,8 @@ export function lineGap(line: { libelle: string; numero: string; date: string; m
     else attached = round2(attached + amount);
   }
   const diff = round2(attached - line.montant);
-  if (!unknown && Math.abs(diff) > GAP_TOLERANCE) reasons.push(diff > 0 ? "les factures rattachées dépassent la ligne" : "les factures rattachées ne couvrent pas toute la ligne");
+  // La banque arrondit chaque virement au dinar : une facture en « ,50 » peut laisser jusqu'à 0,50 DA d'écart (plafonné à 10 DA par ligne).
+  const tolerance = Math.min(10, Math.max(GAP_TOLERANCE, GAP_TOLERANCE * refs.length));
+  if (!unknown && Math.abs(diff) > tolerance) reasons.push(diff > 0 ? "les factures rattachées dépassent la ligne" : "les factures rattachées ne couvrent pas toute la ligne");
   return reasons.length > 0 ? { attached, diff: unknown ? 0 : diff, reasons: [...new Set(reasons)] } : null;
 }
