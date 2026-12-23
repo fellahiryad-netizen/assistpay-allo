@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { CheckCircle2, Link2, Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { CheckCircle2, FileSignature, Link2, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { addRefundCompanyAction } from "@/app/actions/refund-actions";
 import { deleteRequestAction, linkRequestAction, updateRequestAction } from "@/app/actions/payment-request-actions";
 import { Notice } from "@/components/common/notice";
@@ -373,6 +373,15 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
               : "Aucune facture du suivi reliée."}
           </p>
           {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+          {request.retenue ? (
+            <Notice tone="info">
+              <strong>Retenue de {formatDA(request.retenue.total)} enregistrée.</strong> La comptabilité réclame une facture d&apos;avoir : imprimez-la, envoyez-la au prestataire pour signature, puis gardez l&apos;exemplaire signé.
+              <Link href={`/imprimer/avoir-retenue?id=${request.id}`} target="_blank" className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-2 flex w-fit`}>
+                <FileSignature />
+                Imprimer l&apos;avoir à faire signer
+              </Link>
+            </Notice>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             {canEdit ? (
               <>

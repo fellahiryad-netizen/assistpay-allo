@@ -1,0 +1,95 @@
+import { ISSUER } from "@/features/billing/config";
+import type { AvoirRetenueData } from "@/features/payment-requests/lib/avoir-retenue";
+import { amountInWords } from "@/utils/amounts";
+import { formatDate } from "@/utils/format";
+
+const money = (value: number): string => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+
+/**
+ * Facture d'avoir à faire signer au prestataire quand une retenue est appliquée sur sa demande de paiement.
+ * Noir et blanc, tout en gras, sans fond ni gris, sur papier à en-tête (marges réservées).
+ */
+export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData }>): React.JSX.Element {
+  return (
+    <section className="mx-auto w-[210mm] max-w-full bg-white px-[14mm] pb-[18mm] pt-[45mm] font-bold text-black print:w-auto print:px-[14mm] print:pt-[45mm]" style={{ color: "#000" }}>
+      <header className="mb-6 flex items-start justify-between gap-6">
+        <div>
+          <h1 className="text-2xl font-extrabold uppercase">Facture d&apos;avoir</h1>
+          <p className="text-lg font-extrabold">N° {data.num}</p>
+        </div>
+        <p className="text-right text-sm font-extrabold">
+          {ISSUER.ville}, le {data.date ? formatDate(data.date) : "………………"}
+        </p>
+      </header>
+      <div className="mb-5 flex gap-4">
+        <div className="flex-1 border-2 border-black p-3">
+          <h4 className="mb-1 text-sm font-extrabold uppercase">Émetteur (le prestataire)</h4>
+          <p className="text-base font-extrabold">{data.prestataire}</p>
+          {data.adresse ? <p className="text-xs font-bold">Adresse : {data.adresse}</p> : null}
+        </div>
+        <div className="flex-1 border-2 border-black p-3">
+          <h4 className="mb-1 text-sm font-extrabold uppercase">Destinataire</h4>
+          <p className="text-base font-extrabold">{ISSUER.nom}</p>
+          <p className="text-xs font-bold">Adresse : {ISSUER.adresse}</p>
+        </div>
+      </div>
+      <div className="mb-5 border-2 border-black p-3 text-sm font-bold">
+        <p className="font-extrabold">Avoir sur les sommes versées à tort, déduites de la demande de paiement n° {data.demande}</p>
+        {data.motif ? <p>Motif : {data.motif}</p> : null}
+      </div>
+      <table className="mb-4 w-full border-collapse border-2 border-black text-sm font-bold">
+        <thead>
+          <tr className="border-b-2 border-black">
+            <th className="border-r-2 border-black p-2 text-left font-extrabold">Dossier</th>
+            <th className="border-r-2 border-black p-2 text-left font-extrabold">Facture d&apos;origine</th>
+            <th className="border-r-2 border-black p-2 text-left font-extrabold">Date</th>
+            <th className="p-2 text-right font-extrabold">Montant (DA)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.lignes.map((line, index) => (
+            <tr key={index} className="border-b border-black">
+              <td className="border-r-2 border-black p-2">{line.dossier}</td>
+              <td className="border-r-2 border-black p-2">{line.facture}</td>
+              <td className="border-r-2 border-black p-2">{line.date ? formatDate(line.date) : ""}</td>
+              <td className="p-2 text-right tabular-nums">{money(line.montant)}</td>
+            </tr>
+          ))}
+          {data.masquees > 0 ? (
+            <tr className="border-b border-black">
+              <td colSpan={4} className="p-2">
+                et {data.masquees} autre{data.masquees > 1 ? "s" : ""} dossier{data.masquees > 1 ? "s" : ""} (voir le détail joint)
+              </td>
+            </tr>
+          ) : null}
+          <tr className="border-b-2 border-black text-base font-extrabold">
+            <td colSpan={3} className="border-r-2 border-black p-2">
+              Total de l&apos;avoir
+            </td>
+            <td className="p-2 text-right tabular-nums">{money(data.total)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="mb-4 ml-auto w-80 border-2 border-black p-3 text-sm font-bold">
+        <p className="flex justify-between">
+          <span>Montant brut de la demande</span>
+          <span className="tabular-nums">{money(data.brut)} DA</span>
+        </p>
+        <p className="flex justify-between">
+          <span>Avoir (retenue)</span>
+          <span className="tabular-nums">−{money(data.total)} DA</span>
+        </p>
+        <p className="flex justify-between text-base font-extrabold">
+          <span>Net à payer</span>
+          <span className="tabular-nums">{money(data.net)} DA</span>
+        </p>
+      </div>
+      <p className="mb-2 text-sm font-extrabold">Arrêté le présent avoir à la somme de : {amountInWords(data.total)}.</p>
+      <p className="mb-2 text-sm font-bold">Le prestataire reconnaît avoir perçu ces sommes à tort et accepte qu&apos;elles soient déduites du règlement de la demande de paiement n° {data.demande}.</p>
+      <div className="mt-10 flex justify-between text-sm font-extrabold">
+        <div className="h-28 w-64 border-2 border-black p-2">Lu et approuvé : nom, date, cachet et signature du prestataire</div>
+        <div className="h-28 w-56 border-2 border-black p-2">Pour {ISSUER.nom}</div>
+      </div>
+    </section>
+  );
+}
