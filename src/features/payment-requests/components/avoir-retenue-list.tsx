@@ -27,7 +27,7 @@ export function AvoirRetenueList({ items }: Readonly<{ items: AvoirRetenueRow[] 
                 <th className="p-2 text-right">Montant</th>
                 <th className="p-2">Suivi</th>
                 <th className="p-2">Versions</th>
-                <th className="p-2">Impression</th>
+                <th className="p-2">Visualisation et impression</th>
               </tr>
             </thead>
             <tbody>
@@ -46,9 +46,14 @@ export function AvoirRetenueList({ items }: Readonly<{ items: AvoirRetenueRow[] 
                   <td className="p-2">{item.versions > 0 ? item.versions : ""}</td>
                   <td className="p-2">
                     {item.annule ? null : item.manquant.length === 0 ? (
-                      <Link href={`/imprimer/avoir-retenue?id=${item.id}`} target="_blank" className="underline">
-                        Imprimer
-                      </Link>
+                      <span className="flex gap-3">
+                        <Link href={`/imprimer/avoir-retenue?id=${item.id}`} target="_blank" className="font-medium underline">
+                          Visualiser
+                        </Link>
+                        <Link href={`/imprimer/avoir-retenue?id=${item.id}&auto=1`} target="_blank" className="font-medium underline">
+                          Imprimer
+                        </Link>
+                      </span>
                     ) : (
                       <Link href={`/demandes/${item.id}`} className="text-muted-foreground underline">
                         Bloquée : {item.manquant.join(", ")}
