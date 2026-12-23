@@ -21,7 +21,7 @@ import { findAgence, reseauSucc, RESEAU_CAAR } from "@/features/caar/data/reseau
 
 describe("réseau CAAR", () => {
   it("retrouve la succursale d'une agence, avec ou sans tiret", () => {
-    expect(RESEAU_CAAR.length).toBe(166);
+    expect(RESEAU_CAAR.length).toBe(173);
     expect(findAgence(301)?.succ).toBe("ANNABA");
     expect(findAgence("206-1")?.succ).toBe(findAgence("2061")?.succ);
     expect(findAgence("999999")).toBeUndefined();
@@ -42,12 +42,12 @@ describe("réseau CAAR", () => {
 import { makeFinder, type ReseauAgence } from "@/features/caar/data/reseau";
 
 describe("agences ajoutées à la main", () => {
-  const ajout: ReseauAgence = { code: "3132", succ: "ANNABA", type: "AGD", directeur: "", adresse: "", wilaya: "" };
+  const ajout: ReseauAgence = { code: "9991", succ: "ANNABA", type: "AGD", directeur: "", adresse: "", wilaya: "" };
   it("sont reconnues par le contrôle et ne sont plus signalées", () => {
-    expect(makeFinder([])("3132")).toBeUndefined();
-    expect(makeFinder([ajout])("3132")?.succ).toBe("ANNABA");
+    expect(makeFinder([])("9991")).toBeUndefined();
+    expect(makeFinder([ajout])("9991")?.succ).toBe("ANNABA");
     const header = ["AGENCE", "POLICE", "RAISSON SOCIAL", "IMMATRICULATION", "DATE EFFET", "DATE ECHEANCE", "LIBEGARA", "PRIME NETT"];
-    const sheet = { name: "S", rows: [header, [3132, "P1", "A", "111-16-16", "2026-09-01", "2027-08-31", "Formule 1", 2400]] };
+    const sheet = { name: "S", rows: [header, [9991, "P1", "A", "111-16-16", "2026-09-01", "2027-08-31", "Formule 1", 2400]] };
     expect(analyseCaarWorkbook([sheet], "caar_annaba.xlsx", DEFAULT_BAREME, 2026, "Annaba")?.stats.kinds.AG_INCONNUE).toBe(1);
     expect(analyseCaarWorkbook([sheet], "caar_annaba.xlsx", DEFAULT_BAREME, 2026, "Annaba", [ajout])?.stats.kinds.AG_INCONNUE).toBeUndefined();
   });
