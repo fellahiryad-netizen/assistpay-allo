@@ -174,7 +174,6 @@ export async function getBatch(
   if (!guard.success) return guard;
   const batch = await db.transferBatch.findUnique({ where: { id } });
   if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
-  if (input.statut === "rejete" && input.comment.trim().length < 3) return fail("Indiquez le motif du rejet : il reste dans l'historique de l'envoi.", "VALIDATION");
   const knowledge = await loadKnowledge();
   const analysis = analyseTransfer(readTransferLines(batch.lines), knowledge, {
     type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
@@ -567,6 +566,7 @@ export async function decideBatch(actor: AuthUser, input: DecideBatchInput): Pro
   if (!guard.success) return guard;
   const batch = await db.transferBatch.findUnique({ where: { id: input.id } });
   if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
+  if (input.statut === "rejete" && input.comment.trim().length < 3) return fail("Indiquez le motif du rejet : il reste dans l'historique de l'envoi.", "VALIDATION");
   const knowledge = await loadKnowledge();
   const analysis = analyseTransfer(readTransferLines(batch.lines), knowledge, {
     type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
