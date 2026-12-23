@@ -76,6 +76,7 @@ export interface AvoirRetenueData {
   lignes: Retenue["lignes"];
   /** Lignes non imprimées faute de place. */
   masquees: number;
+  /** Note interne de la retenue : gardée pour l'écran, jamais imprimée sur l'avoir signé par le prestataire. */
   motif: string;
   /** Montant de l'avoir = total de la retenue (DA). */
   total: number;

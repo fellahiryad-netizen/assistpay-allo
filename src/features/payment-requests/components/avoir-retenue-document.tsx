@@ -42,7 +42,6 @@ export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData
       </div>
       <div className="mb-5 border-2 border-black p-3 text-sm font-bold">
         <p className="font-extrabold">Avoir sur les sommes perçues à tort, déduites de la demande de paiement n° {data.demande} d&apos;{ISSUER.nom}</p>
-        {data.motif ? <p>Motif : {data.motif}</p> : null}
       </div>
       <table className="mb-4 w-full border-collapse border-2 border-black text-sm font-bold">
         <thead>
