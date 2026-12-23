@@ -50,6 +50,7 @@ import { missionPeople, namesMissionPerson } from "@/features/statement/lib/miss
 import { upperPlain } from "@/utils/text";
 import { processEach } from "@/features/statement/lib/batch";
 import { feesToStore, summariseFees } from "@/features/statement/lib/bank-fees";
+import { lineGap, type GapRef, type LineGap } from "@/features/statement/lib/line-gap";
 
 const PAGE_SIZE = 50;
 
@@ -525,6 +526,7 @@ function toLineDTO(
   transfers: TransferRef[],
   twins: Map<string, string>,
   cumul: Array<{ numero: string; tiers: string; montant: number }> | null = null,
+  gap: LineGap | null = null,
 ): StatementLineDTO {
   const montant = decimalToNumber(row.montant);
   const transfer = row.status === "A_TRAITER" ? transferForLine({ sens: row.sens, montant }, transfers, lineRefusals(row.extra)) : null;
@@ -545,7 +547,50 @@ function toLineDTO(
     transfer: transfer ? { id: transfer.id, ref: transfer.ref, produit: productLabel(transfer.type), nb: transfer.nb, mois: transfer.mois } : null,
     payroll: PAYROLL_PATTERN.test(upperPlain(row.libelle)) || row.invoiceRefs.some((ref) => ref.startsWith("rh:")),
     cumul,
+    gap,
   };
+}
+
+/**
+ * Contrôle des lignes rapprochées : pour chacune, ce que les factures rattachées ont reçu d'elle contre son montant.
+ * Les lignes reliées à l'onglet RH ne sont pas contrôlées ici.
+ */
+async function gapsFor(rows: Array<Prisma.BankStatementLineGetPayload<Record<string, never>>>): Promise<Map<string, LineGap>> {
+  const checked = rows.filter((row) => (row.status === "RAPPROCHE" || row.status === "DEJA" || row.status === "AJOUTE") && row.invoiceRefs.length > 0 && !row.invoiceRefs.some((ref) => ref.startsWith("rh")));
+  const ids = [...new Set(checked.flatMap((row) => row.invoiceRefs.map((ref) => ref.split(":")[0] ?? "")).filter(Boolean))];
+  const invoices = new Map<string, PayableInvoice>();
+  for (let i = 0; i < ids.length; i += 500) {
+    for (const invoice of await db.invoice.findMany({ where: { legacyId: { in: ids.slice(i, i + 500) } } })) invoices.set(invoice.legacyId, toPayable(invoice));
+  }
+  const out = new Map<string, LineGap>();
+  for (const row of checked) {
+    const refs: GapRef[] = row.invoiceRefs.map((ref) => {
+      const [id = "", part = "tout"] = ref.split(":");
+      const invoice = invoices.get(id);
+      return {
+        part: part === "debours" || part === "frais" ? part : "tout",
+        invoice: invoice ? { status: invoice.status, montant: invoice.montant, debours: invoice.debours, frais: invoice.frais, paiements: (invoice.extra.paiements ?? []).map((payment) => ({ date: payment.date, type: payment.type, numero: payment.numero, montant: payment.montant })) } : null,
+      };
+    });
+    const gap = lineGap({ libelle: row.libelle, numero: row.numero, date: toIsoDate(row.date) ?? "", montant: decimalToNumber(row.montant) }, refs);
+    if (gap) out.set(row.id, gap);
+  }
+  return out;
+}
+
+/** Onglet « Écarts » : lignes rapprochées dont les factures rattachées ne correspondent pas au montant. */
+export async function listLineGaps(actor: AuthUser): Promise<ActionResult<StatementLineDTO[]>> {
+  const guard = requireAccess(actor, "RELEVE");
+  if (!guard.success) return guard;
+  try {
+    const rows = await db.bankStatementLine.findMany({ where: { status: { in: ["RAPPROCHE", "DEJA", "AJOUTE"] }, NOT: { invoiceRefs: { isEmpty: true } } }, orderBy: [{ date: "desc" }] });
+    const gaps = await gapsFor(rows);
+    const flagged = rows.filter((row) => gaps.has(row.id)).slice(0, 300);
+    return ok(flagged.map((row) => toLineDTO(row, [], new Map(), null, gaps.get(row.id) ?? null)));
+  } catch (error) {
+    console.error("[releve] écarts :", error);
+    return fail("Les écarts n'ont pas pu être calculés.", "DATABASE");
+  }
 }
 
 /** Lignes du relevé (filtrées, paginées) avec doublons probables et envois de virements reconnus. */
@@ -590,8 +635,9 @@ export async function listStatementLines(
       }
     }
     const cumuls = await cumulForLines(rows);
+    const gaps = await gapsFor(rows);
     return ok({
-      items: rows.map((row) => toLineDTO(row, transfers, twins, cumuls.get(row.id)?.parts ?? null)),
+      items: rows.map((row) => toLineDTO(row, transfers, twins, cumuls.get(row.id)?.parts ?? null, gaps.get(row.id) ?? null)),
       total,
       page: query.page,
       pageSize: PAGE_SIZE,

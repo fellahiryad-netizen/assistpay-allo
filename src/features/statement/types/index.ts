@@ -114,6 +114,8 @@ export interface StatementLineDTO {
   payroll: boolean;
   /** Virement cumulé : factures réglées par cette ligne (au moins deux), sinon null. */
   cumul: Array<{ numero: string; tiers: string; montant: number }> | null;
+  /** Écart entre ce que les factures rattachées ont reçu de cette ligne et son montant (null : rien à signaler ou contrôle impossible). */
+  gap: { attached: number; diff: number; reasons: string[] } | null;
 }
 
 /** Facture proposée lors d'une affectation manuelle. */

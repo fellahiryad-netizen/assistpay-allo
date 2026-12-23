@@ -37,6 +37,12 @@ export function StatementLines({ lines, canEdit, categories }: Readonly<Statemen
               {line.status !== "A_TRAITER" ? <Badge variant={line.status === "IGNORE" ? "muted" : "success"}>{STATEMENT_STATUS_LABELS[line.status]}</Badge> : null}
               {line.status === "IGNORE" && line.motif ? <Badge variant="muted">Motif : {line.motif}</Badge> : null}
               {line.status === "A_TRAITER" && ageDays(line.date) > 30 ? <Badge variant="warning">À traiter depuis {ageDays(line.date)} jours</Badge> : null}
+              {line.gap ? (
+                <Badge variant="destructive">
+                  Écart : {line.gap.reasons.join(" ; ")}
+                  {Math.abs(line.gap.diff) > 0 ? ` (rattaché ${formatDA(line.gap.attached)} pour une ligne de ${formatDA(line.montant)})` : ""}
+                </Badge>
+              ) : null}
               {line.twinDate ? <Badge variant="destructive">Doublon probable : même montant et libellé le {formatDate(line.twinDate)}</Badge> : null}
               {line.payroll ? <Badge variant="warning">Ligne de paie probable</Badge> : null}
               {line.cumul ? <Badge variant="warning">MONTANT CUMULÉ · {line.cumul.length} factures</Badge> : null}
