@@ -375,10 +375,10 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
           {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
           {request.retenue ? (
             <Notice tone="info">
-              <strong>Retenue de {formatDA(request.retenue.total)} enregistrée.</strong> La comptabilité réclame une facture d&apos;avoir : imprimez-la, envoyez-la au prestataire pour signature, puis gardez l&apos;exemplaire signé.
+              <strong>Retenue de {formatDA(request.retenue.total)} enregistrée.</strong> La comptabilité réclame une facture d&apos;avoir : c&apos;est le prestataire qui l&apos;établit. Imprimez ce modèle déjà rempli (retenue, dossiers, client Allo Assistance) et envoyez-le-lui : il complète ses coordonnées, date et signe, puis vous gardez l&apos;exemplaire signé.
               <Link href={`/imprimer/avoir-retenue?id=${request.id}`} target="_blank" className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-2 flex w-fit`}>
                 <FileSignature />
-                Imprimer l&apos;avoir à faire signer
+                Imprimer l&apos;avoir à envoyer au prestataire
               </Link>
             </Notice>
           ) : null}
