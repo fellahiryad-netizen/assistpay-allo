@@ -7,8 +7,8 @@ const money = (value: number): string => new Intl.NumberFormat("fr-FR", { minimu
 
 /**
  * Facture d'avoir que le prestataire établit et signe quand une retenue est appliquée sur sa demande de paiement.
- * Le prestataire en est l'émetteur et Allo Assistance le client : page A4 ordinaire (pas de papier à en-tête Allo), pré-remplie,
- * avec des pointillés pour ce que le prestataire complète lui-même. Noir et blanc, tout en gras, sans fond ni gris.
+ * Le prestataire en est l'émetteur et Allo Assistance le client : page A4 ordinaire (pas de papier à en-tête Allo), pré-remplie
+ * avec le numéro et les coordonnées fiscales enregistrés ; il n'a plus qu'à dater, signer et mettre son cachet. Noir et blanc, tout en gras.
  */
 export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData }>): React.JSX.Element {
   return (
@@ -16,19 +16,19 @@ export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData
       <header className="mb-6 flex items-start justify-between gap-6">
         <div>
           <h1 className="text-2xl font-extrabold uppercase">Facture d&apos;avoir</h1>
-          <p className="text-lg font-extrabold">N° ……………………</p>
+          <p className="text-lg font-extrabold">N° {data.num}</p>
         </div>
-        <p className="text-right text-sm font-extrabold">Fait à ……………………, le ……………………</p>
+        <p className="text-right text-sm font-extrabold">Fait à ……………………, le {data.date ? formatDate(data.date) : "……………………"}</p>
       </header>
       <div className="mb-5 flex gap-4">
         <div className="flex-1 border-2 border-black p-3">
           <h4 className="mb-1 text-sm font-extrabold uppercase">Émetteur (le prestataire)</h4>
           <p className="text-base font-extrabold">{data.prestataire}</p>
-          <p className="text-xs font-bold">Adresse : {data.adresse || "……………………………………"}</p>
-          <p className="text-xs font-bold">Téléphone : ……………………………</p>
-          <p className="text-xs font-bold">RC : ……………………………</p>
-          <p className="text-xs font-bold">NIF : ……………………………</p>
-          <p className="text-xs font-bold">Art. d&apos;imposition : ……………………</p>
+          <p className="text-xs font-bold">Adresse : {data.fiscal.adresse}</p>
+          {data.fiscal.tel ? <p className="text-xs font-bold">Téléphone : {data.fiscal.tel}</p> : null}
+          <p className="text-xs font-bold">RC : {data.fiscal.rc}</p>
+          <p className="text-xs font-bold">NIF : {data.fiscal.nif}</p>
+          {data.fiscal.ai ? <p className="text-xs font-bold">Art. d&apos;imposition : {data.fiscal.ai}</p> : null}
         </div>
         <div className="flex-1 border-2 border-black p-3">
           <h4 className="mb-1 text-sm font-extrabold uppercase">Client</h4>

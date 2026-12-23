@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { CheckCircle2, FileSignature, Link2, Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { CheckCircle2, Link2, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { addRefundCompanyAction } from "@/app/actions/refund-actions";
 import { deleteRequestAction, linkRequestAction, updateRequestAction } from "@/app/actions/payment-request-actions";
 import { Notice } from "@/components/common/notice";
@@ -13,6 +13,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { AvoirRetenuePanel } from "@/features/payment-requests/components/avoir-retenue-panel";
+import type { AvoirRetenueInfo } from "@/features/payment-requests/lib/avoir-retenue";
 import { DpSheet } from "@/features/payment-requests/components/dp-sheet";
 import { InvoicePickerDialog } from "@/features/payment-requests/components/invoice-picker-dialog";
 import { grossAmount, netAmount, retenueTotal } from "@/features/payment-requests/lib/retenue";
@@ -28,6 +30,8 @@ export interface DpEditorProps {
   request: PaymentRequestDTO;
   canEdit: boolean;
   isAdmin: boolean;
+  /** Avoir sur retenue et coordonnées fiscales connues du prestataire (null sans retenue). */
+  avoirInfo: AvoirRetenueInfo | null;
   /** Compagnies d'assurance proposées pour un remboursement. */
   companies: RefundCompany[];
 }
@@ -37,7 +41,7 @@ function isProduct(value: string): value is DpProduct {
 }
 
 /** Vérification, modification, validation et impression d'une demande de paiement (aperçu en direct). */
-export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanies }: Readonly<DpEditorProps>): React.JSX.Element {
+export function DpEditor({ request, canEdit, isAdmin, avoirInfo, companies: initialCompanies }: Readonly<DpEditorProps>): React.JSX.Element {
   const router = useRouter();
   const [values, setValues] = useState({
     date: request.date ?? "",
@@ -373,15 +377,7 @@ export function DpEditor({ request, canEdit, isAdmin, companies: initialCompanie
               : "Aucune facture du suivi reliée."}
           </p>
           {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
-          {request.retenue ? (
-            <Notice tone="info">
-              <strong>Retenue de {formatDA(request.retenue.total)} enregistrée.</strong> La comptabilité réclame une facture d&apos;avoir : c&apos;est le prestataire qui l&apos;établit. Imprimez ce modèle déjà rempli (retenue, dossiers, client Allo Assistance) et envoyez-le-lui : il complète ses coordonnées, date et signe, puis vous gardez l&apos;exemplaire signé.
-              <Link href={`/imprimer/avoir-retenue?id=${request.id}`} target="_blank" className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-2 flex w-fit`}>
-                <FileSignature />
-                Imprimer l&apos;avoir à envoyer au prestataire
-              </Link>
-            </Notice>
-          ) : null}
+          {request.retenue && avoirInfo ? <AvoirRetenuePanel requestId={request.id} info={avoirInfo} canEdit={canEdit} /> : null}
           <div className="flex flex-wrap gap-2">
             {canEdit ? (
               <>

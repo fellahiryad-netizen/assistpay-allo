@@ -8,6 +8,7 @@ import { remaining, toPayable } from "@/features/invoices/services/invoice-balan
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { logAction, snapshotOf } from "@/features/journal/services/journal-service";
 import type { DpCreateInput, DpLinkInput, DpPrintListInput, DpQuery, DpUpdateInput } from "@/features/payment-requests/schemas";
+import { nextAvoirRecord, readAvoirRetenue } from "@/features/payment-requests/lib/avoir-retenue";
 import { readRetenue, retenueTotal } from "@/features/payment-requests/lib/retenue";
 import { beneficiaryKey, parseRequestWorkbook, productFromCategory } from "@/features/payment-requests/services/dp-import-parser";
 import { checkTwins, settledInvoiceMessage } from "@/features/payment-requests/services/twin-check";
@@ -271,6 +272,10 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
     }
     if (input.retenue) extra.retenue = { lignes: input.retenue.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: round2(line.montant) })), motif: input.retenue.motif };
     else delete extra.retenue;
+    // Une retenue crée automatiquement l'avoir à faire signer au prestataire (numéro AV-<réf. de la demande>) ; retirée, l'avoir est marqué annulé.
+    const avoirRecord = nextAvoirRecord(readAvoirRetenue(current.extra), Boolean(input.retenue), current.ref, actor.name, todayIso());
+    if (avoirRecord) extra.avoirRetenue = avoirRecord;
+    else delete extra.avoirRetenue;
     if (input.validate) extra.valideeLe = new Date().toISOString();
     const updated = await db.paymentRequest.update({
       where: { id: input.id },
@@ -289,7 +294,7 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
       },
     });
     await syncInvoiceRetenue(updated.invoiceIds, input.retenue ? retenueTotal(input.retenue.lignes) : 0);
-    await logAction(actor, input.validate ? "Validation demande de paiement" : "Modification demande de paiement", `${updated.ref} – ${updated.beneficiaire} – ${formatDA(input.montant)}${input.retenue ? ` (net après retenue de ${formatDA(retenueTotal(input.retenue.lignes))} sur ${input.retenue.lignes.length} dossier(s))` : ""}`);
+    await logAction(actor, input.validate ? "Validation demande de paiement" : "Modification demande de paiement", `${updated.ref} – ${updated.beneficiaire} – ${formatDA(input.montant)}${input.retenue ? ` (net après retenue de ${formatDA(retenueTotal(input.retenue.lignes))} sur ${input.retenue.lignes.length} dossier(s)${avoirRecord && !readAvoirRetenue(current.extra) ? `, avoir ${avoirRecord.num} créé` : ""})` : ""}`);
     const maps = await invoiceMaps([updated]);
     return ok(toDTO(updated, linkedInvoices(updated, maps.byLegacy, maps.debitByNumber)));
   } catch (error) {

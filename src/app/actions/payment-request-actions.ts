@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { runAction, runUploadAction } from "@/app/actions/action-helpers";
-import { dpCreateSchema, dpIdSchema, dpLinkSchema, dpPrintListSchema, dpUpdateSchema, type DpCreateInput, type DpPrintListInput, type DpLinkInput, type DpUpdateInput } from "@/features/payment-requests/schemas";
+import { avoirRetenueStatusSchema, dpCreateSchema, dpIdSchema, dpLinkSchema, dpPrintListSchema, dpUpdateSchema, providerFiscalSchema, type AvoirRetenueStatusInput, type ProviderFiscalInput, type DpCreateInput, type DpPrintListInput, type DpLinkInput, type DpUpdateInput } from "@/features/payment-requests/schemas";
 import {
   applyRequestImport,
   createFromInvoices,
@@ -14,6 +14,8 @@ import {
   previewRequestImport,
   updateRequest,
 } from "@/features/payment-requests/services/payment-request-service";
+import type { AvoirRetenueInfo } from "@/features/payment-requests/lib/avoir-retenue";
+import { saveProviderFiscal, setAvoirRetenueStatus } from "@/features/payment-requests/services/avoir-retenue-service";
 import { createMissingDebitsAfterImport } from "@/features/payment-requests/services/dp-debit-service";
 import { applySupplierImport, previewSupplierImport, type SupplierPlan } from "@/features/payment-requests/services/supplier-import";
 import type { DpImportPlan, DpInvoiceOption, DpPrintableDTO, PaymentRequestDTO } from "@/features/payment-requests/types";
@@ -115,4 +117,24 @@ export async function deleteRequestsBulkAction(input: { ids: string[] }): Promis
 /** Demandes proposées à l'impression multiple. */
 export async function printableRequestsAction(input: DpPrintListInput): Promise<ActionResult<DpPrintableDTO[]>> {
   return runAction(dpPrintListSchema, input, listPrintableRequests);
+}
+
+/** Enregistre les coordonnées fiscales du prestataire d'une demande avec retenue (nécessaires pour imprimer son avoir). */
+export async function saveProviderFiscalAction(input: ProviderFiscalInput): Promise<ActionResult<AvoirRetenueInfo | null>> {
+  const result = await runAction(providerFiscalSchema, input, saveProviderFiscal);
+  if (result.success) {
+    refresh(input.id);
+    revalidatePath("/avoirs");
+  }
+  return result;
+}
+
+/** Change le suivi de l'avoir sur retenue (à envoyer, envoyé, signé reçu). */
+export async function setAvoirRetenueStatusAction(input: AvoirRetenueStatusInput): Promise<ActionResult<true>> {
+  const result = await runAction(avoirRetenueStatusSchema, input, setAvoirRetenueStatus);
+  if (result.success) {
+    refresh(input.id);
+    revalidatePath("/avoirs");
+  }
+  return result;
 }

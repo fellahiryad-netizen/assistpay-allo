@@ -73,3 +73,18 @@ export const dpIdSchema = z.string().min(1).max(64);
 export const dpPrintListSchema = z.object({ filtre: z.enum(["a_valider", "non_payee", "toutes"]).default("non_payee") });
 /** Filtre validé de l'impression multiple. */
 export type DpPrintListInput = z.infer<typeof dpPrintListSchema>;
+
+/** Coordonnées fiscales d'un prestataire, saisies depuis la demande qui a une retenue. */
+export const providerFiscalSchema = z.object({
+  id: z.string().min(1).max(64),
+  adresse: z.string().trim().min(1, "L'adresse du prestataire est obligatoire.").max(240),
+  tel: z.string().trim().max(60).default(""),
+  rc: z.string().trim().min(1, "Le numéro de registre du commerce (RC) est obligatoire.").max(60),
+  nif: z.string().trim().min(1, "Le NIF est obligatoire.").max(60),
+  ai: z.string().trim().max(60).default(""),
+});
+export type ProviderFiscalInput = z.infer<typeof providerFiscalSchema>;
+
+/** Changement du suivi d'un avoir sur retenue. */
+export const avoirRetenueStatusSchema = z.object({ id: z.string().min(1).max(64), statut: z.enum(["a_envoyer", "envoye", "signe"]) });
+export type AvoirRetenueStatusInput = z.infer<typeof avoirRetenueStatusSchema>;
