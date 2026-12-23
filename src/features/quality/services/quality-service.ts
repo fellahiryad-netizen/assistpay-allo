@@ -61,7 +61,9 @@ export async function qualityReport(actor: AuthUser): Promise<ActionResult<{ rul
   for (const invoice of invoices) {
     const key = alnumKey(invoice.numero);
     if (key.length < 3) continue;
-    const id = `${invoice.sens}|${key}|${invoice.montant.toFixed(2)}`;
+    // Même prestataire seulement : deux prestataires qui portent le même n° de bon ou de remboursement ne sont pas des doublons.
+    if (invoice.status === "ANNULE") continue;
+    const id = `${invoice.sens}|${alnumKey(invoice.tiers)}|${key}|${invoice.montant.toFixed(2)}`;
     byNumber.set(id, [...(byNumber.get(id) ?? []), invoice]);
   }
   const duplicates = new Set([...byNumber.values()].filter((list) => list.length > 1).flatMap((list) => list.map((invoice) => invoice.id)));
@@ -75,7 +77,7 @@ export async function qualityReport(actor: AuthUser): Promise<ActionResult<{ rul
     { key: "bdg", title: "Factures BDG sans répartition débours / frais", hint: "Sans répartition, un paiement séparé des débours ou des frais n'est pas reconnu.", test: (i) => isBdg(i) && !isSplit(i) && i.status === "EN_ATTENTE" },
     { key: "partiel", title: "Paiements partiels non soldés", hint: "Honoraires payés en partie : vérifiez le reste à encaisser.", test: (i) => i.status === "EN_ATTENTE" && (i.extra.paiements?.length ?? 0) > 0 },
     { key: "ecart", title: "Écarts de paiement à régulariser", hint: "Trop-perçus ou paiements inférieurs acceptés : à régulariser avec le partenaire (avoir, déduction sur la prochaine facture…).", test: (i) => openGap(i) !== 0 },
-    { key: "dbl", title: "Doublons probables", hint: "Même n° de facture, même montant et même sens, saisis deux fois.", test: (i) => duplicates.has(i.id) },
+    { key: "dbl", title: "Doublons probables", hint: "Même prestataire, même n° de facture, même montant et même sens, saisis deux fois.", test: (i) => duplicates.has(i.id) },
   ];
   const toItem = (invoice: PayableInvoice): QualityInvoice => ({
     id: invoice.id,
