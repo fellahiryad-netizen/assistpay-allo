@@ -40,9 +40,6 @@ export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData
           <p className="text-xs font-bold">NIS : {ISSUER.nis}</p>
         </div>
       </div>
-      <div className="mb-5 border-2 border-black p-3 text-sm font-bold">
-        <p className="font-extrabold">Avoir sur les sommes perçues à tort, déduites de la demande de paiement n° {data.demande} d&apos;{ISSUER.nom}</p>
-      </div>
       <table className="mb-4 w-full border-collapse border-2 border-black text-sm font-bold">
         <thead>
           <tr className="border-b-2 border-black">
@@ -91,6 +88,7 @@ export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData
         </p>
       </div>
       <p className="mb-2 text-sm font-extrabold">Arrêté le présent avoir à la somme de : {amountInWords(data.total)}.</p>
+      <p className="mb-2 text-sm font-bold">Le présent avoir est établi parce que ces sommes ont été perçues à tort ; il est déduit du règlement de la demande de paiement n° {data.demande}.</p>
       <div className="mt-10 flex justify-end text-sm font-extrabold">
         <div className="h-28 w-72 border-2 border-black p-2">Cachet et signature du prestataire</div>
       </div>
