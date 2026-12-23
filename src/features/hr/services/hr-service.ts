@@ -1,3 +1,4 @@
+import { isPayrollInvoice } from "@/features/invoices/services/invoice-rules";
 import { aggregateDate, monthKeyOfEntry, storedYear, yearOfEntry } from "@/features/hr/lib/hr-period";
 import { db } from "@/lib/db";
 import { writeWorkbook } from "@/lib/spreadsheet";
@@ -371,6 +372,8 @@ export async function transferInvoicesToHr(actor: AuthUser, ids: string[]): Prom
   if (!guard.success) return guard;
   const failures: string[] = [];
   let done = 0;
+  let notPayroll = 0;
+  let notPaid = 0;
   try {
     const rows = await db.invoice.findMany({ where: { id: { in: ids } } });
     for (const row of rows) {
@@ -379,8 +382,13 @@ export async function transferInvoicesToHr(actor: AuthUser, ids: string[]): Prom
         failures.push(`${label} : ligne déjà agrégée depuis l'onglet RH`);
         continue;
       }
+      const nature = hrNatureOf(`${row.categorie} ${row.tiers} ${row.libelle} ${row.nature}`);
+      if (nature === "Autre charge de personnel" && !isPayrollInvoice(row.categorie, row.nature)) {
+        notPayroll += 1;
+        continue;
+      }
       if (row.status !== "REGLE") {
-        failures.push(`${label} : à transférer une fois réglée (l'onglet RH enregistre des paiements)`);
+        notPaid += 1;
         continue;
       }
       if (row.paymentRefs.length > 0) {
@@ -389,7 +397,6 @@ export async function transferInvoicesToHr(actor: AuthUser, ids: string[]): Prom
       }
       const date = row.dateOperation ?? row.dateFacture;
       const iso = toIsoDate(date) ?? "";
-      const nature = hrNatureOf(`${row.categorie} ${row.tiers} ${row.libelle} ${row.nature}`);
       const duplicate = await checkHrDuplicate(
         { nature, sens: row.sens === "CREDIT" ? "RETOUR" : "PAIEMENT", beneficiaire: row.tiers, mois: iso.slice(0, 7), date: iso || null, montant: Number(row.montant), cheque: row.cheque, libelle: row.libelle },
         { confirm: false, canConfirm: false },
@@ -423,6 +430,8 @@ export async function transferInvoicesToHr(actor: AuthUser, ids: string[]): Prom
       await logAction(actor, "Transfert vers RH", `${nature} – ${row.tiers} – ${formatDA(Number(row.montant))}`, true);
       done += 1;
     }
+    if (notPayroll) failures.unshift(`${notPayroll} ligne(s) ne sont pas des charges de personnel (prestataires, fournisseurs…) : laissées dans les factures`);
+    if (notPaid) failures.unshift(`${notPaid} ligne(s) de paie pas encore réglées : à transférer une fois réglées`);
     if (done > 0) await syncHrAggregates();
     return ok({ done, failures });
   } catch (error) {
