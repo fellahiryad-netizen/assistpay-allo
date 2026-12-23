@@ -174,6 +174,7 @@ export async function getBatch(
   if (!guard.success) return guard;
   const batch = await db.transferBatch.findUnique({ where: { id } });
   if (!batch) return fail("Envoi introuvable.", "NOT_FOUND");
+  if (input.statut === "rejete" && input.comment.trim().length < 3) return fail("Indiquez le motif du rejet : il reste dans l'historique de l'envoi.", "VALIDATION");
   const knowledge = await loadKnowledge();
   const analysis = analyseTransfer(readTransferLines(batch.lines), knowledge, {
     type: batch.type === "A" || batch.type === "B" || batch.type === "C" ? batch.type : "auto",
@@ -582,12 +583,18 @@ export async function decideBatch(actor: AuthUser, input: DecideBatchInput): Pro
   if (input.statut === "rejete") await releaseRequests(batch.ref || batch.fichier);
   await db.transferBatch.update({
     where: { id: batch.id },
-    data: { status: input.statut, verdict: analysis.verdict, extra: { ...obj(batch.extra), comment: input.comment, maj: actor.name } as Prisma.InputJsonObject },
+    data: { status: input.statut, verdict: analysis.verdict, extra: {
+        ...obj(batch.extra),
+        comment: input.comment,
+        maj: actor.name,
+        ...(input.statut === "rejete" ? { rejet: { motif: input.comment.trim(), par: actor.name, le: new Date().toISOString() } } : {}),
+      } as Prisma.InputJsonObject,
+    },
   });
   await logAction(
     actor,
     `Envoi virements prestataires ${input.statut === "valide" ? "validé" : input.statut === "rejete" ? "rejeté" : "en attente"}`,
-    `${batch.ref} – ${formatDA(decimalToNumber(batch.credit))} – ${batch.nb} virements${result.added ? ` – ${result.added} nouveau(x) RIB` : ""}${result.changes ? ` – ${result.changes} changement(s) de RIB` : ""}`,
+    `${batch.ref} – ${formatDA(decimalToNumber(batch.credit))} – ${batch.nb} virements${result.added ? ` – ${result.added} nouveau(x) RIB` : ""}${result.changes ? ` – ${result.changes} changement(s) de RIB` : ""}${input.statut === "rejete" ? ` – motif : ${input.comment.trim()}` : ""}`,
   );
   return ok(result);
 }

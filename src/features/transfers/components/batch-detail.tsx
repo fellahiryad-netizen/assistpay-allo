@@ -43,6 +43,10 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, changes, provid
   const lines = filter === "pb" ? analysis.lines.filter((line) => line.severity !== "ok") : analysis.lines;
 
   function decide(statut: "valide" | "rejete" | "attente"): void {
+    if (statut === "rejete" && comment.trim().length < 3) {
+      setMessage({ tone: "error", text: "Écrivez le motif du rejet dans la zone à côté des boutons avant de rejeter l'envoi." });
+      return;
+    }
     if (statut === "rejete" && !window.confirm(`Rejeter l'envoi « ${batch.ref} » ? Il restera dans l'historique comme rejeté.`)) return;
     startTransition(async () => {
       const result = await decideBatchAction({ id: batch.id, statut, comment });
@@ -74,6 +78,7 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, changes, provid
         ))}
       </div>
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+      {batch.status === "rejete" && batch.comment ? <Notice tone="error">{`Envoi rejeté. Motif : ${batch.comment}`}</Notice> : null}
       <Card>
         <CardHeader>
           <CardTitle>Vérifications du fichier</CardTitle>
@@ -172,7 +177,7 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, changes, provid
           </a>
           {canEdit ? (
             <>
-              <Input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Commentaire (facultatif)" aria-label="Commentaire" className="sm:ml-auto sm:max-w-xs" />
+              <Input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Commentaire (motif obligatoire pour rejeter)" aria-label="Commentaire" className="sm:ml-auto sm:max-w-xs" />
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="success" disabled={pending || analysis.verdict === "err" || (analysis.overMonthly > 0 && !isAdmin)} onClick={() => decide("valide")}>
                   <Check />
