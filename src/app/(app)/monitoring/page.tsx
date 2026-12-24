@@ -103,8 +103,8 @@ export default async function MonitoringPage(): Promise<React.JSX.Element> {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {egressResult.data.top.map((row) => (
-                    <TableRow key={row.query}>
+                  {egressResult.data.top.map((row, index) => (
+                    <TableRow key={`${index}-${row.query}`}>
                       <TableCell className="max-w-xl truncate font-mono text-xs">{row.query}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.calls.toLocaleString("fr-FR")}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.rows.toLocaleString("fr-FR")}</TableCell>
