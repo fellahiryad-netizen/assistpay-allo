@@ -14,7 +14,7 @@ vi.mock("@/lib/db", () => {
   const none = { findMany: async () => [] };
   return {
     db: {
-      invoice: none, bankStatementLine: none, paymentRequest: none, issuedInvoice: none, caarProduction: none, transferBatch: none, providerRib: none, hrEntry: none,
+      invoice: none, bankStatementLine: none, paymentRequest: none, issuedInvoice: none, caarProduction: none, transferBatch: none, providerRib: none, hrEntry: none, allocation: none, reminder: none, caarProductionChunk: none, mlaFile: none, regulFile: none, partnerFile: none,
       setting: { findMany: async ({ where }: { where: Where }) => settings.filter((row) => (where.AND ?? []).every((cond) => !row.key.startsWith(cond.NOT.key.startsWith))) },
     },
   };

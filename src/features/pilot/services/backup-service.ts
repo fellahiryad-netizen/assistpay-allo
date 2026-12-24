@@ -36,7 +36,7 @@ export async function buildBackup(actor: AuthUser, format: "xlsx" | "json"): Pro
   const guard = requireAccess(actor, "PILOT");
   if (!guard.success) return guard;
   const withPayroll = can(actor, "RH");
-  const [factures, releve, demandesPaiement, facturesEtablies, caarProduction, virements, rib, rh, reglages] = await Promise.all([
+  const [factures, releve, demandesPaiement, facturesEtablies, caarProduction, virements, rib, rh, reglages, affectations, rappels, caarDetail, fichiersMla, fichiersRegul, fichiersPartenaires] = await Promise.all([
     db.invoice.findMany({ where: withPayroll ? {} : { payroll: false }, orderBy: { createdAt: "asc" } }),
     db.bankStatementLine.findMany({ orderBy: { date: "asc" } }),
     db.paymentRequest.findMany({ orderBy: { createdAt: "asc" } }),
@@ -48,12 +48,19 @@ export async function buildBackup(actor: AuthUser, format: "xlsx" | "json"): Pro
     // Réglages (primes MLA par année, brouillons, alertes) ; les compteurs de connexion n'en font pas partie.
     // Les clés « tresorerie: » (solde, scénarios) ne sont sauvegardées que pour les profils qui ont accès à la trésorerie.
     db.setting.findMany({ where: { AND: excludedSettingPrefixes(canAccessTreasury(actor)).map((prefix) => ({ NOT: { key: { startsWith: prefix } } })) }, orderBy: { key: "asc" } }),
+    // Rattachements virement / facture, rappels envoyés, détail des productions CAAR et liste des fichiers déposés (sans leur contenu binaire).
+    db.allocation.findMany({ orderBy: { createdAt: "asc" } }),
+    db.reminder.findMany({ orderBy: { sentAt: "asc" } }),
+    db.caarProductionChunk.findMany({ orderBy: [{ productionId: "asc" }, { k: "asc" }] }),
+    db.mlaFile.findMany({ select: { id: true, kind: true, month: true, name: true, size: true, uploadedBy: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+    db.regulFile.findMany({ select: { id: true, produit: true, succursale: true, periode: true, name: true, size: true, uploadedBy: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+    db.partnerFile.findMany({ select: { id: true, partenaire: true, libelle: true, mois: true, name: true, size: true, uploadedBy: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
   ]);
-  const data: Record<string, unknown[]> = { factures, releve, demandesPaiement, facturesEtablies, caarProduction, virements, rib, reglages, ...(withPayroll ? { rh } : {}) };
+  const data: Record<string, unknown[]> = { factures, releve, affectations, demandesPaiement, facturesEtablies, caarProduction, virements, rib, rappels, reglages, fichiersMla, fichiersRegul, fichiersPartenaires, ...(withPayroll ? { rh } : {}) };
   const stamp = todayIso();
   await logAction(actor, "Sauvegarde complète téléchargée", `${stamp} (${format.toUpperCase()})`);
   if (format === "json") {
-    const json = JSON.stringify({ exporte: new Date().toISOString(), par: actor.name, ...data });
+    const json = JSON.stringify({ exporte: new Date().toISOString(), par: actor.name, ...data, caarDetail });
     return ok({ name: `Sauvegarde_AssistPay_${stamp}.json`, bytes: new TextEncoder().encode(json), type: "application/json" });
   }
   const sheets = Object.entries(data)
