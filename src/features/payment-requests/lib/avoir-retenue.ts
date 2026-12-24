@@ -36,6 +36,8 @@ export interface AvoirContenu {
   num: string;
   /** Date de l'avoir, `AAAA-MM-JJ` (ou chaîne vide). */
   date: string;
+  /** Lieu où l'avoir est fait (« Fait à … »), vide tant qu'il n'est pas renseigné. */
+  lieu: string;
   prestataire: string;
   fiscal: ProviderFiscal;
   lignes: RetenueLine[];
@@ -93,7 +95,7 @@ function readFiscal(value: unknown): ProviderFiscal {
 
 function readContenu(value: unknown): AvoirContenu | null {
   if (!isRecord(value) || !text(value.num)) return null;
-  return { num: text(value.num), date: text(value.date), prestataire: text(value.prestataire), fiscal: readFiscal(value.fiscal), lignes: readLignes(value.lignes) };
+  return { num: text(value.num), date: text(value.date), lieu: text(value.lieu), prestataire: text(value.prestataire), fiscal: readFiscal(value.fiscal), lignes: readLignes(value.lignes) };
 }
 
 /** Lit l'avoir enregistré dans le champ libre `extra` d'une demande (lecture tolérante). */
@@ -121,7 +123,7 @@ export function readProviderFiscal(registry: unknown, name: string): ProviderFis
 export function effectiveContenu(record: AvoirRetenueRecord, request: { beneficiaire: string; adresse: string; retenue: Retenue | null }, fiscal: ProviderFiscal | null): AvoirContenu {
   if (record.contenu) return record.contenu;
   const known = fiscal ?? { adresse: "", tel: "", rc: "", nif: "", ai: "" };
-  return { num: record.num, date: record.creeLe, prestataire: request.beneficiaire, fiscal: { ...known, adresse: known.adresse || request.adresse }, lignes: request.retenue?.lignes ?? [] };
+  return { num: record.num, date: record.creeLe, lieu: "", prestataire: request.beneficiaire, fiscal: { ...known, adresse: known.adresse || request.adresse }, lignes: request.retenue?.lignes ?? [] };
 }
 
 /** Total des lignes d'un avoir (DA). */
@@ -134,6 +136,7 @@ export function contenuChanges(before: AvoirContenu, after: AvoirContenu): strin
   const changes: string[] = [];
   if (before.num !== after.num) changes.push("numéro");
   if (before.date !== after.date) changes.push("date");
+  if (before.lieu.trim() !== after.lieu.trim()) changes.push("lieu");
   if (before.prestataire !== after.prestataire) changes.push("nom du prestataire");
   const keys: Array<[keyof ProviderFiscal, string]> = [["adresse", "adresse"], ["tel", "téléphone"], ["rc", "RC"], ["nif", "NIF"], ["ai", "article d'imposition"]];
   for (const [key, label] of keys) if (before.fiscal[key].trim() !== after.fiscal[key].trim()) changes.push(label);
@@ -145,6 +148,7 @@ export function contenuChanges(before: AvoirContenu, after: AvoirContenu): strin
 export interface AvoirRetenueData {
   num: string;
   date: string | null;
+  lieu: string;
   /** Référence de la demande de paiement concernée. */
   demande: string;
   prestataire: string;
@@ -169,6 +173,7 @@ export function buildAvoirRetenue(contenu: AvoirContenu, demande: { ref: string;
   return {
     num: contenu.num,
     date: contenu.date || null,
+    lieu: contenu.lieu.trim(),
     demande: demande.ref,
     prestataire: contenu.prestataire,
     fiscal: contenu.fiscal,

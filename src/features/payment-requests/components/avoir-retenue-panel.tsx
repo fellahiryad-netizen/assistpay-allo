@@ -25,6 +25,7 @@ type Statut = (typeof STATUTS)[number]["value"];
 const formOf = (info: AvoirRetenueInfo) => ({
   num: info.contenu.num,
   date: info.contenu.date,
+  lieu: info.contenu.lieu,
   prestataire: info.contenu.prestataire,
   adresse: info.contenu.fiscal.adresse,
   tel: info.contenu.fiscal.tel,
@@ -54,7 +55,7 @@ export function AvoirRetenuePanel({ requestId, info, canEdit }: Readonly<{ reque
       return;
     }
     startTransition(async () => {
-      const result = await saveAvoirContenuAction({ id: requestId, num: form.num, date: form.date, prestataire: form.prestataire, adresse: form.adresse, tel: form.tel, rc: form.rc, nif: form.nif, ai: form.ai, lignes });
+      const result = await saveAvoirContenuAction({ id: requestId, num: form.num, date: form.date, lieu: form.lieu, prestataire: form.prestataire, adresse: form.adresse, tel: form.tel, rc: form.rc, nif: form.nif, ai: form.ai, lignes });
       if (!result.success) {
         setMessage({ tone: "error", text: result.error });
         return;
@@ -79,7 +80,7 @@ export function AvoirRetenuePanel({ requestId, info, canEdit }: Readonly<{ reque
     });
   }
 
-  const text = (key: "num" | "prestataire" | "adresse" | "tel" | "rc" | "nif" | "ai", label: string): React.JSX.Element => (
+  const text = (key: "num" | "lieu" | "prestataire" | "adresse" | "tel" | "rc" | "nif" | "ai", label: string): React.JSX.Element => (
     <Field id={`av-${key}`} label={label}>
       <Input id={`av-${key}`} value={form[key]} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} />
     </Field>
@@ -95,6 +96,7 @@ export function AvoirRetenuePanel({ requestId, info, canEdit }: Readonly<{ reque
         <Field id="av-date" label="Date de l'avoir">
           <Input id="av-date" type="date" value={form.date} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} />
         </Field>
+        {text("lieu", "Lieu (« Fait à … »)")}
         <div className="sm:col-span-2">{text("prestataire", "Prestataire (émetteur)")}</div>
         <div className="sm:col-span-2">{text("adresse", "Adresse (obligatoire pour imprimer)")}</div>
         {text("rc", "N° de registre du commerce, RC (obligatoire pour imprimer)")}

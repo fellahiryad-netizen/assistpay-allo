@@ -19,7 +19,7 @@ const lignes = [
   { dossier: "A1", facture: "F1", date: "2026-10-01", montant: 12000.5 },
   { dossier: "A2", facture: "F2", date: "", montant: 7999.5 },
 ];
-const contenu: AvoirContenu = { num: "AV-1231/2026AS", date: "2026-12-23", prestataire: "BAIBA", fiscal, lignes };
+const contenu: AvoirContenu = { num: "AV-1231/2026AS", date: "2026-12-23", lieu: "Alger", prestataire: "BAIBA", fiscal, lignes };
 const retenue = { lignes, motif: "note interne", total: 20000 };
 
 describe("avoir sur retenue", () => {

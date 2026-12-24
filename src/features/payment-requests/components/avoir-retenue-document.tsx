@@ -18,7 +18,7 @@ export function AvoirRetenueDocument({ data }: Readonly<{ data: AvoirRetenueData
           <h1 className="text-2xl font-extrabold uppercase">Facture d&apos;avoir</h1>
           <p className="text-lg font-extrabold">N° {data.num}</p>
         </div>
-        <p className="text-right text-sm font-extrabold">Fait à ……………………, le {data.date ? formatDate(data.date) : "……………………"}</p>
+        <p className="text-right text-sm font-extrabold">Fait à {data.lieu || "……………………"}, le {data.date ? formatDate(data.date) : "……………………"}</p>
       </header>
       <div className="mb-5 flex gap-4">
         <div className="flex-1 border-2 border-black p-3">

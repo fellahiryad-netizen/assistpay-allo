@@ -72,7 +72,7 @@ export async function saveAvoirContenu(actor: AuthUser, input: AvoirContenuInput
     const registry = { ...((await readRegistry()) as Record<string, unknown>) };
     const before = infoOf(request, avoir, registry).contenu;
     const fiscal: ProviderFiscal = { adresse: input.adresse, tel: input.tel, rc: input.rc, nif: input.nif, ai: input.ai };
-    const after: AvoirContenu = { num: input.num, date: input.date, prestataire: input.prestataire, fiscal, lignes: input.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: round2(line.montant) })) };
+    const after: AvoirContenu = { num: input.num, date: input.date, lieu: input.lieu, prestataire: input.prestataire, fiscal, lignes: input.lignes.map((line) => ({ dossier: line.dossier, facture: line.facture, date: line.date, montant: round2(line.montant) })) };
     const changes = contenuChanges(before, after);
     if (changes.length === 0) return ok(infoOf(request, avoir, registry));
     const version: AvoirVersion = { le: new Date().toISOString(), par: actor.name, action: `Modifié : ${changes.join(", ")}`, avant: before };

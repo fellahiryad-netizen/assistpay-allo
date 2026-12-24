@@ -79,6 +79,7 @@ export const avoirContenuSchema = z.object({
   id: z.string().min(1).max(64),
   num: z.string().trim().min(1, "Le numéro de l'avoir est obligatoire.").max(60),
   date: z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, "Date de l'avoir invalide.").default(""),
+  lieu: z.string().trim().max(80).default(""),
   prestataire: z.string().trim().min(1, "Le nom du prestataire est obligatoire.").max(160),
   adresse: z.string().trim().max(240).default(""),
   tel: z.string().trim().max(60).default(""),
