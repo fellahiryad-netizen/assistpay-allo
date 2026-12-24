@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { StateMessage } from "@/components/common/state-message";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DB_REFERENCE_BYTES, formatBytes, percentOf } from "@/features/monitoring/lib/monitoring";
+import { getEgress } from "@/features/monitoring/services/egress-service";
 import { getMonitoring } from "@/features/monitoring/services/monitoring-service";
 import { formatDateTime } from "@/utils/format";
 
@@ -20,11 +21,31 @@ function Card({ label, value, hint }: Readonly<{ label: string; value: string; h
   );
 }
 
+function EgressBars({ days }: Readonly<{ days: Array<{ day: string; bytes: number }> }>): React.JSX.Element {
+  const peak = Math.max(1, ...days.map((day) => day.bytes));
+  return (
+    <>
+      <div className="flex h-24 items-end gap-1" role="img" aria-label="Egress estimé par jour">
+        {days.map((day) => (
+          <div key={day.day} className="flex h-full flex-1 flex-col justify-end" title={`${day.day} : ${formatBytes(day.bytes)}`}>
+            <div className="w-full rounded-t bg-primary" style={{ height: `${Math.max(day.bytes > 0 ? 4 : 1, Math.round((day.bytes / peak) * 100))}%`, opacity: day.bytes > 0 ? 1 : 0.25 }} />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+        <span>{days[0]?.day}</span>
+        <span>{days[days.length - 1]?.day}</span>
+      </div>
+    </>
+  );
+}
+
 /** Consommation du CRM : base de données, volumes, activité et connexions (administrateurs uniquement ; contrôle dans le service). */
 export default async function MonitoringPage(): Promise<React.JSX.Element> {
   const user = await requireUser();
   const result = await getMonitoring(user);
   if (!result.success) return <StateMessage kind={result.code === "FORBIDDEN" ? "forbidden" : "error"} title="Page réservée" message={result.error} />;
+  const egressResult = await getEgress(user);
   const { database, volumes, activity, logins, generatedAt } = result.data;
   const usedPercent = percentOf(database.bytes, DB_REFERENCE_BYTES);
   const peak = Math.max(1, ...activity.daily.map((day) => day.count));
@@ -56,6 +77,45 @@ export default async function MonitoringPage(): Promise<React.JSX.Element> {
             <span>{activity.daily[0]?.day}</span>
             <span>{activity.daily[activity.daily.length - 1]?.day}</span>
           </div>
+        </section>
+
+        <section className="rounded-lg border bg-card p-4" aria-label="Egress">
+          <h2 className="mb-1 text-sm font-semibold">Egress : données envoyées par la base au CRM (estimation)</h2>
+          {egressResult.success ? (
+            <>
+              <p className="mb-3 text-xs text-muted-foreground">
+                Estimation haute à partir des lignes lues, en comptant chaque ligne à sa taille moyenne de stockage ({formatBytes(egressResult.data.avgRowBytes)}) : beaucoup de requêtes ne lisent que quelques colonnes, donc le volume réel est plus petit. Le chiffre facturé se lit sur le tableau de bord Supabase (Usage, Egress) ; celui-ci montre surtout quand et par quoi ça consomme.
+              </p>
+              <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <Card label="7 derniers jours" value={formatBytes(egressResult.data.last7Bytes)} />
+                <Card label="30 derniers jours" value={formatBytes(egressResult.data.last30Bytes)} hint={`${egressResult.data.snapshotDays} jour(s) de relevés`} />
+                <Card label="Depuis la remise à zéro des statistiques" value={formatBytes(egressResult.data.totalBytes)} hint={`${egressResult.data.totalRows.toLocaleString("fr-FR")} lignes lues`} />
+                <Card label="Requêtes de lecture" value={egressResult.data.totalCalls.toLocaleString("fr-FR")} />
+              </div>
+              <EgressBars days={egressResult.data.daily} />
+              <h3 className="mb-1 mt-4 text-xs font-semibold">Lectures qui lisent le plus de lignes</h3>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Requête</TableHead>
+                    <TableHead className="text-right">Appels</TableHead>
+                    <TableHead className="text-right">Lignes lues</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {egressResult.data.top.map((row) => (
+                    <TableRow key={row.query}>
+                      <TableCell className="max-w-xl truncate font-mono text-xs">{row.query}</TableCell>
+                      <TableCell className="text-right tabular-nums">{row.calls.toLocaleString("fr-FR")}</TableCell>
+                      <TableCell className="text-right tabular-nums">{row.rows.toLocaleString("fr-FR")}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{egressResult.error}</p>
+          )}
         </section>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
