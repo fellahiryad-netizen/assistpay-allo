@@ -107,10 +107,9 @@ export async function getReceivables(actor: AuthUser, query: ReceivablesQuery): 
   const lines = await loadLines(actor, query, today);
   if (!lines.success) return lines;
   try {
-    const yearRows = await db.invoice.findMany({
+    const yearRows = await db.invoice.groupBy({
+      by: ["annee"],
       where: { sens: "CREDIT", status: "EN_ATTENTE", archived: false, payroll: false, annee: { not: null } },
-      distinct: ["annee"],
-      select: { annee: true },
       orderBy: { annee: "desc" },
     });
     const years = yearRows.flatMap((row) => (row.annee === null ? [] : [row.annee]));

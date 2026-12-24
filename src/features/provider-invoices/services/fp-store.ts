@@ -79,7 +79,7 @@ export async function fpOverview(actor: AuthUser): Promise<ActionResult<FpOvervi
 export async function countToIssue(actor: AuthUser): Promise<number> {
   if (!requireAccess(actor, "FFOUR").success) return 0;
   try {
-    return (await readReqs()).filter((req) => req.st === "A_ETABLIR").length;
+    return await db.setting.count({ where: { key: { startsWith: REQ }, value: { path: ["st"], equals: "A_ETABLIR" } } });
   } catch {
     return 0;
   }

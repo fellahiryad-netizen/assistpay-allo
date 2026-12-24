@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
+import { reuseWhileInvoicesUnchanged } from "@/features/invoices/services/invoice-stamp";
 import { remaining, toPayable } from "@/features/invoices/services/invoice-balance";
 import { visibleSens } from "@/features/invoices/services/invoice-rules";
 import type { SensKey } from "@/features/invoices/types";
@@ -96,11 +97,15 @@ export async function getAlerts(actor: AuthUser): Promise<ActionResult<AlertData
   });
 }
 
-/** Nombre d'alertes (pastille du menu) ; 0 en cas d'erreur. */
+/** Nombre d'alertes (pastille du menu), recalculé seulement quand une facture ou le jour change ; 0 en cas d'erreur. */
 export async function countAlerts(actor: AuthUser): Promise<number> {
   try {
-    const result = await getAlerts(actor);
-    return result.success ? result.data.counts.clients + result.data.counts.fournisseurs : 0;
+    if (!requireAccess(actor, "ALERT").success) return 0;
+    const key = `alertes|${todayIso()}|${[...visibleSens(actor)].sort().join(",")}|${can(actor, "RH")}`;
+    return await reuseWhileInvoicesUnchanged(key, async () => {
+      const result = await getAlerts(actor);
+      return result.success ? result.data.counts.clients + result.data.counts.fournisseurs : 0;
+    });
   } catch {
     return 0;
   }

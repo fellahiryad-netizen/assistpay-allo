@@ -2,6 +2,7 @@ import { requireAccess, requireAdmin } from "@/features/access/services/access-r
 import type { AuthUser } from "@/features/access/types";
 import { avanceSuivi, CAAR_SUCCURSALES, ymKey, type CaarAvanceSuivi, type CaarBaseRow, type CaarFacture, type CaarMoisBase, type CaarRegulIndex, type CaarRegulSaved, type CaarRegulSin, type CaarSaisie } from "@/features/caar-regul/services/caar-regul-engine";
 import { logAction } from "@/features/journal/services/journal-service";
+import { readSinSummary } from "@/features/regul/services/sin-summary";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
 import { toIsoDate, todayIso } from "@/utils/dates";
@@ -39,10 +40,10 @@ export async function caarRegulOverview(actor: AuthUser): Promise<ActionResult<C
   const guard = requireAccess(actor, "FCLI");
   if (!guard.success) return guard;
   try {
-    const [index, sin, resRows] = await Promise.all([read<CaarRegulIndex>(KEY_INDEX), read<CaarRegulSin>(KEY_SIN), db.setting.findMany({ where: { key: { startsWith: KEY_RES } } })]);
+    const [index, sin, resRows] = await Promise.all([read<CaarRegulIndex>(KEY_INDEX), readSinSummary(KEY_SIN), db.setting.findMany({ where: { key: { startsWith: KEY_RES } } })]);
     const saved: Record<string, CaarRegulSaved> = {};
     for (const row of resRows) saved[row.key.slice(KEY_RES.length)] = row.value as unknown as CaarRegulSaved;
-    return ok({ index, sin: sin ? { jusqua: sin.jusqua, maj: sin.maj, dossiers: sin.dossiers, cles: sin.keys.length } : null, saved });
+    return ok({ index, sin, saved });
   } catch (error) {
     console.error("[caar-regul] aperçu :", error);
     return fail("La base de régularisation CAAR n'a pas pu être lue.", "DATABASE");

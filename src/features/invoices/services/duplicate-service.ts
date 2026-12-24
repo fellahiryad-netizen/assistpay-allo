@@ -1,6 +1,7 @@
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { findDuplicates, type DuplicateCandidate, type DuplicateGroup } from "@/features/invoices/lib/duplicates";
+import { reuseWhileInvoicesUnchanged } from "@/features/invoices/services/invoice-stamp";
 import { notifyAdmins } from "@/features/system/services/admin-notices";
 import { logAction } from "@/features/journal/services/journal-service";
 import { db } from "@/lib/db";
@@ -19,29 +20,37 @@ export interface DuplicatesView {
   ignoredCount: number;
 }
 
-/** Liste les doublons possibles des factures fournisseurs (lecture seule). */
-export async function listDuplicates(actor: AuthUser): Promise<ActionResult<DuplicatesView>> {
+async function loadCandidates(withPayroll: boolean): Promise<DuplicateCandidate[]> {
+  const rows = await db.invoice.findMany({
+    where: { sens: "DEBIT", status: { not: "ANNULE" }, archived: false, ...(withPayroll ? {} : { payroll: false }) },
+    select: { id: true, numero: true, tiers: true, libelle: true, montant: true, status: true, dateFacture: true, dateOperation: true, origine: true, createdAt: true, paymentRefs: true },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    numero: r.numero,
+    tiers: r.tiers.trim(),
+    libelle: r.libelle.slice(0, 120),
+    montant: Number(r.montant),
+    status: r.status as DuplicateCandidate["status"],
+    dateFacture: day(r.dateFacture),
+    dateOperation: day(r.dateOperation),
+    origine: r.origine,
+    creeLe: day(r.createdAt),
+    liee: Array.isArray(r.paymentRefs) && r.paymentRefs.length > 0,
+  }));
+}
+
+/**
+ * Liste les doublons possibles des factures fournisseurs (lecture seule).
+ * `menu` : appel fait à chaque page pour la pastille et le bandeau, qui ne relit les factures que si l'une d'elles a changé.
+ */
+export async function listDuplicates(actor: AuthUser, opts: { menu?: boolean } = {}): Promise<ActionResult<DuplicatesView>> {
   const guard = requireAccess(actor, "FFOUR");
   if (!guard.success) return guard;
   try {
-    const rows = await db.invoice.findMany({
-      where: { sens: "DEBIT", status: { not: "ANNULE" }, archived: false, ...(can(actor, "RH") ? {} : { payroll: false }) },
-      select: { id: true, numero: true, tiers: true, libelle: true, montant: true, status: true, dateFacture: true, dateOperation: true, origine: true, createdAt: true, paymentRefs: true },
-    });
+    const withPayroll = can(actor, "RH");
+    const candidates = opts.menu ? await reuseWhileInvoicesUnchanged(`doublons|${withPayroll}`, () => loadCandidates(withPayroll)) : await loadCandidates(withPayroll);
     const ignored = await readIgnored();
-    const candidates: DuplicateCandidate[] = rows.map((r) => ({
-      id: r.id,
-      numero: r.numero,
-      tiers: r.tiers.trim(),
-      libelle: r.libelle.slice(0, 120),
-      montant: Number(r.montant),
-      status: r.status as DuplicateCandidate["status"],
-      dateFacture: day(r.dateFacture),
-      dateOperation: day(r.dateOperation),
-      origine: r.origine,
-      creeLe: day(r.createdAt),
-      liee: Array.isArray(r.paymentRefs) && r.paymentRefs.length > 0,
-    }));
     const canEdit = can(actor, "FFOUR", "EDIT");
     return ok({ groups: findDuplicates(candidates, new Set(ignored)), canDelete: canEdit && can(actor, "A_SUPPR", "EDIT"), canEdit, isAdmin: actor.isAdmin, ignoredCount: ignored.length });
   } catch (error) {

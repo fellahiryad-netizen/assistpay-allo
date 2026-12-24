@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   ]);
   // Doublons de factures fournisseurs : annoncés à ceux qui gèrent la facturation fournisseur (pastille du menu et bandeau),
   // seulement quand une facture du groupe reste à régler et que le groupe n'a pas été écarté.
-  const [notices, duplicates] = await Promise.all([listAdminNotices(user), can(user, "FFOUR", "EDIT") ? listDuplicates(user) : Promise.resolve(null)]);
+  const [notices, duplicates] = await Promise.all([listAdminNotices(user), can(user, "FFOUR", "EDIT") ? listDuplicates(user, { menu: true }) : Promise.resolve(null)]);
   const duplicateGroups = duplicates?.success ? duplicates.data.groups.filter((group) => group.urgent) : [];
   const withBadges = groups.map((group) => ({ ...group, items: group.items.map((item) => (item.href === "/alertes" ? { ...item, badge: alerts } : item.href === "/suppressions" ? { ...item, badge: pendingDeletions } : item.href === "/factures-prestataires" ? { ...item, badge: toIssue } : item.href === "/factures?sens=DEBIT" ? { ...item, badge: duplicateGroups.length } : item)) }));
   return (

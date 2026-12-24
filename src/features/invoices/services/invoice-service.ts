@@ -207,7 +207,7 @@ export async function buildInvoiceWhereWithBranch(actor: AuthUser, query: Omit<I
 async function supplierValuesFor(actor: AuthUser, wanted: string): Promise<string[] | undefined> {
   const visibility = visibilityWhere(actor);
   if (!visibility) return undefined;
-  const rows = await db.invoice.findMany({ where: { AND: [visibility, { sens: "DEBIT" }, { origine: { not: "rh" } }] }, distinct: ["tiers"], select: { tiers: true } });
+  const rows = await db.invoice.groupBy({ by: ["tiers"], where: { AND: [visibility, { sens: "DEBIT" }, { origine: { not: "rh" } }] } });
   return rows.map((row) => row.tiers).filter((tiers) => matchesSupplier(tiers, wanted));
 }
 
@@ -363,9 +363,10 @@ export async function getInvoiceFilterOptions(actor: AuthUser): Promise<ActionRe
   const visibility = visibilityWhere(actor);
   if (!visibility) return fail(NO_ACCESS, "FORBIDDEN");
   try {
+    // `groupBy` et non `distinct` : Prisma applique `distinct` après avoir reçu toutes les lignes, ce qui transférait la table entière à chaque page.
     const [years, categories, branchRows] = await Promise.all([
-      db.invoice.findMany({ where: { ...visibility, annee: { not: null } }, distinct: ["annee"], select: { annee: true }, orderBy: { annee: "desc" } }),
-      db.invoice.findMany({ where: { ...visibility, categorie: { not: "" }, origine: { not: "rh" } }, distinct: ["categorie"], select: { categorie: true }, orderBy: { categorie: "asc" } }),
+      db.invoice.groupBy({ by: ["annee"], where: { ...visibility, annee: { not: null } }, orderBy: { annee: "desc" } }),
+      db.invoice.groupBy({ by: ["categorie"], where: { ...visibility, categorie: { not: "" }, origine: { not: "rh" } }, orderBy: { categorie: "asc" } }),
       db.invoice.findMany({ where: { ...visibility, categorie: { in: ["CAAT", "CAAR"] } }, select: { categorie: true, succursale: true, tiers: true, libelle: true } }),
     ]);
     return ok({

@@ -3,6 +3,7 @@ import type { AuthUser } from "@/features/access/types";
 import { logAction } from "@/features/journal/services/journal-service";
 import { advanceTable } from "@/features/partners/services/advance-table";
 import { REGUL_PROD, REGUL_SUCCURSALES, succId, type BaseRow, type Fait, type RegulIndex, type RegulSaved, type RegulSin, type Saisie, type TcdMonth } from "@/features/regul/services/regul-engine";
+import { readSinSummary } from "@/features/regul/services/sin-summary";
 import { db } from "@/lib/db";
 import { fail, ok, type ActionResult } from "@/types";
 import { todayIso } from "@/utils/dates";
@@ -41,10 +42,10 @@ export async function regulOverview(actor: AuthUser): Promise<ActionResult<Regul
   const guard = requireAccess(actor, "FCLI");
   if (!guard.success) return guard;
   try {
-    const [index, sin, resRows] = await Promise.all([read<RegulIndex>(KEY_INDEX), read<RegulSin>(KEY_SIN), db.setting.findMany({ where: { key: { startsWith: KEY_RES } } })]);
+    const [index, sin, resRows] = await Promise.all([read<RegulIndex>(KEY_INDEX), readSinSummary(KEY_SIN), db.setting.findMany({ where: { key: { startsWith: KEY_RES } } })]);
     const saved: Record<string, RegulSaved> = {};
     for (const row of resRows) saved[row.key.slice(KEY_RES.length)] = row.value as unknown as RegulSaved;
-    return ok({ index, sin: sin ? { jusqua: sin.jusqua, maj: sin.maj, dossiers: sin.dossiers, cles: sin.keys.length } : null, saved });
+    return ok({ index, sin, saved });
   } catch (error) {
     console.error("[regul] aperçu :", error);
     return fail("La base de régularisation n'a pas pu être lue.", "DATABASE");
