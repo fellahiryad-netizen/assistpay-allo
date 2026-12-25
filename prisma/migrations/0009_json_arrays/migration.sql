@@ -1,5 +1,8 @@
 -- Listes de chaînes : TEXT[] PostgreSQL → JSONB, pour le même modèle que MySQL / MariaDB.
 -- Les valeurs existantes sont conservées (tableau vide si la colonne était nulle).
+-- Le déclencheur lit invoiceRefs : il doit être retiré avant de changer le type de la colonne.
+DROP TRIGGER IF EXISTS "BankStatementLine_sync_allocations" ON "BankStatementLine";
+DROP FUNCTION IF EXISTS sync_allocations();
 
 ALTER TABLE "Invoice" ALTER COLUMN "paymentRefs" DROP DEFAULT;
 ALTER TABLE "Invoice" ALTER COLUMN "paymentRefs" TYPE JSONB USING COALESCE(to_jsonb("paymentRefs"), '[]'::jsonb);
