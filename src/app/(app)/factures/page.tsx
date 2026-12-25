@@ -20,6 +20,7 @@ import { FAMILY_LABELS, SUPPLIER_FAMILIES } from "@/features/invoices/lib/famili
 import { monthLabel } from "@/features/invoices/lib/classification";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Factures" };
 
@@ -168,11 +169,11 @@ export default async function InvoicesPage({ searchParams }: Readonly<{ searchPa
           <div className="flex flex-wrap justify-end gap-2">
             {can(user, "A_EXPORT", "EDIT") ? (
               <>
-                <a href={exportHref(query)} className={buttonVariants({ variant: "outline" })}>
+                <a href={withBasePath(exportHref(query))} className={buttonVariants({ variant: "outline" })}>
                   <Download />
                   Exporter en Excel (liste affichée)
                 </a>
-                <a href={exportHref(query, "suivi")} className={buttonVariants({ variant: "outline" })} title="Toutes les lignes, dans les colonnes du classeur de suivi bancaire">
+                <a href={withBasePath(exportHref(query, "suivi"))} className={buttonVariants({ variant: "outline" })} title="Toutes les lignes, dans les colonnes du classeur de suivi bancaire">
                   <Download />
                   Suivi complet (Excel)
                 </a>

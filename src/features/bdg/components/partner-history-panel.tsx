@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PartnerUpload } from "@/features/bdg/components/partner-upload";
 import type { PartnerHistory } from "@/features/bdg/services/partner-history";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"] as const;
 
@@ -67,7 +68,7 @@ export function PartnerHistoryPanel({ history, canEdit }: Readonly<{ history: Pa
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <a href={`/api/bdg/gam-detail?${query}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                        <a href={withBasePath(`/api/bdg/gam-detail?${query}`)} className={buttonVariants({ size: "sm", variant: "outline" })}>
                           <Download />
                           Télécharger
                         </a>
@@ -110,7 +111,7 @@ export function PartnerHistoryPanel({ history, canEdit }: Readonly<{ history: Pa
                     <TableCell className="whitespace-nowrap">{formatDate(file.createdAt.slice(0, 10))}</TableCell>
                     <TableCell>{file.uploadedBy || "—"}</TableCell>
                     <TableCell className="text-right">
-                      <a href={`/api/bdg/historique/${file.id}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                      <a href={withBasePath(`/api/bdg/historique/${file.id}`)} className={buttonVariants({ size: "sm", variant: "outline" })}>
                         <Download />
                         Télécharger
                       </a>

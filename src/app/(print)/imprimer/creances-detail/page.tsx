@@ -7,6 +7,7 @@ import { agingLabelOf, scopeLabel } from "@/features/receivables/lib/detail";
 import { receivablesQuerySchema } from "@/features/receivables/schemas";
 import { getReceivableDetail } from "@/features/receivables/services/receivables-service";
 import { formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Détail des créances" };
 
@@ -34,7 +35,7 @@ export default async function PrintReceivableDetailPage({ searchParams }: Readon
       <PrintToolbar title={`Détail des créances ${scopeLabel(detail.scope)}`} />
       <div className="mx-auto bg-white p-4 print:p-0" style={{ maxWidth: "190mm", color: "#000", fontWeight: 700 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4mm" }}>
-          <img src="/logo-allo.png" alt="Allo Assistance" style={{ height: "14mm" }} />
+          <img src={withBasePath("/logo-allo.png")} alt="Allo Assistance" style={{ height: "14mm" }} />
           <div style={{ textAlign: "right", fontSize: "10pt" }}>
             {ISSUER.nom}
             <br />

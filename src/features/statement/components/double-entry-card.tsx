@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { DoubleEntryCase } from "@/features/statement/types/double-entry";
 import { round2 } from "@/utils/amounts";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés de la carte de double emploi. */
 export interface DoubleEntryCardProps {
@@ -55,7 +56,7 @@ export function DoubleEntryCard({ item, canEdit }: Readonly<DoubleEntryCardProps
                 C&apos;est un autre virement
               </Button>
               <Button type="button" size="sm" variant="ghost" asChild>
-                <a href={`/factures/${item.b.id}`}>Ouvrir la seconde ligne pour l&apos;annuler</a>
+                <a href={withBasePath(`/factures/${item.b.id}`)}>Ouvrir la seconde ligne pour l&apos;annuler</a>
               </Button>
             </div>
           ) : null}

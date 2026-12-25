@@ -20,6 +20,7 @@ import { HR_GROUP_LABELS, type HrBankInfo, type HrGroup, type HrTotals } from "@
 import { cn } from "@/utils/cn";
 import { MONTHS_FR, todayIso } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "RH (salaires)" };
 
@@ -72,7 +73,7 @@ export default async function HrPage({
               <Lock className="size-3" aria-hidden />
               Confidentiel
             </Badge>
-            <a href={`/api/rh/export?${exportParams.toString()}`} className={buttonVariants({ variant: "outline" })}>
+            <a href={withBasePath(`/api/rh/export?${exportParams.toString()}`)} className={buttonVariants({ variant: "outline" })}>
               <Download />
               Exporter en Excel
             </a>
@@ -158,7 +159,7 @@ export default async function HrPage({
           {data.totalCount} saisie(s), total {formatDA(data.totalAmount)}
         </p>
       </div>
-      <form action="/rh" className="mb-3 flex flex-wrap gap-2">
+      <form action={withBasePath("/rh")} className="mb-3 flex flex-wrap gap-2">
         <input type="hidden" name="annee" value={String(data.year)} />
         <Input name="q" defaultValue={query.q ?? ""} placeholder="Rechercher un employé, un organisme, un libellé" aria-label="Rechercher dans le RH" className="max-w-sm" />
         <NativeSelect name="nature" defaultValue={query.nature ?? ""} aria-label="Nature" className="w-56">

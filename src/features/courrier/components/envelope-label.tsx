@@ -3,6 +3,7 @@ import { ISSUER } from "@/features/billing/config";
 import { layoutEnvelope, shrinkLayoutToHeight, type FitResult } from "@/features/courrier/lib/envelope-fit";
 import { COMPANY_LOGOS, COMPANY_NAMES, markedCompany, sigleParts, type MarkedCompany } from "@/features/courrier/lib/company";
 import type { BranchAddress } from "@/features/courrier/types";
+import { withBasePath } from "@/lib/base-path";
 
 /** Règle de page propre à l'étiquette : A4 paysage, marge de 6 mm (la feuille utile fait donc 285 x 198 mm). */
 export const ENVELOPE_PAGE_CSS = "@page { size: A4 landscape; margin: 6mm; }";
@@ -64,7 +65,7 @@ export function EnvelopeLabel({ branch }: Readonly<EnvelopeLabelProps>): React.J
       <div className={company ? FRAME_CLASS[company] : "env-frame"}>
         {company ? (
           <div className="env-mark" data-company={company}>
-            <img src={COMPANY_LOGOS[company]} alt={`Logo ${company}`} className="env-mark-logo" />
+            <img src={withBasePath(COMPANY_LOGOS[company])} alt={`Logo ${company}`} className="env-mark-logo" />
             <div className="env-mark-id">
               <CompanySigle company={company} />
               <p className="env-mark-name">{COMPANY_NAMES[company]}</p>
@@ -82,7 +83,7 @@ export function EnvelopeLabel({ branch }: Readonly<EnvelopeLabelProps>): React.J
           </div>
         ) : null}
         <header className={company ? "env-head env-head-compact" : "env-head"}>
-          <img src="/logo-allo.png" alt="Allo Assistance" className="env-logo" />
+          <img src={withBasePath("/logo-allo.png")} alt="Allo Assistance" className="env-logo" />
           <p className="env-mention">{ENVELOPE_MENTION}</p>
         </header>
         <hr className="env-rule" />

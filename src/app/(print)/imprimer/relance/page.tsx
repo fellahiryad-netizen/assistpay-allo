@@ -7,6 +7,7 @@ import { partnerQuerySchema } from "@/features/partners/schemas";
 import { overdueInvoices } from "@/features/partners/services/partner-service";
 import { todayIso } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Lettre de relance" };
 
@@ -28,7 +29,7 @@ export default async function PrintReminderPage({
       <PrintToolbar title="Lettre de relance" />
       <div className="dp-sheet">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <img src="/logo-allo.png" alt="Allo Assistance" style={{ height: "16mm" }} />
+          <img src={withBasePath("/logo-allo.png")} alt="Allo Assistance" style={{ height: "16mm" }} />
           <div style={{ textAlign: "right" }}>
             <b>{ISSUER.nom}</b>
             <br />

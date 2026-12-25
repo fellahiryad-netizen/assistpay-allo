@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { summarizeRefunds } from "@/features/refunds/lib/refunds";
 import { getRefundCompanies, listRefunds } from "@/features/refunds/services/refund-service";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Remboursements clients" };
 
@@ -47,7 +48,7 @@ export default async function RefundsPage({
               <ArrowLeft />
               Demandes de paiement
             </Link>
-            <a href={exportHref} className={buttonVariants()}>
+            <a href={withBasePath(exportHref)} className={buttonVariants()}>
               <Download />
               {succursale ? `Exporter ${compagnie} · ${succursale}` : "Exporter en Excel"}
             </a>

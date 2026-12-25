@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { AdvanceGrid } from "@/features/partners/components/advance-grid";
 import { advanceTable, type AdvanceClient } from "@/features/partners/services/advance-table";
 import { todayIso } from "@/utils/dates";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Tableau de paiement CAAT / CAAR" };
 
@@ -42,13 +43,13 @@ export default async function AdvancesPage({
           </Link>
         ))}
         {can(user, "A_EXPORT", "EDIT") ? (
-          <a href={`/api/avances?client=${client}&annee=${year}`} className={buttonVariants({ size: "sm", variant: "outline", className: "ml-auto" })}>
+          <a href={withBasePath(`/api/avances?client=${client}&annee=${year}`)} className={buttonVariants({ size: "sm", variant: "outline", className: "ml-auto" })}>
             <Download className="mr-1 h-4 w-4" aria-hidden /> Excel
           </a>
         ) : null}
         {client === "CAAR" && can(user, "A_EXPORT", "EDIT") ? (
           <>
-            <a href={`/api/creances/rapport?detail=CAAR&annee=${year}`} className={buttonVariants({ size: "sm", variant: "violet" })} title="Rapport PDF des impayés CAAR pour la direction, avec ce tableau mois par mois">
+            <a href={withBasePath(`/api/creances/rapport?detail=CAAR&annee=${year}`)} className={buttonVariants({ size: "sm", variant: "violet" })} title="Rapport PDF des impayés CAAR pour la direction, avec ce tableau mois par mois">
               <FileText className="mr-1 h-4 w-4" aria-hidden /> Rapport impayés CAAR (PDF)
             </a>
             <ImpayesMailDialog company="CAAR" annee={year} />

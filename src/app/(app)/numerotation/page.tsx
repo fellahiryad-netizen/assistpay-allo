@@ -12,6 +12,7 @@ import type { DeletionInfo, FreedStatus, GapRange, SeriesKind, SeriesSummary } f
 import { cn } from "@/utils/cn";
 import { todayIso } from "@/utils/dates";
 import { formatDateTime } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Registre de numérotation" };
 
@@ -216,7 +217,7 @@ export default async function NumberingPage({ searchParams }: Readonly<{ searchP
         Le compteur de doublons peut inclure de faux doublons : quand une facture établie n'est pas reliée à sa ligne du suivi (et que le rapprochement par numéro et client n'est pas possible), les deux sont comptées comme deux documents. Vérifiez chaque doublon avant d'en tirer une conclusion.
         {user.isAdmin ? null : " L'auteur et le motif des suppressions ne sont visibles que par les administrateurs."}
       </Notice>
-      <form action="/numerotation" className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <form action={withBasePath("/numerotation")} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <input type="hidden" name="annee" value={yearParam} />
         <input type="hidden" name="type" value={typeId} />
         <input name="q" defaultValue={query} placeholder="Rechercher un numéro (ex. 000057, 26-155, AB)" className="h-9 w-72 rounded-md border bg-background px-3" />

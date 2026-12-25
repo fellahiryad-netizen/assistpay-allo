@@ -31,6 +31,7 @@ import { SkinToggle } from "@/components/common/skin-toggle";
 import { useSidebarStore } from "@/components/common/sidebar-store";
 import type { NavGroup, NavIcon } from "@/components/common/nav-items";
 import { cn } from "@/utils/cn";
+import { withBasePath } from "@/lib/base-path";
 
 const ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   dashboard: LayoutDashboard,
@@ -129,7 +130,7 @@ export function Sidebar({ groups, initialCollapsed = false }: Readonly<SidebarPr
             {collapsed ? "Épingler" : "Réduire"}
           </button>
           <div className="flex items-center gap-3">
-            <img src="/logo-allo.png" alt="Allo Assistance" width={80} height={44} className="neo-logo" />
+            <img src={withBasePath("/logo-allo.png")} alt="Allo Assistance" width={80} height={44} className="neo-logo" />
             <div className="leading-tight">
               <p className="neo-word">
                 Assist<span>Pay</span>

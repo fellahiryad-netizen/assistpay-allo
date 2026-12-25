@@ -5,6 +5,7 @@ import { f0, fm } from "@/features/regul/components/regul-format";
 import { REGUL_LABELS, REGUL_MOIS, REGUL_SUCCURSALES } from "@/features/regul/services/regul-engine";
 import { STATUT_LABELS, type PoliceRow, type PolicesQuery, type PolicesView } from "@/features/regul/services/regul-polices";
 import { cn } from "@/utils/cn";
+import { withBasePath } from "@/lib/base-path";
 
 const MAX_ROWS = 200;
 const mois = (m: number): string => REGUL_MOIS[m - 1] ?? String(m);
@@ -130,7 +131,7 @@ export function RegulPolices({ view, params, error, canExport }: Readonly<{ view
           </label>
           <button type="submit" className={buttonVariants({ variant: "default" })}>Filtrer</button>
           {canExport && blocks.length ? (
-            <a href={exportHref(params)} className={buttonVariants({ variant: "outline" })}>Exporter en Excel</a>
+            <a href={withBasePath(exportHref(params))} className={buttonVariants({ variant: "outline" })}>Exporter en Excel</a>
           ) : null}
         </form>
       </Card>

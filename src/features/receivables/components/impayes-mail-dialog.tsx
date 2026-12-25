@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { LATE_DAYS_CHOICES, type ImpayesMail } from "@/features/receivables/lib/report-mail";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés du bouton « Mail direction ». */
 export interface ImpayesMailDialogProps {
@@ -105,7 +106,7 @@ export function ImpayesMailDialog({ company, annee, variant = "outline" }: Reado
             </>
           ) : null}
           <DialogFooter className="sm:justify-between">
-            <a href={reportHref} className={buttonVariants({ variant: "outline" })}>
+            <a href={withBasePath(reportHref)} className={buttonVariants({ variant: "outline" })}>
               Télécharger le rapport PDF
             </a>
             <div className="flex flex-wrap gap-2">

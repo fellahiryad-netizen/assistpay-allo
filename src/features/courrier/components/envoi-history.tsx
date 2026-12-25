@@ -15,6 +15,7 @@ import { algiersDateTime, EMPTY_FILTERS, ENVOI_SORTS, filterEnvois, paginate, so
 import { COURRIER_COMPANIES, ENVOI_STATUTS, ENVOI_STATUT_LABELS, type BranchAddress, type Envoi, type EnvoiFilters } from "@/features/courrier/types";
 import { cn } from "@/utils/cn";
 import { formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés de l'historique des bordereaux. */
 export interface EnvoiHistoryProps {
@@ -141,7 +142,7 @@ export function EnvoiHistory({ envois, canEdit, branches, isAdmin, canExport, to
           </Button>
         ) : null}
         {canExport && filtered.length > 0 ? (
-          <a href={exportHref} className="ml-auto inline-flex h-8 items-center justify-center gap-2 rounded-md border border-input bg-card px-3 text-xs font-medium hover:bg-muted">
+          <a href={withBasePath(exportHref)} className="ml-auto inline-flex h-8 items-center justify-center gap-2 rounded-md border border-input bg-card px-3 text-xs font-medium hover:bg-muted">
             <Download className="size-4" aria-hidden />
             Exporter en Excel ({filtered.length})
           </a>

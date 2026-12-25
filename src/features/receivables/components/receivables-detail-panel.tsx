@@ -8,6 +8,7 @@ import type { ReceivablesQuery } from "@/features/receivables/schemas";
 import type { ReceivableDetail } from "@/features/receivables/types";
 import { cn } from "@/utils/cn";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés du panneau de détail. */
 export interface ReceivableDetailPanelProps {
@@ -52,13 +53,13 @@ export function ReceivableDetailPanel({ detail, query, canExport, canRelance }: 
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
           {canExport ? (
-            <a href={`/api/creances/detail?${qs}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <a href={withBasePath(`/api/creances/detail?${qs}`)} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <Download />
               Exporter ce détail en Excel
             </a>
           ) : null}
           {canExport ? (
-            <a href={`/api/creances/partenaire?${qs}`} className={buttonVariants({ variant: "outline", size: "sm" })} title="Fichier propre, sans ancienneté ni relances, à envoyer à la direction financière du partenaire">
+            <a href={withBasePath(`/api/creances/partenaire?${qs}`)} className={buttonVariants({ variant: "outline", size: "sm" })} title="Fichier propre, sans ancienneté ni relances, à envoyer à la direction financière du partenaire">
               <Download />
               Fichier pour la DFC du partenaire
             </a>

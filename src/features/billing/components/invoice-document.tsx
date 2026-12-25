@@ -4,6 +4,7 @@ import { columnLabel, computeBilling, modelOf } from "@/features/billing/service
 import type { BillingDraft } from "@/features/billing/types";
 import { amountInWords } from "@/utils/amounts";
 import { formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Date d'une ligne de refacturation : « 2026-12-05 » s'imprime « 05/12/2026 », un texte libre reste tel quel. */
 export function refactDate(value: string): string {
@@ -102,7 +103,7 @@ function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<P
   const sheet = (
     <div className={`fx-page${entete ? ` fx-${entete}` : ""}`}>
       <div className="fx-top fx-head">
-        {entete === "papier" ? <div /> : <img className="fx-logo" src="/logo-allo.png" alt="Allo Assistance" />}
+        {entete === "papier" ? <div /> : <img className="fx-logo" src={withBasePath("/logo-allo.png")} alt="Allo Assistance" />}
         <div>
           <h1>FACTURE</h1>
           <table className="fx-meta">
@@ -274,7 +275,7 @@ function Page({ draft, presetId, number, rows, totals, ttc, entete }: Readonly<P
         <div className="fx-sign">Cachet et signature</div>
       </div>
       {entete === "charte" ? (
-        <img className="fx-pied" src="/entete/pied.png" alt="EURL ALLO ASSISTANCE — coordonnées" />
+        <img className="fx-pied" src={withBasePath("/entete/pied.png")} alt="EURL ALLO ASSISTANCE — coordonnées" />
       ) : entete === "papier" ? null : (
         <div className="fx-legal">
           {ISSUER.nom} — {ISSUER.adresse} — RC {ISSUER.rc} — NIF {ISSUER.nif} — NIS {ISSUER.nis}
@@ -414,7 +415,7 @@ export function InvoiceDocument({ draft, entete, annexeOnly = false }: Readonly<
               </tr>
             </tbody>
           </table>
-          {entete === "charte" ? <img className="fx-pied" src="/entete/pied.png" alt="EURL ALLO ASSISTANCE — coordonnées" /> : null}
+          {entete === "charte" ? <img className="fx-pied" src={withBasePath("/entete/pied.png")} alt="EURL ALLO ASSISTANCE — coordonnées" /> : null}
         </div>,
           entete,
         )}
@@ -477,7 +478,7 @@ export function InvoiceDocument({ draft, entete, annexeOnly = false }: Readonly<
                 </tr>
               </tbody>
             </table>
-            {entete === "charte" ? <img className="fx-pied" src="/entete/pied.png" alt="EURL ALLO ASSISTANCE — coordonnées" /> : null}
+            {entete === "charte" ? <img className="fx-pied" src={withBasePath("/entete/pied.png")} alt="EURL ALLO ASSISTANCE — coordonnées" /> : null}
           </div>,
           entete,
         )}

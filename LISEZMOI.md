@@ -103,7 +103,9 @@ Pour que l'application tourne en permanence :
 
 Placez un nginx (ou IIS) devant, en HTTPS. Mettez alors `COOKIE_SECURE="true"` dans `.env`.
 
-Supervision : `GET /api/health` renvoie 200 si la base répond, 503 sinon.
+Pour publier l'application dans un sous-répertoire (ex. `/assistpay-allo`), renseignez `ASSISTPAY_BASE_PATH="/assistpay-allo"` **avant** `npm run build`, puis faites pointer le reverse-proxy vers le processus Node. Laissez la variable vide si AssistPay est à la racine du site.
+
+Supervision : `GET /api/health` renvoie 200 si la base répond, 503 sinon (avec le préfixe : `GET /assistpay-allo/api/health`).
 
 Sauvegarde : un `pg_dump` quotidien de la base PostgreSQL, par exemple `pg_dump -Fc assistpay > assistpay-AAAAMMJJ.dump`. Sous MySQL / MariaDB : `mysqldump --single-transaction assistpay > assistpay-AAAAMMJJ.sql`. En complément, « Pilotage › Paramètres et sauvegarde » télécharge toutes les données en Excel lisible ou en JSON (à faire chaque fin de mois).
 

@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { MlaFileInfo, MlaPrimeRow } from "@/features/mla/services/mla-store";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
@@ -96,7 +97,7 @@ export function MlaFiles({ files }: Readonly<{ files: MlaFileInfo[] }>): React.J
                 <TableCell className="whitespace-nowrap">{monthName(file.month)}</TableCell>
                 <TableCell>{file.kind === "flotte" ? "Flotte" : "Activités"}</TableCell>
                 <TableCell>
-                  <a href={`/api/mla/fichiers/${file.id}`} className="underline underline-offset-2" download>
+                  <a href={withBasePath(`/api/mla/fichiers/${file.id}`)} className="underline underline-offset-2" download>
                     {file.name}
                   </a>
                 </TableCell>

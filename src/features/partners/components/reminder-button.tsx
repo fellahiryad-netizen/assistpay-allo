@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Mail } from "lucide-react";
 import { recordReminderAction } from "@/app/actions/partner-actions";
 import { Button } from "@/components/ui/button";
+import { withBasePath } from "@/lib/base-path";
 
 /** Enregistre la relance puis ouvre la lettre à imprimer. */
 export function ReminderButton({ partner, branch, threshold }: Readonly<{ partner: string; branch: string; threshold: number }>): React.JSX.Element {
@@ -24,7 +25,7 @@ export function ReminderButton({ partner, branch, threshold }: Readonly<{ partne
               return;
             }
             const params = new URLSearchParams({ key: partner, succ: branch, seuil: String(threshold) });
-            window.open(`/imprimer/relance?${params.toString()}`, "_blank");
+            window.open(withBasePath(`/imprimer/relance?${params.toString()}`), "_blank");
           })
         }
       >

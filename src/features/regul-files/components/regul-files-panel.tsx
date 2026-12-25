@@ -5,6 +5,7 @@ import { listRegulFilesAction } from "@/app/actions/regul-file-actions";
 import { EXTRACTION_PREFIX } from "@/features/regul-files/lib/keep-files";
 import { dateFr } from "@/features/regul/components/regul-format";
 import type { RegulFileInfo } from "@/features/regul-files/services/regul-file-store";
+import { withBasePath } from "@/lib/base-path";
 
 const size = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(".", ",")} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 
@@ -73,7 +74,7 @@ export function RegulFilesPanel({ produit, refreshKey }: Readonly<{ produit: "CA
                   <td className="px-3 py-2 text-right whitespace-nowrap">{size(r.size)}</td>
                   <td className="px-3 py-2">{r.uploadedBy}</td>
                   <td className="px-3 py-2 text-right">
-                    <a href={`/api/regul/fichiers/${r.id}`} className="rounded-md border px-3 py-1 text-xs font-medium hover:bg-muted">
+                    <a href={withBasePath(`/api/regul/fichiers/${r.id}`)} className="rounded-md border px-3 py-1 text-xs font-medium hover:bg-muted">
                       Télécharger
                     </a>
                   </td>

@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
+import { normalizeBasePath } from "./src/lib/base-path";
+
+const basePath = normalizeBasePath(process.env.ASSISTPAY_BASE_PATH);
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  ...(basePath ? { basePath, assetPrefix: basePath } : {}),
+  env: {
+    NEXT_PUBLIC_ASSISTPAY_BASE_PATH: basePath,
+  },
   // En-têtes de sécurité : pas d'affichage dans un cadre d'un autre site, pas de détection de type, référent limité.
   async headers() {
     return [

@@ -7,6 +7,7 @@ import { monthOfPayment, monthlySummary, paymentEvents, TRACK_LABELS, type Month
 import type { TrackingData } from "@/features/provider-tracking/services/tracking-service";
 import { cn } from "@/utils/cn";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 
@@ -64,7 +65,7 @@ export function ProviderFiche({ tiers, activity, year, data, canExport, yearHref
             Ses factures
           </Link>
           {canExport ? (
-            <a href={exportHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
+            <a href={withBasePath(exportHref)} className={buttonVariants({ size: "sm", variant: "outline" })}>
               Exporter en Excel
             </a>
           ) : null}

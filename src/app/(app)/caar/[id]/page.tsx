@@ -20,6 +20,7 @@ import { ProductionReseauTable } from "@/features/caar/components/production-res
 import { CopyMessage } from "@/features/caar/components/copy-message";
 import { getProduction } from "@/features/caar/services/caar-service";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Production CAAR" };
 
@@ -53,7 +54,7 @@ export default async function CaarDetailPage({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href={`/api/caar/export?id=${p.id}`}
+              href={withBasePath(`/api/caar/export?id=${p.id}`)}
               className={buttonVariants({ variant: "outline" })}
             >
               <Download />

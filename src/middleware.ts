@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session-token";
+import { cookiePath } from "@/lib/base-path";
 
 /**
  * Première barrière : toute page hors connexion exige un jeton de session valide.
@@ -15,7 +16,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     url.pathname = "/connexion";
     url.search = "";
     const response = NextResponse.redirect(url);
-    if (token) response.cookies.delete(SESSION_COOKIE);
+    if (token) response.cookies.delete({ name: SESSION_COOKIE, path: cookiePath() });
     return response;
   }
   return NextResponse.next();

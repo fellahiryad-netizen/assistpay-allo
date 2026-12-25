@@ -13,6 +13,7 @@ import { computeMla, mlaInvoiceRows, monthLabel, paramsForYear, parseActivities,
 import { readWorkbook } from "@/lib/spreadsheet";
 import { todayIso } from "@/utils/dates";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Onglet « Facture MLA » : flotte du mois + activité → mensualité et retraits sinistrés → facture au modèle MLA. */
 export function MlaCalc({ canEdit, isAdmin, paramsByYear, current }: Readonly<{ canEdit: boolean; isAdmin: boolean; paramsByYear: MlaParamsByYear; current: ReadonlyArray<{ id: string; kind: "flotte" | "activite"; name: string }> }>): React.JSX.Element {
@@ -37,7 +38,7 @@ export function MlaCalc({ canEdit, isAdmin, paramsByYear, current }: Readonly<{ 
     void (async () => {
       for (const item of current) {
         try {
-          const response = await fetch(`/api/mla/fichiers/${item.id}`);
+          const response = await fetch(withBasePath(`/api/mla/fichiers/${item.id}`));
           if (!response.ok || cancelled) continue;
           const file = new File([await response.blob()], item.name);
           if (!cancelled) await readFile(file, item.kind === "flotte" ? "fleet" : "activity", false);

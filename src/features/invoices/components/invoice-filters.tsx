@@ -6,6 +6,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { ACTIVITIES, ACTIVITY_LABELS } from "@/features/invoices/lib/activity";
 import type { InvoiceQuery } from "@/features/invoices/schemas";
 import { INVOICE_STATUS_KEYS, SENS_LABELS, STATUS_LABELS, type InvoiceFilterOptions } from "@/features/invoices/types";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés des filtres de la liste. */
 export interface InvoiceFiltersProps {
@@ -103,7 +104,7 @@ export function InvoiceFilters({ query, options }: Readonly<InvoiceFiltersProps>
           Filtrer
         </Button>
         <Button type="reset" variant="ghost" asChild>
-          <a href={query.sens ? `/factures?sens=${query.sens}` : "/factures"}>Réinitialiser</a>
+          <a href={withBasePath(query.sens ? `/factures?sens=${query.sens}` : "/factures")}>Réinitialiser</a>
         </Button>
       </div>
     </form>

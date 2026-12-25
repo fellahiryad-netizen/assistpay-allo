@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { platformAccountSchema, type PlatformAccountInput } from "@/features/platform-access/schemas";
 import { CATEGORIES, CATEGORIE_LABELS, type Categorie, type PlatformAccountItem, type Plateforme } from "@/features/platform-access/types";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés de l'écran des accès. */
 export interface PlatformAccessAppProps {
@@ -88,10 +89,10 @@ export function PlatformAccessApp({ plateforme, accounts }: Readonly<PlatformAcc
         </label>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button asChild variant="outline">
-            <a href={`/api/acces-plateforme/export?pf=${plateforme}`}>Extraire {plateforme} en Excel</a>
+            <a href={withBasePath(`/api/acces-plateforme/export?pf=${plateforme}`)}>Extraire {plateforme} en Excel</a>
           </Button>
           <Button asChild variant="outline">
-            <a href="/api/acces-plateforme/export?pf=ALL">Extraire CAAR + CAAT</a>
+            <a href={withBasePath("/api/acces-plateforme/export?pf=ALL")}>Extraire CAAR + CAAT</a>
           </Button>
           <Button type="button" onClick={() => setTarget("new")}>
             Ajouter une agence

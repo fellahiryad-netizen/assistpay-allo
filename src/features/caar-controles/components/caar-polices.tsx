@@ -9,6 +9,7 @@ import { CAAR_STATUT_LABELS, caarMoisLabel, caarSuccLabel, type CaarPoliceRow, t
 import { CAAR_SUCCURSALES } from "@/features/caar-regul/services/caar-regul-engine";
 import { f0, fm } from "@/features/regul/components/regul-format";
 import { cn } from "@/utils/cn";
+import { withBasePath } from "@/lib/base-path";
 
 const MAX_ROWS = 200;
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -145,7 +146,7 @@ export function CaarPolices({ canExport, refreshKey }: Readonly<{ canExport: boo
             </select>
           </label>
           <button type="submit" className={buttonVariants({ variant: "default" })}>Filtrer</button>
-          {canExport && blocks.length ? <a href={exportHref} className={buttonVariants({ variant: "outline" })}>Exporter en Excel</a> : null}
+          {canExport && blocks.length ? <a href={withBasePath(exportHref)} className={buttonVariants({ variant: "outline" })}>Exporter en Excel</a> : null}
         </form>
       </Card>
       {error ? <Notice tone="error">{error}</Notice> : null}

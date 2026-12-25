@@ -13,6 +13,7 @@ import { invoiceIdSchema } from "@/features/invoices/schemas";
 import { requestIdsForInvoice } from "@/features/payment-requests/services/payment-request-service";
 import { getInvoice, printableIdFor } from "@/features/invoices/services/invoice-service";
 import { todayIso } from "@/utils/dates";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Facture" };
 
@@ -45,7 +46,7 @@ export default async function InvoicePage({ params }: Readonly<{ params: Promise
               </Link>
             ) : null}
             {printId && withAnnexe ? (
-              <a href={`/api/facturation/${encodeURIComponent(printId)}/annexe`} className={buttonVariants({ variant: "outline" })}>
+              <a href={withBasePath(`/api/facturation/${encodeURIComponent(printId)}/annexe`)} className={buttonVariants({ variant: "outline" })}>
                 <FileSpreadsheet />
                 Détail en Excel
               </a>

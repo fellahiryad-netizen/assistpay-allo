@@ -14,6 +14,7 @@ import { bordereauDateLabel } from "@/features/courrier/lib/bordereau";
 import { groupByCompany, sigleText, subtotalLabel } from "@/features/courrier/lib/company";
 import { envoiCreateSchema } from "@/features/courrier/schemas";
 import { DEFAULT_OBSERVATION, type Envoi, type EnvoiLine } from "@/features/courrier/types";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés de l'éditeur de bordereau. */
 export interface BordereauEditorProps {
@@ -73,7 +74,7 @@ export function BordereauEditor({ initialLines, initialDate, ramasseurs }: Reado
       if (result.success) {
         setSaved(result.data);
         // Selon le navigateur, l'ouverture automatique peut être bloquée : le lien « Imprimer » reste affiché.
-        window.open(printHref(result.data.numero), "_blank", "noopener,noreferrer");
+        window.open(withBasePath(printHref(result.data.numero)), "_blank", "noopener,noreferrer");
       } else setFailure(result.error);
     });
   }
@@ -189,7 +190,7 @@ export function BordereauEditor({ initialLines, initialDate, ramasseurs }: Reado
         <Notice tone="success">
           <p className="font-semibold">Bordereau {saved.numero} enregistré.</p>
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            <a href={printHref(saved.numero)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">
+            <a href={withBasePath(printHref(saved.numero))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline">
               <Printer className="size-4" aria-hidden />
               Imprimer le bordereau
             </a>

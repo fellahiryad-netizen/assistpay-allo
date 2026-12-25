@@ -4,6 +4,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { ReceivablesQuery } from "@/features/receivables/schemas";
 import { cn } from "@/utils/cn";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés de la barre de filtres. */
 export interface ReceivablesFiltersProps {
@@ -73,7 +74,7 @@ export function ReceivablesFilters({
         <div className="flex flex-wrap gap-2 sm:ml-auto">
           {canExport ? (
             <a
-              href={`/api/creances/export${suffix}`}
+              href={withBasePath(`/api/creances/export${suffix}`)}
               className={buttonVariants({ variant: "outline" })}
             >
               <Download />
@@ -93,7 +94,7 @@ export function ReceivablesFilters({
       {canExport && companies.length > 0 ? (
         <form
           method="get"
-          action="/api/creances/partenaire"
+          action={withBasePath("/api/creances/partenaire")}
           className="mb-5 flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end print:hidden"
         >
           <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:w-64">

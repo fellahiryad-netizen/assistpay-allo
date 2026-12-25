@@ -1,4 +1,5 @@
 import type { EtatsAgences } from "@/features/bdg/services/etats-agences";
+import { withBasePath } from "@/lib/base-path";
 
 /** Réglages du PDF : papier en-tête (logo et pied de page). */
 export interface EtatsPdfOptions {
@@ -20,7 +21,7 @@ const latin = (value: unknown): string =>
 const money = (value: number): string => latin(value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 async function imageData(url: string): Promise<string> {
-  const response = await fetch(url);
+  const response = await fetch(withBasePath(url));
   const blob = await response.blob();
   return await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();

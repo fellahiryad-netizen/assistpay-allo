@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { cn } from "@/utils/cn";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Part d'un anneau. */
 export interface DonutSlice {
@@ -133,7 +134,7 @@ export function DonutChart({
           >
             <span className="size-2.5 shrink-0 rounded-full shadow-[0_0_8px_currentColor]" style={{ background: colorOf(index)[0], color: colorOf(index)[0] }} />
             {logos?.[part.label] ? (
-              <img src={logos[part.label]} alt={part.label} className="size-5 shrink-0 rounded bg-white object-contain p-px ring-1 ring-border print:grayscale" />
+              <img src={withBasePath(logos[part.label] ?? "")} alt={part.label} className="size-5 shrink-0 rounded bg-white object-contain p-px ring-1 ring-border print:grayscale" />
             ) : null}
             <span className="min-w-0 flex-1 truncate">{part.label}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">{formatDA(part.amount)}</span>

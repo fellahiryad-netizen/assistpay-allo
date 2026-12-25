@@ -3,6 +3,7 @@
 import { ChevronRight, Menu } from "lucide-react";
 import { useSidebarStore } from "@/components/common/sidebar-store";
 import { Button } from "@/components/ui/button";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés du bouton de menu. */
 export interface MenuButtonProps {
@@ -24,7 +25,7 @@ export function MenuButton({ initialCollapsed = false }: Readonly<MenuButtonProp
       </Button>
       {collapsed ? (
         <button type="button" onClick={toggle} className="hidden items-center gap-2 rounded-md border bg-background px-2 py-1 hover:bg-muted lg:flex" aria-label="Afficher le menu" title="Afficher le menu (Ctrl+B pour l'épingler)">
-          <img src="/logo-allo.png" alt="" width={40} height={22} />
+          <img src={withBasePath("/logo-allo.png")} alt="" width={40} height={22} />
           <span className="text-sm font-semibold">Menu</span>
           <ChevronRight className="size-4" aria-hidden />
         </button>

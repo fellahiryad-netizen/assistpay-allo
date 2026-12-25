@@ -3,6 +3,7 @@ import type { PaymentRequestDTO } from "@/features/payment-requests/types";
 import { mentionsRefund } from "@/features/refunds/lib/refunds";
 import { amountInWords } from "@/utils/amounts";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Contenu affiché sur la fiche. */
 export type DpSheetData = Pick<PaymentRequestDTO, "ref" | "date" | "beneficiaire" | "adresse" | "montant" | "nature" | "mode" | "produit" | "pieces"> & { retenue?: Retenue | null };
@@ -26,7 +27,7 @@ export function DpSheet({ data }: Readonly<{ data: DpSheetData }>): React.JSX.El
   return (
     <div className="dp-sheet">
       <div style={{ display: "flex", alignItems: "center", gap: "6mm" }}>
-        <img src="/logo-allo.png" alt="Allo Assistance" style={{ height: "16mm" }} />
+        <img src={withBasePath("/logo-allo.png")} alt="Allo Assistance" style={{ height: "16mm" }} />
         <div style={{ fontWeight: 700, fontSize: "14pt" }}>EURL ALLO ASSISTANCE</div>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: "8mm", borderBottom: "2px solid #000", paddingBottom: "2mm" }}>

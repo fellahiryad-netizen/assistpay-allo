@@ -2,6 +2,7 @@ import { companyColor, monogramOf } from "@/features/receivables/lib/colors";
 import { companySlug } from "@/features/receivables/lib/company";
 import { logoPathOf } from "@/features/receivables/config/logos";
 import { cn } from "@/utils/cn";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés du logo de compagnie. */
 export interface CompanyLogoProps {
@@ -18,7 +19,7 @@ export function CompanyLogo({ company, className }: Readonly<CompanyLogoProps>):
   if (path) {
     return (
       // Les logos fournis ont un fond blanc opaque : un cadre clair discret les garde lisibles en mode sombre.
-      <img src={path} alt={company} className={cn("size-9 shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border print:grayscale", className)} />
+      <img src={withBasePath(path)} alt={company} className={cn("size-9 shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-border print:grayscale", className)} />
     );
   }
   return (

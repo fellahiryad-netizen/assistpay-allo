@@ -12,6 +12,7 @@ import { buildEtatsPdf } from "@/features/bdg/components/etats-pdf";
 import type { EtatsAgences } from "@/features/bdg/services/etats-agences";
 import { cn } from "@/utils/cn";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 
@@ -268,7 +269,7 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
             ))}
           </div>
           <div className="gam-etat overflow-x-auto rounded-lg border bg-white p-6 text-neutral-900">
-            {logo ? <img src="/etats/logo.png" alt="Allo Assistance" className="mb-3 h-20 w-auto" /> : null}
+            {logo ? <img src={withBasePath("/etats/logo.png")} alt="Allo Assistance" className="mb-3 h-20 w-auto" /> : null}
             <h3 className="mb-4 text-center text-lg font-bold">{agency ? etats.titre : etats.titreGeneral}</h3>
             {agency ? (
               <>
@@ -338,7 +339,7 @@ export function EtatsAgencesPanel({ canExport }: Readonly<{ canExport: boolean }
                 {totalBox(etats.totals.ht, etats.totals.tva, etats.totals.ttc)}
               </>
             )}
-            {logo ? <img src="/etats/pied.png" alt="" className="mx-auto mt-6 block w-full max-w-[560px]" /> : null}
+            {logo ? <img src={withBasePath("/etats/pied.png")} alt="" className="mx-auto mt-6 block w-full max-w-[560px]" /> : null}
           </div>
         </>
       ) : null}

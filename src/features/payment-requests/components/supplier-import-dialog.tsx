@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { SupplierPlan } from "@/features/payment-requests/services/supplier-import";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /**
  * Import en masse des factures fournisseurs (canevas Excel) : chaque facture est créée en Débit et ses demandes de
@@ -73,7 +74,7 @@ export function SupplierImportDialog(): React.JSX.Element {
             automatiquement, à la suite de la numérotation. Le chèque se saisit plus tard avec « Marquer réglé ». Les factures déjà enregistrées sont ignorées.
           </DialogDescription>
         </DialogHeader>
-        <a href="/api/demandes/canevas" className={buttonVariants({ variant: "ghost", size: "sm", className: "self-start" })}>
+        <a href={withBasePath("/api/demandes/canevas")} className={buttonVariants({ variant: "ghost", size: "sm", className: "self-start" })}>
           <Download />
           Télécharger le canevas vierge
         </a>

@@ -17,6 +17,7 @@ import { formatRib } from "@/features/transfers/services/rib";
 import type { ProviderChoice, TransferAnalysis, TransferBatchDTO } from "@/features/transfers/types";
 import { cn } from "@/utils/cn";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Propriétés du détail d'un envoi. */
 export interface BatchDetailProps {
@@ -171,7 +172,7 @@ export function BatchDetail({ batch, analysis, canEdit, isAdmin, changes, provid
       <LineChangesPanel batchId={batch.id} changes={changes} isAdmin={isAdmin} locked={batch.status === "valide"} onDone={(tone, text) => setMessage({ tone, text })} />
       <Card>
         <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:pt-5">
-          <a href={`/api/virements/${batch.id}/fichier`} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+          <a href={withBasePath(`/api/virements/${batch.id}/fichier`)} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
             <Download className="size-4" />
             Télécharger {batch.fichier || "le fichier"}
           </a>

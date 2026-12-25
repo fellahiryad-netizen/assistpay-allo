@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import type { GamCreated, GamImportPreview } from "@/features/billing/services/gam-import";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /** Mois précédent (AAAA-MM) d'une date AAAA-MM-JJ : période de facturation proposée. */
 function previousMonth(today: string): string {
@@ -121,7 +122,7 @@ export function GamImportDialog({ today }: Readonly<{ today: string }>): React.J
                 <Link href={`${printHref}&entete=charte`} target="_blank" className={buttonVariants({ variant: "outline" })}>
                   Imprimer avec la charte (logo)
                 </Link>
-                <a href={detailHref} className={buttonVariants({ variant: "outline" })}>
+                <a href={withBasePath(detailHref)} className={buttonVariants({ variant: "outline" })}>
                   Détail en Excel (CONV et TAKAFUL)
                 </a>
               </div>

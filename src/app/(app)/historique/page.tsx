@@ -18,6 +18,7 @@ import { invoiceQuerySchema } from "@/features/invoices/schemas";
 import { HISTORY_YEARS, getHistory } from "@/features/invoices/services/history-service";
 import { MODE_LABELS } from "@/features/invoices/types";
 import { formatDA, formatDate } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Historique 2023–2025" };
 
@@ -59,7 +60,7 @@ export default async function HistoryPage({ searchParams }: Readonly<{ searchPar
         description="Reprise du classeur de suivi bancaire : toutes les lignes avec leur détail, et les créances restant à encaisser."
         actions={
           annee && can(user, "A_EXPORT", "EDIT") ? (
-            <a href={`/api/factures/export?${exportParams.toString()}`} className={buttonVariants({ variant: "outline" })}>
+            <a href={withBasePath(`/api/factures/export?${exportParams.toString()}`)} className={buttonVariants({ variant: "outline" })}>
               <Download />
               Excel de {annee}
             </a>

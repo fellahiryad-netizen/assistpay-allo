@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { env } from "@/lib/env";
 import { SESSION_COOKIE, signSessionToken, verifySessionToken, type SessionPayload } from "@/lib/session-token";
+import { cookiePath } from "@/lib/base-path";
 
 /** Ouvre une session : signe le jeton et le dépose dans un cookie HttpOnly. */
 export async function createSession(userId: string): Promise<void> {
@@ -11,7 +12,7 @@ export async function createSession(userId: string): Promise<void> {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
     sameSite: "lax",
-    path: "/",
+    path: cookiePath(),
     maxAge: env.SESSION_TTL_HOURS * 3600,
   });
 }
@@ -27,5 +28,5 @@ export async function readSession(): Promise<SessionPayload | null> {
 /** Ferme la session en supprimant le cookie. */
 export async function destroySession(): Promise<void> {
   const store = await cookies();
-  store.delete(SESSION_COOKIE);
+  store.delete({ name: SESSION_COOKIE, path: cookiePath() });
 }

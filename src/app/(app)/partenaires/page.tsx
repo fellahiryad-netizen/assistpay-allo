@@ -17,6 +17,7 @@ import { FORECAST_BUCKETS } from "@/features/partners/types";
 import { cn } from "@/utils/cn";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Partenaires" };
 
@@ -104,7 +105,7 @@ export default async function PartnersPage({
               </p>
             </div>
             {can(user, "A_EXPORT", "EDIT") ? (
-              <a href="/api/partenaires/historique" className={buttonVariants({ variant: "outline" })}>
+              <a href={withBasePath("/api/partenaires/historique")} className={buttonVariants({ variant: "outline" })}>
                 <Download />
                 Télécharger l&apos;historique {prevYears[0]}-{prevYears[prevYears.length - 1]} (Excel)
               </a>

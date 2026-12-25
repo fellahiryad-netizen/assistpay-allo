@@ -16,6 +16,7 @@ import { buildHypotheses } from "@/features/treasury/lib/hypotheses";
 import type { TreasuryView } from "@/features/treasury/types/view";
 import { cn } from "@/utils/cn";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 /**
  * Écran Trésorerie : lecture pour la direction (solde, verdict, indicateurs, graphique, échéancier, hypothèses, contrôles),
@@ -32,11 +33,11 @@ export function TreasuryScreen({ view }: Readonly<{ view: TreasuryView }>): Reac
             <Printer />
             Imprimer (noir et blanc)
           </Link>
-          <a href={`/api/tresorerie/export?format=xlsx${query ? "&demandes=1" : ""}`} className={buttonVariants({ variant: "outline" })}>
+          <a href={withBasePath(`/api/tresorerie/export?format=xlsx${query ? "&demandes=1" : ""}`)} className={buttonVariants({ variant: "outline" })}>
             <Download />
             Exporter en Excel
           </a>
-          <a href={`/api/tresorerie/export?format=pdf${query ? "&demandes=1" : ""}`} className={buttonVariants({ variant: "outline" })}>
+          <a href={withBasePath(`/api/tresorerie/export?format=pdf${query ? "&demandes=1" : ""}`)} className={buttonVariants({ variant: "outline" })}>
             <FileText />
             Exporter en PDF (présentation)
           </a>

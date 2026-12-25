@@ -17,6 +17,7 @@ import { getControlSettings } from "@/features/settings/services/settings-servic
 import { cn } from "@/utils/cn";
 import { MONTHS_FR, todayIso } from "@/utils/dates";
 import { formatCompact, formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Pilotage" };
 
@@ -283,11 +284,11 @@ async function Settings({ isAdmin }: Readonly<{ isAdmin: boolean }>): Promise<Re
         <h2 className="mb-2 text-lg font-semibold">Sauvegarde complète</h2>
         <p className="mb-3 text-sm text-muted-foreground">Toutes les données d&apos;AssistPay (factures, relevé, demandes de paiement, factures établies, contrôles CAAR, virements, RIB et RH si vous y avez accès). À faire chaque fin de mois, en complément de la sauvegarde de la base PostgreSQL.</p>
         <div className="flex flex-wrap gap-2">
-          <a href="/api/sauvegarde?format=xlsx" className={buttonVariants()}>
+          <a href={withBasePath("/api/sauvegarde?format=xlsx")} className={buttonVariants()}>
             <Download />
             Excel lisible
           </a>
-          <a href="/api/sauvegarde?format=json" className={buttonVariants({ variant: "outline" })}>
+          <a href={withBasePath("/api/sauvegarde?format=json")} className={buttonVariants({ variant: "outline" })}>
             <Download />
             JSON complet
           </a>

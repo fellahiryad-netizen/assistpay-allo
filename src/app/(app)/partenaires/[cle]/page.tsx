@@ -21,6 +21,7 @@ import { partnerQuerySchema } from "@/features/partners/schemas";
 import { partnerDetail } from "@/features/partners/services/partner-service";
 import { cn } from "@/utils/cn";
 import { formatDA, formatDate, formatDateTime } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Fiche partenaire" };
 
@@ -82,12 +83,12 @@ export default async function PartnerPage({
         <div className="flex flex-wrap gap-2 sm:ml-auto">
           {data.canEdit ? <ReminderButton partner={query.key} branch={query.succ} threshold={query.seuil} /> : null}
           {mailBranch ? (
-            <a href={`/imprimer/enveloppe?ids=${encodeURIComponent(mailBranch.id)}`} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>
+            <a href={withBasePath(`/imprimer/enveloppe?ids=${encodeURIComponent(mailBranch.id)}`)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>
               <Printer />
               Imprimer l&apos;enveloppe
             </a>
           ) : null}
-          <a href={`/api/partenaires/releve?${new URLSearchParams({ key: query.key, succ: query.succ }).toString()}`} className={buttonVariants({ variant: "outline" })}>
+          <a href={withBasePath(`/api/partenaires/releve?${new URLSearchParams({ key: query.key, succ: query.succ }).toString()}`)} className={buttonVariants({ variant: "outline" })}>
             <Download />
             Relevé de compte (Excel)
           </a>

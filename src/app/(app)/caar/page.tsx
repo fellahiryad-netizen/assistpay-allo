@@ -18,6 +18,7 @@ import { CaarReseauTable } from "@/features/caar/components/caar-reseau-table";
 import { listImpayees } from "@/features/caar/services/caar-impayees";
 import { todayIso } from "@/utils/dates";
 import { formatDA } from "@/utils/format";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "CAAR production" };
 
@@ -65,7 +66,7 @@ export default async function CaarPage({
                   Polices impayées des fichiers de production : elles ne sont pas dans l&apos;avance 90 %. Elles restent ici jusqu&apos;à ce qu&apos;elles réapparaissent dans un fichier de régularisation (CAAR Régul 10 %).
                 </p>
                 {can(user, "A_EXPORT", "EDIT") ? (
-                  <a href="/api/caar/impayees" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  <a href={withBasePath("/api/caar/impayees")} className={buttonVariants({ size: "sm", variant: "outline" })}>
                     Exporter en Excel
                   </a>
                 ) : null}

@@ -13,6 +13,7 @@ import { InvoiceDocument } from "@/features/billing/components/invoice-document"
 import { DeleteIssuedButton } from "@/features/billing/components/delete-issued-button";
 import { presetById } from "@/features/billing/config";
 import { getIssued } from "@/features/billing/services/billing-service";
+import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Facture établie" };
 
@@ -50,13 +51,13 @@ export default async function IssuedPage({
               Imprimer (PDF)
             </Link>
             {gamKind ? (
-              <a href={`/api/bdg/gam-detail?${gamKind}=${encodeURIComponent(result.data.id)}`} className={buttonVariants({ variant: "outline" })}>
+              <a href={withBasePath(`/api/bdg/gam-detail?${gamKind}=${encodeURIComponent(result.data.id)}`)} className={buttonVariants({ variant: "outline" })}>
                 <FileSpreadsheet />
                 Détail en Excel
               </a>
             ) : null}
             {presetById(draft.preset).m === "refglob" && draft.annexe?.length ? (
-              <a href={`/api/facturation/${encodeURIComponent(result.data.id)}/annexe`} className={buttonVariants({ variant: "outline" })}>
+              <a href={withBasePath(`/api/facturation/${encodeURIComponent(result.data.id)}/annexe`)} className={buttonVariants({ variant: "outline" })}>
                 <FileSpreadsheet />
                 Détail en Excel
               </a>
