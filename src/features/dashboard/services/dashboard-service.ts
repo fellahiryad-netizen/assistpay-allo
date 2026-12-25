@@ -6,6 +6,7 @@ import type { AmountBucket, DashboardData, MonthlyFlow } from "@/features/dashbo
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { visibleSens } from "@/features/invoices/services/invoice-rules";
 import { companyOf } from "@/features/receivables/lib/company";
+import { monthlySettledSql } from "@/lib/sql-dialect";
 import { fail, ok, type ActionResult } from "@/types";
 import { daysBetween, toIsoDate, todayIso } from "@/utils/dates";
 
@@ -64,16 +65,7 @@ export async function getDashboard(actor: AuthUser): Promise<ActionResult<Dashbo
             _count: { _all: true },
           })
         : Promise.resolve([]),
-      db.$queryRaw<MonthlyRow[]>(Prisma.sql`
-        SELECT to_char(date_trunc('month', "dateOperation"), 'YYYY-MM') AS month,
-               "sens"::text AS sens,
-               COALESCE(SUM("montant"), 0)::float8 AS total
-        FROM "Invoice"
-        WHERE "status" = 'REGLE'
-          AND "dateOperation" >= ${firstMonth}::date
-          AND "sens"::text = ANY(${sens})
-          AND (${can(actor, "RH")} OR "payroll" = false)
-        GROUP BY 1, 2`),
+      db.$queryRaw<MonthlyRow[]>(monthlySettledSql(firstMonth, sens, can(actor, "RH"))),
     ]);
 
     const byCompany = new Map<string, AmountBucket>();
@@ -105,8 +97,9 @@ export async function getDashboard(actor: AuthUser): Promise<ActionResult<Dashbo
     for (const row of monthlyRows) {
       const flow = flows.get(row.month);
       if (!flow) continue;
-      if (row.sens === "CREDIT") flow.encaisse = row.total;
-      else flow.decaisse = row.total;
+      const total = Number(row.total);
+      if (row.sens === "CREDIT") flow.encaisse = total;
+      else flow.decaisse = total;
     }
     const monthly = [...flows.values()];
     const current = flows.get(today.slice(0, 7)) ?? { month: today.slice(0, 7), encaisse: 0, decaisse: 0 };

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonArrayIsEmpty, jsonList } from "@/lib/json-list";
 import { readRefund } from "@/features/refunds/lib/refunds";
 import type { Prisma, PaymentRequest } from "@/generated/prisma/client";
 import { requireAdmin } from "@/features/access/services/access-rules";
@@ -43,7 +44,7 @@ function extraOf(value: Prisma.JsonValue): Record<string, unknown> {
 }
 
 async function buildPlans(): Promise<Plan[]> {
-  const requests = await db.paymentRequest.findMany({ where: { status: { notIn: ["annulee", "rejetee"] }, invoiceIds: { isEmpty: true } }, orderBy: { num: "asc" } });
+  const requests = await db.paymentRequest.findMany({ where: { status: { notIn: ["annulee", "rejetee"] }, invoiceIds: jsonArrayIsEmpty() }, orderBy: { num: "asc" } });
   if (requests.length === 0) return [];
   const [{ byLegacy, debitByNumber }, debits, lots, statement] = await Promise.all([
     invoiceMaps(requests),
@@ -66,7 +67,7 @@ async function buildPlans(): Promise<Plan[]> {
     if (linkedInvoices(request, byLegacy, debitByNumber).length > 0) continue;
     const montant = decimalToNumber(request.montant);
     if (montant <= 0 || !request.beneficiaire.trim()) continue;
-    const same = debits.find((debit) => !taken.has(debit.id) && debit.paymentRefs.length === 0 && Math.abs(decimalToNumber(debit.montant) - montant) < 0.01 && sameBeneficiaryStrict(debit.tiers, request.beneficiaire));
+    const same = debits.find((debit) => !taken.has(debit.id) && jsonList(debit.paymentRefs).length === 0 && Math.abs(decimalToNumber(debit.montant) - montant) < 0.01 && sameBeneficiaryStrict(debit.tiers, request.beneficiaire));
     if (same) taken.add(same.id);
     const found = lotsForPayment(request.beneficiaire, montant, lines);
     const dates = found.map((lot) => dateByLot.get(lot.lotId)).filter((date): date is string => Boolean(date)).sort();
@@ -131,7 +132,7 @@ async function runCreate(actor: AuthUser): Promise<ActionResult<{ created: numbe
           const row = await db.invoice.findUnique({ where: { id: plan.existingId } });
           if (!row) continue;
           const extra = { ...extraOf(row.extra), ...(plan.lots ? { virement } : {}) } as Prisma.InputJsonObject;
-          await db.invoice.update({ where: { id: row.id }, data: { paymentRefs: [...new Set([...row.paymentRefs, request.ref])], extra } });
+          await db.invoice.update({ where: { id: row.id }, data: { paymentRefs: [...new Set([...jsonList(row.paymentRefs), request.ref])], extra } });
           await db.paymentRequest.update({ where: { id: request.id }, data: { invoiceIds: [row.legacyId] } });
           linked += 1;
           continue;
@@ -151,7 +152,7 @@ async function runCreate(actor: AuthUser): Promise<ActionResult<{ created: numbe
             categorie: readRefund(request.extra) ? "Remboursement Client" : (CATEGORY[request.produit] ?? "Fournisseur"),
             tiers: request.beneficiaire,
             numero: typeof first?.n === "string" ? first.n : "",
-            libelle: request.pieces.join(" ; ") || request.nature,
+            libelle: jsonList(request.pieces).join(" ; ") || request.nature,
             montant: decimalToNumber(request.montant),
             dateOperation: paid && dateReglement ? fromIsoDate(dateReglement) : null,
             dateFacture: factureDate ? fromIsoDate(factureDate) : null,

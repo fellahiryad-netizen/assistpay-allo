@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonArrayHas, jsonList } from "@/lib/json-list";
 import type { Prisma, ProviderRib } from "@/generated/prisma/client";
 import { can, requireAccess, requireAdmin } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
@@ -23,8 +24,8 @@ function toDTO(rib: ProviderRib, history: Map<string, { count: number; total: nu
     key: rib.key,
     rib: rib.rib,
     code: rib.code,
-    noms: rib.noms,
-    types: rib.types,
+    noms: jsonList(rib.noms),
+    types: jsonList(rib.types),
     wilaya: rib.wilaya,
     status: rib.status,
     origine: rib.origine,
@@ -42,7 +43,7 @@ export async function listRibs(actor: AuthUser, query: RibQuery): Promise<Action
   if (!guard.success) return guard;
   const where: Prisma.ProviderRibWhereInput = {
     ...(query.filtre === "a_valider" ? { status: "a_valider" } : query.filtre === "actifs" ? { status: "actif" } : query.filtre === "supprimes" ? { status: { in: ["supprime", "remplace"] } } : {}),
-    ...(query.q ? { OR: [{ rib: { contains: query.q.replace(/\s/g, "") } }, { noms: { has: query.q.toUpperCase() } }, { wilaya: { contains: query.q, mode: "insensitive" } }, { code: { contains: query.q, mode: "insensitive" } }] } : {}),
+    ...(query.q ? { OR: [{ rib: { contains: query.q.replace(/\s/g, "") } }, { noms: jsonArrayHas(query.q.toUpperCase()) }, { wilaya: { contains: query.q, mode: "insensitive" } }, { code: { contains: query.q, mode: "insensitive" } }] } : {}),
   };
   const [ribs, grouped, batches] = await Promise.all([
     db.providerRib.findMany({ where, orderBy: [{ status: "asc" }, { updatedAt: "desc" }], take: 400 }),
@@ -53,7 +54,7 @@ export async function listRibs(actor: AuthUser, query: RibQuery): Promise<Action
   if (query.q && filtered.length === 0) {
     const all = await db.providerRib.findMany({ take: 2000 });
     const needle = query.q.toUpperCase();
-    filtered = all.filter((rib) => rib.noms.some((name) => name.includes(needle)));
+    filtered = all.filter((rib) => jsonList(rib.noms).some((name) => name.includes(needle)));
   }
   const history = new Map<string, { count: number; total: number; lastRef: string | null }>();
   for (const batch of batches) {
@@ -85,7 +86,7 @@ export async function ribAction(actor: AuthUser, input: RibActionInput): Promise
   const rib = await db.providerRib.findUnique({ where: { id: input.id } });
   if (!rib) return fail("Compte introuvable.", "NOT_FOUND");
   const extra = obj(rib.extra);
-  const name = rib.noms[0] ?? rib.key;
+  const name = jsonList(rib.noms)[0] ?? rib.key;
   const now = new Date().toISOString();
   const stamp = { le: now, par: actor.id, nom: actor.name };
   if (input.action === "valider") {
@@ -166,7 +167,7 @@ export async function saveRib(actor: AuthUser, input: RibSaveInput): Promise<Act
       return ok({ id: current.id });
     }
     const existing = await db.providerRib.findFirst({ where: { key } });
-    if (existing) return fail(`Ce compte existe déjà dans le référentiel (${existing.noms.join(" / ")}).`, "CONFLICT");
+    if (existing) return fail(`Ce compte existe déjà dans le référentiel (${jsonList(existing.noms).join(" / ")}).`, "CONFLICT");
     const created = await db.providerRib.create({
       data: { legacyId: `r${key}`, key, rib: input.rib, noms, types: input.types, wilaya: input.wilaya.toUpperCase(), code: input.code, status: actor.isAdmin ? "actif" : "a_valider", origine: "saisie manuelle", extra: { nouveau: true } },
     });

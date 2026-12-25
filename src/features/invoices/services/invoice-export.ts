@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonList } from "@/lib/json-list";
 import type { Invoice } from "@/generated/prisma/client";
 import { writeWorkbook } from "@/lib/spreadsheet";
 import { requireAccess } from "@/features/access/services/access-rules";
@@ -119,7 +120,7 @@ export async function exportInvoiceList(actor: AuthUser, query: ExportQuery): Pr
       row.cheque,
       row.banque,
       groupText(extra),
-      row.paymentRefs.join(", "),
+      jsonList(row.paymentRefs).join(", "),
       row.nature,
       row.classe ?? "",
       authorOf(extra),

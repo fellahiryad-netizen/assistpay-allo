@@ -88,11 +88,11 @@ describe("mois déduits du libellé et régularisations", () => {
 describe("mail construit depuis le tableau mois par mois", () => {
   it("reprend les cases non réglées, la régularisation et la direction", async () => {
     const { buildImpayesMailFromGrid } = await import("@/features/receivables/lib/report-mail");
-    const empty = { invoices: [], billed: 0, paid: 0, due: 0, state: "vide" as const };
-    const mi = (numero: string, libelle: string, montant: number) => ({ id: numero, numero, libelle, montant, paid: 0, status: "EN_ATTENTE" as const, dateFacture: null, dateOperation: null, liens: [] });
+    const mi = (numero: string, libelle: string, montant: number) => ({ id: numero, numero, libelle, montant, paid: 0, status: "EN_ATTENTE" as const, dateFacture: null, dateOperation: null, liens: [] as string[] });
+    const empty = { invoices: [] as ReturnType<typeof mi>[], billed: 0, paid: 0, due: 0, state: "vide" as const };
     const cell = (invoices: ReturnType<typeof mi>[]) => ({ invoices, billed: invoices.reduce((s, i) => s + i.montant, 0), paid: 0, due: invoices.reduce((s, i) => s + i.montant, 0), state: "attente" as const });
     const months = (m: Record<number, ReturnType<typeof cell>>) => Array.from({ length: 12 }, (_, i) => m[i] ?? empty);
-    const row = (key: string, label: string, m: Record<number, ReturnType<typeof cell>>, other = empty) => ({ key, label, months: months(m), other, billed: 0, paid: 0, due: 0 });
+    const row = (key: string, label: string, m: Record<number, ReturnType<typeof cell>>, other: ReturnType<typeof cell> | typeof empty = empty) => ({ key, label, months: months(m), other, billed: 0, paid: 0, due: 0 });
     const grid = {
       client: "CAAR" as const, year: 2026, years: [2026],
       rows: [

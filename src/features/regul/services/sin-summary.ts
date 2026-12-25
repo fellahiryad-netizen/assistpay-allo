@@ -1,5 +1,6 @@
-import { Prisma } from "@/generated/prisma/client";
+import { z } from "zod";
 import { db } from "@/lib/db";
+import { sinSummarySql } from "@/lib/sql-dialect";
 
 /** Résumé d'une base sinistres (CAAT) ou activité (CAAR), sans la liste des clés. */
 export interface SinSummary {
@@ -9,14 +10,30 @@ export interface SinSummary {
   cles: number;
 }
 
+interface SinMeta {
+  jusqua: string;
+  maj: string;
+  dossiers: number;
+}
+
 interface SinRow {
-  meta: { jusqua: string; maj: string; dossiers: number };
+  meta: SinMeta | string;
   cles: number;
 }
 
-/** Lit le résumé d'une base de clés : le nombre de clés est compté par PostgreSQL, la liste (plusieurs centaines de Ko) n'est pas transférée. */
+const sinMetaSchema = z.object({ jusqua: z.string(), maj: z.string(), dossiers: z.number() });
+
+/** Décode le JSON renvoyé par MySQL (parfois en texte) ou déjà objet sous PostgreSQL. */
+function readMeta(value: SinMeta | string): SinMeta {
+  const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
+  return sinMetaSchema.parse(parsed);
+}
+
+/** Lit le résumé d'une base de clés : le nombre de clés est compté en SQL, la liste (plusieurs centaines de Ko) n'est pas transférée. */
 export async function readSinSummary(key: string): Promise<SinSummary | null> {
-  const rows = await db.$queryRaw<SinRow[]>(Prisma.sql`SELECT "value" - 'keys' AS meta, jsonb_array_length("value" -> 'keys')::int AS cles FROM "Setting" WHERE "key" = ${key}`);
+  const rows = await db.$queryRaw<SinRow[]>(sinSummarySql(key));
   const row = rows[0];
-  return row ? { jusqua: row.meta.jusqua, maj: row.meta.maj, dossiers: row.meta.dossiers, cles: Number(row.cles) } : null;
+  if (!row) return null;
+  const meta = readMeta(row.meta);
+  return { jusqua: meta.jusqua, maj: meta.maj, dossiers: meta.dossiers, cles: Number(row.cles) };
 }

@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { Prisma } from "@/generated/prisma/client";
+import { egressTopSql, egressTotalsSql, egressWidthSql } from "@/lib/sql-dialect";
 import { requireAdmin } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { dailyRows, estimateBytes, readSnapshots, withSnapshot, type EgressDay } from "@/features/monitoring/lib/egress";
@@ -44,21 +44,19 @@ interface WidthRow {
   w: number | null;
 }
 
-const SELECTS = Prisma.sql`dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) AND query ILIKE 'select%'`;
-
 /**
- * Estimation de l'Egress de la base : lignes lues par les requêtes de lecture (compteur `pg_stat_statements`) × taille moyenne d'une ligne.
- * Un relevé du compteur est enregistré une fois par jour pour tracer la courbe. Ce n'est pas le chiffre facturé par Supabase : il se lit
- * sur son tableau de bord. Réservé aux administrateurs.
+ * Estimation de l'Egress de la base : lignes lues par les requêtes de lecture × taille moyenne d'une ligne.
+ * PostgreSQL : `pg_stat_statements`. MySQL / MariaDB : `performance_schema`. Un relevé du compteur est enregistré une fois par jour.
+ * Ce n'est pas le chiffre facturé par Supabase : il se lit sur son tableau de bord. Réservé aux administrateurs.
  */
 export async function getEgress(actor: AuthUser): Promise<ActionResult<EgressView>> {
   const guard = requireAdmin(actor);
   if (!guard.success) return guard;
   try {
     const [totals, top, widths, setting] = await Promise.all([
-      db.$queryRaw<TotalRow[]>(Prisma.sql`SELECT coalesce(sum(rows), 0)::bigint AS n, coalesce(sum(calls), 0)::bigint AS calls FROM pg_stat_statements WHERE ${SELECTS}`),
-      db.$queryRaw<TopRow[]>(Prisma.sql`SELECT left(regexp_replace(query, '[[:space:]]+', ' ', 'g'), 150) AS q, calls::bigint AS calls, rows::bigint AS n FROM pg_stat_statements WHERE ${SELECTS} ORDER BY rows DESC LIMIT 8`),
-      db.$queryRaw<WidthRow[]>(Prisma.sql`SELECT (sum(pg_relation_size(relid))::float8 / nullif(sum(n_live_tup), 0)) AS w FROM pg_stat_user_tables`),
+      db.$queryRaw<TotalRow[]>(egressTotalsSql()),
+      db.$queryRaw<TopRow[]>(egressTopSql()),
+      db.$queryRaw<WidthRow[]>(egressWidthSql()),
       db.setting.findUnique({ where: { key: SNAPSHOT_KEY } }),
     ]);
     const totalRows = Number(totals[0]?.n ?? 0);

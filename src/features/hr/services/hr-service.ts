@@ -1,6 +1,7 @@
 import { isPayrollInvoice } from "@/features/invoices/services/invoice-rules";
 import { aggregateDate, monthKeyOfEntry, storedYear, yearOfEntry } from "@/features/hr/lib/hr-period";
 import { db } from "@/lib/db";
+import { jsonArrayHas, jsonArrayIsEmpty, jsonList } from "@/lib/json-list";
 import { writeWorkbook } from "@/lib/spreadsheet";
 import type { HrEntry, Prisma } from "@/generated/prisma/client";
 import { can, requireAccess, requireAdmin } from "@/features/access/services/access-rules";
@@ -80,7 +81,7 @@ async function loadBankLines(rows: HrEntry[]): Promise<HrBankLine[]> {
     where: { sens: "DEBIT", date: { gte: fromIsoDate(shiftIsoDate(first, -95)) ?? undefined, lte: fromIsoDate(shiftIsoDate(last, 95)) ?? undefined } },
     select: { id: true, date: true, libelle: true, numero: true, montant: true, sens: true, invoiceRefs: true },
   });
-  return lines.map((line) => ({ id: line.id, date: toIsoDate(line.date) ?? "", libelle: line.libelle, numero: line.numero, montant: Number(line.montant), sens: line.sens, refs: line.invoiceRefs }));
+  return lines.map((line) => ({ id: line.id, date: toIsoDate(line.date) ?? "", libelle: line.libelle, numero: line.numero, montant: Number(line.montant), sens: line.sens, refs: jsonList(line.invoiceRefs) }));
 }
 
 function toBankEntry(row: HrEntry): HrBankEntry {
@@ -391,7 +392,7 @@ export async function transferInvoicesToHr(actor: AuthUser, ids: string[]): Prom
         notPaid += 1;
         continue;
       }
-      if (row.paymentRefs.length > 0) {
+      if (jsonList(row.paymentRefs).length > 0) {
         failures.push(`${label} : liée à une demande de paiement`);
         continue;
       }
@@ -482,13 +483,13 @@ export async function getHrEntryDetail(actor: AuthUser, input: { id: string }): 
   let linked: HrLineDTO[] = [];
   let candidates: HrLineDTO[] = [];
   if (releveVisible) {
-    const rows = await db.bankStatementLine.findMany({ where: { invoiceRefs: { has: `rh:${row.legacyId}` } }, orderBy: { date: "asc" } });
+    const rows = await db.bankStatementLine.findMany({ where: { invoiceRefs: jsonArrayHas(`rh:${row.legacyId}`) }, orderBy: { date: "asc" } });
     linked = rows.map((line) => lineDto(line, amount));
     const date = toIsoDate(row.date);
     const free = await db.bankStatementLine.findMany({
       where: {
         status: { in: ["A_TRAITER", "AJOUTE"] },
-        invoiceRefs: { isEmpty: true },
+        invoiceRefs: jsonArrayIsEmpty(),
         montant: { gte: round2(amount * 0.9), lte: round2(amount * 1.1) },
         ...(date ? { date: { gte: fromIsoDate(shiftIsoDate(date, -120)) ?? undefined, lte: fromIsoDate(shiftIsoDate(date, 120)) ?? undefined } } : {}),
       },
@@ -537,7 +538,8 @@ export async function assignHrEntryToLine(actor: AuthUser, input: HrAssignInput)
   const line = await db.bankStatementLine.findUnique({ where: { id: input.lineId } });
   if (!line) return fail("Ligne du relevé introuvable.", "NOT_FOUND");
   const mine = `rh:${entry.legacyId}`;
-  if (line.invoiceRefs.length > 0 && !line.invoiceRefs.every((ref) => ref === mine)) return fail("Cette ligne du relevé est déjà affectée à autre chose. Détachez-la d'abord dans le relevé.", "CONFLICT");
+  const lineRefs = jsonList(line.invoiceRefs);
+  if (lineRefs.length > 0 && !lineRefs.every((ref) => ref === mine)) return fail("Cette ligne du relevé est déjà affectée à autre chose. Détachez-la d'abord dans le relevé.", "CONFLICT");
   const wantedSens = entry.sens === "RETOUR" ? "CREDIT" : "DEBIT";
   if (line.sens !== wantedSens) return fail(entry.sens === "RETOUR" ? "Un retour se rattache à une entrée d'argent du relevé." : "Un paiement se rattache à une sortie d'argent du relevé.", "VALIDATION");
   const date = toIsoDate(entry.date);
@@ -576,9 +578,9 @@ export async function unlinkHrEntryFromLines(actor: AuthUser, input: { id: strin
   const entry = await db.hrEntry.findUnique({ where: { id: input.id } });
   if (!entry) return fail("Saisie introuvable.", "NOT_FOUND");
   const mine = `rh:${entry.legacyId}`;
-  const lines = await db.bankStatementLine.findMany({ where: { invoiceRefs: { has: mine } } });
+  const lines = await db.bankStatementLine.findMany({ where: { invoiceRefs: jsonArrayHas(mine) } });
   for (const line of lines) {
-    const rest = line.invoiceRefs.filter((ref) => ref !== mine);
+    const rest = jsonList(line.invoiceRefs).filter((ref) => ref !== mine);
     await db.bankStatementLine.update({ where: { id: line.id }, data: { invoiceRefs: rest, ...(rest.length === 0 ? { status: "A_TRAITER" as const } : {}) } });
   }
   await logAction(actor, "RH : écriture détachée du relevé", `${entry.nature} – ${entry.beneficiaire} – ${formatDA(Number(entry.montant))} (${lines.length} ligne(s) du relevé)`, true);

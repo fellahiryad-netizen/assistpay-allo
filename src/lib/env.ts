@@ -7,7 +7,10 @@ import { z } from "zod";
  */
 export const env = createEnv({
   server: {
-    DATABASE_URL: z.string().url(),
+    DATABASE_URL: z
+      .string()
+      .url()
+      .refine((value) => /^(postgres(ql)?|mysql|mariadb):/i.test(value), "DATABASE_URL doit commencer par postgresql://, postgres://, mysql:// ou mariadb://."),
     SESSION_SECRET: z.string().min(32, "SESSION_SECRET doit contenir au moins 32 caractères."),
     /** Secret des tâches planifiées (Vercel Cron) ; sans lui, la route planifiée reste fermée. */
     CRON_SECRET: z.string().min(16).optional(),

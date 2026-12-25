@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonArrayIsEmpty, jsonList } from "@/lib/json-list";
 import { writePaymentWorkbook, type PaymentInvoiceSpec, type PaymentRowSpec } from "@/lib/spreadsheet";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
@@ -98,9 +99,9 @@ export async function advanceTable(actor: AuthUser, client: AdvanceClient, year:
   if (!guard.success) return guard;
   try {
     const rows = await db.invoice.findMany({ where: { sens: "CREDIT", categorie: client, status: { not: "ANNULE" }, payroll: false } });
-    const bankLines = can(actor, "RELEVE") ? await db.bankStatementLine.findMany({ where: { sens: "CREDIT", NOT: { invoiceRefs: { isEmpty: true } } }, select: { date: true, montant: true, libelle: true, invoiceRefs: true } }) : [];
+    const bankLines = can(actor, "RELEVE") ? await db.bankStatementLine.findMany({ where: { sens: "CREDIT", NOT: { invoiceRefs: jsonArrayIsEmpty() } }, select: { date: true, montant: true, libelle: true, invoiceRefs: true } }) : [];
     const linksOf = (legacyId: string): AdvanceInvoice["liens"] =>
-      bankLines.filter((line) => line.invoiceRefs.some((ref) => ref.split(":")[0] === legacyId)).map((line) => ({ date: toIsoDate(line.date) ?? "", montant: decimalToNumber(line.montant), libelle: line.libelle }));
+      bankLines.filter((line) => jsonList(line.invoiceRefs).some((ref) => ref.split(":")[0] === legacyId)).map((line) => ({ date: toIsoDate(line.date) ?? "", montant: decimalToNumber(line.montant), libelle: line.libelle }));
     const defs: Array<[string, string]> = client === "CAAT" ? CAAT_SUCCURSALES.map((name) => [upperPlain(name), name]) : [...CAAR_ROWS];
     const table = new Map<string, Bucket>(defs.map(([key, label]) => [key, emptyBucket(label)]));
     const yearsSeen = new Set<number>([year, Number(todayIso().slice(0, 4))]);

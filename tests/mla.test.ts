@@ -9,7 +9,7 @@ const fleet: FleetFile = {
     { immat: "555 666 16", key: "55566616", modele: "", type: "VP", date: "2026-09-02" },
   ],
 };
-const activity = { byVehicle: { "11122216": [{ num: "1", date: "2026-10-06", prestation: "Remorquage", statut: "" }] }, dossiers: 1 };
+const activity = { byVehicle: { "11122216": [{ num: "1", date: "2026-10-06", prestation: "Remorquage", statut: "" }] }, dossiers: 1, vehicules: 1 };
 
 describe("facture MLA", () => {
   it("calcule la mensualité et le prix de retrait d'octobre", () => {
@@ -35,9 +35,9 @@ describe("facture MLA", () => {
     const result = computeMla(fleet, "10 2026", activity);
     if (!result) throw new Error("calcul absent");
     const rows = mlaInvoiceRows(result, ["11122216", "33344416"]);
-    const plates = rows.filter((row) => row.des.includes("111 222") || row.des.includes("333 444"));
+    const plates = rows.filter((row) => (row.des ?? "").includes("111 222") || (row.des ?? "").includes("333 444"));
     expect(plates).toHaveLength(1);
-    expect(rows.some((row) => row.des.startsWith("Immatriculation des véhicules retirés"))).toBe(true);
+    expect(rows.some((row) => (row.des ?? "").startsWith("Immatriculation des véhicules retirés"))).toBe(true);
   });
 
   it("fige les primes par année", () => {

@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  serverExternalPackages: ["pg", "@prisma/adapter-pg", "unpdf"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "mariadb", "@prisma/adapter-mariadb", "unpdf"],
   experimental: {
     serverActions: { bodySizeLimit: "4mb" },
   },

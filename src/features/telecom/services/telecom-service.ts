@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonList } from "@/lib/json-list";
 import type { AuthUser } from "@/features/access/types";
 import { AT_LINES, lineOf, monthsBetween, monthsFromText, operatorOf, readDpMonths, type TelecomItem } from "@/features/telecom/lib/telecom";
 import { fail, ok, type ActionResult } from "@/types";
@@ -37,9 +38,9 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
     const monthsByInvoice = new Map<string, ReturnType<typeof readDpMonths>>();
     for (const request of requests) {
       const months = readDpMonths(request.extra);
-      if (months) for (const id of request.invoiceIds) monthsByInvoice.set(id, months);
+      if (months) for (const id of jsonList(request.invoiceIds)) monthsByInvoice.set(id, months);
     }
-    const linked = new Set(requests.flatMap((request) => request.invoiceIds));
+    const linked = new Set(requests.flatMap((request) => jsonList(request.invoiceIds)));
     const items: TelecomItem[] = [];
     for (const invoice of invoices) {
       const operateur = operatorOf(invoice.tiers);
@@ -71,7 +72,7 @@ export async function telecomRecap(actor: AuthUser): Promise<ActionResult<Teleco
     }
     for (const request of requests) {
       // Une demande reliée à une facture est déjà comptée par la facture (état et date de règlement fiables).
-      if (request.invoiceIds.some((id) => linked.has(id) && invoices.some((invoice) => invoice.legacyId === id))) continue;
+      if (jsonList(request.invoiceIds).some((id) => linked.has(id) && invoices.some((invoice) => invoice.legacyId === id))) continue;
       const operateur = operatorOf(request.beneficiaire);
       const dp = readDpMonths(request.extra);
       if (!operateur || !dp) continue;

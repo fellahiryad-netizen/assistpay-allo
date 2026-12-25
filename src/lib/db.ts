@@ -1,12 +1,14 @@
 import "server-only";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
+import { createPrismaClient } from "@/lib/create-prisma";
 import { env } from "@/lib/env";
 
-/** Crée le client Prisma relié à PostgreSQL via le pilote `pg`. */
+/** Crée le client Prisma relié à PostgreSQL ou à MySQL / MariaDB, selon `DATABASE_URL`. */
 function createClient(): PrismaClient {
-  const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
-  return new PrismaClient({ adapter, log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"] });
+  return createPrismaClient({
+    connectionString: env.DATABASE_URL,
+    log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+  });
 }
 
 const globalForPrisma = globalThis as unknown as { assistpayPrisma?: PrismaClient };

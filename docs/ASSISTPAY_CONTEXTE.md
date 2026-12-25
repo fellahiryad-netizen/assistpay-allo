@@ -48,9 +48,9 @@ Onglets du tableau des accès : DASH (tableau de bord), PILOT (pilotage et clôt
 
 Règle absolue : **le contrôle se fait dans les services**, à chaque appel. Masquer un bouton ne suffit jamais.
 
-## 4. Modèle de données (PostgreSQL)
+## 4. Modèle de données (PostgreSQL, MySQL / MariaDB en option)
 
-Le schéma complet est dans `prisma/schema.prisma`. Chaque table reprise de l'ancienne version garde l'identifiant d'origine dans `legacyId`, ce qui rend l'import rejouable.
+Le schéma complet est dans `prisma/schema.prisma` (PostgreSQL, moteur de production) et `prisma/schema.mysql.prisma` (MySQL 8 / MariaDB). Le moteur est choisi au démarrage d'après `DATABASE_URL`. Les listes de chaînes (`paymentRefs`, `invoiceRefs`, `pieces`, `invoiceIds`, `noms`, `types`) sont stockées en JSON sur les deux moteurs. Chaque table reprise de l'ancienne version garde l'identifiant d'origine dans `legacyId`, ce qui rend l'import rejouable.
 
 | Table | Contenu | Ancienne collection |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ Chiffres de l'import de contrôle (base au 25/10/2026) :
 
 Les règles complètes sont dans `docs/ai_system_rules.md`. En résumé, telles qu'elles sont appliquées ici :
 
-- **Stack** : Next.js 15 (App Router), TypeScript strict, Tailwind et primitives Radix/shadcn, Zod, Prisma 7 avec l'adaptateur `pg`, Zustand uniquement pour l'état partagé entre composants éloignés (par exemple le menu mobile).
+- **Stack** : Next.js 15 (App Router), TypeScript strict, Tailwind et primitives Radix/shadcn, Zod, Prisma 7 avec l'adaptateur `pg` (PostgreSQL / Supabase) ou `@prisma/adapter-mariadb` (MySQL 8 / MariaDB), Zustand uniquement pour l'état partagé entre composants éloignés (par exemple le menu mobile).
 - **Accès à la base** : uniquement dans `src/features/<module>/services/`. Les pages appellent un service, jamais Prisma.
 - **Résultats** : chaque service et chaque server action renvoie un `ActionResult<T>` (`src/types/index.ts`), sans laisser échapper d'exception.
 - **Server actions** : dans `src/app/actions/`, elles passent par `runAction` (session, validation Zod, try/catch), appellent le service puis `revalidatePath`.

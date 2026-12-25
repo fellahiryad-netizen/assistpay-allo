@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonArrayIsEmpty, jsonList } from "@/lib/json-list";
 import { can } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { remaining, toPayable } from "@/features/invoices/services/invoice-balance";
@@ -89,13 +90,13 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
       db.invoice.findMany({ where: { sens: "CREDIT", status: "EN_ATTENTE", payroll: false, archived: false } }),
       db.invoice.findMany({ where: { sens: "CREDIT", status: "REGLE", archived: false, dateOperation: { gte: dateOf(yearStart) } }, select: { categorie: true, libelle: true, tiers: true, dateFacture: true, dateOperation: true } }),
       db.transferBatch.findMany({ where: { status: "attente" }, select: { ref: true, debit: true } }),
-      db.paymentRequest.findMany({ where: { archived: false, invoiceIds: { isEmpty: true }, status: { in: ["emise", "a_valider"] } }, select: { id: true, ref: true, beneficiaire: true, montant: true } }),
+      db.paymentRequest.findMany({ where: { archived: false, invoiceIds: jsonArrayIsEmpty(), status: { in: ["emise", "a_valider"] } }, select: { id: true, ref: true, beneficiaire: true, montant: true } }),
       db.hrEntry.findMany({ select: { id: true, nature: true, date: true, montant: true, libelle: true, beneficiaire: true, mode: true, cheque: true, sens: true } }),
       db.bankStatementLine.aggregate({ _min: { date: true } }),
       openingDate ? db.bankStatementLine.groupBy({ by: ["sens"], where: { date: { gte: dateOf(openingDate), lte: dateOf(balanceDate) } }, _sum: { montant: true }, _count: { _all: true } }) : Promise.resolve([]),
       db.bankStatementLine.groupBy({ by: ["sens"], where: { status: "A_TRAITER" }, _sum: { montant: true }, _count: { _all: true } }),
       db.bankStatementLine.groupBy({ by: ["sens"], where: { date: { gt: dateOf(balanceDate) } }, _sum: { montant: true }, _count: { _all: true } }),
-      db.paymentRequest.findMany({ where: { archived: false, NOT: { invoiceIds: { isEmpty: true } } }, select: { ref: true, date: true, invoiceIds: true } }),
+      db.paymentRequest.findMany({ where: { archived: false, NOT: { invoiceIds: jsonArrayIsEmpty() } }, select: { ref: true, date: true, invoiceIds: true } }),
     ]);
     const coverageStart = toIsoDate(coverage._min.date);
     // Tout enregistrement avec un numéro d'au moins 4 chiffres et un mode autre que virement est un chèque (RH comme factures fournisseurs réglées).
@@ -126,7 +127,7 @@ export async function getTreasuryView(actor: AuthUser, query: TreasuryQuery, cha
     const demandeOf = new Map<string, PayDemande>();
     for (const request of linkedRequests) {
       const date = toIsoDate(request.date);
-      for (const invoiceId of request.invoiceIds) {
+      for (const invoiceId of jsonList(request.invoiceIds)) {
         const known = demandeOf.get(invoiceId);
         if (!known || (date ?? "") > (known.date ?? "")) demandeOf.set(invoiceId, { ref: request.ref, date });
       }

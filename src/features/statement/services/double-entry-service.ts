@@ -1,5 +1,6 @@
 import { checkPaymentDate } from "@/features/payment-requests/services/payment-date-check";
 import { db } from "@/lib/db";
+import { jsonArrayIsNotEmpty, jsonList } from "@/lib/json-list";
 import type { Prisma } from "@/generated/prisma/client";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
@@ -116,8 +117,8 @@ function matchBeneficiaries(
 }
 
 async function linkedLegacyIds(): Promise<Set<string>> {
-  const lines = await db.bankStatementLine.findMany({ where: { invoiceRefs: { isEmpty: false } }, select: { invoiceRefs: true } });
-  return new Set(lines.flatMap((line) => line.invoiceRefs.map((ref) => ref.split(":")[0] ?? "")));
+  const lines = await db.bankStatementLine.findMany({ where: { invoiceRefs: jsonArrayIsNotEmpty() }, select: { invoiceRefs: true } });
+  return new Set(lines.flatMap((line) => jsonList(line.invoiceRefs).map((ref) => ref.split(":")[0] ?? "")));
 }
 
 async function debitPool(date: string, linked: Set<string>): Promise<PayableInvoice[]> {

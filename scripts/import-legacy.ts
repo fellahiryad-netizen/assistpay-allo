@@ -1,6 +1,6 @@
 /**
  * Import des données de l'ancienne version d'AssistPay (fichier data/db.json du serveur Node,
- * ou export de la base partagée) vers PostgreSQL.
+ * ou export de la base partagée) vers PostgreSQL ou MySQL / MariaDB, selon DATABASE_URL.
  *
  *   npm run db:import -- chemin/vers/db.json [--comptes chemin/vers/comptes.json] [--rapport rapport-import.json]
  *

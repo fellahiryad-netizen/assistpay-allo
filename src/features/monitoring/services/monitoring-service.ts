@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { Prisma } from "@/generated/prisma/client";
+import { connectionCountSql, databaseSizeSql, journalDailySql, maxConnectionsSql, tableUsageSql } from "@/lib/sql-dialect";
 import { requireAdmin } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { dailySeries, type DayCount } from "@/features/monitoring/lib/monitoring";
@@ -66,17 +66,13 @@ export async function getMonitoring(actor: AuthUser): Promise<ActionResult<Monit
     const since7 = new Date(now.getTime() - 7 * DAY);
     const since24 = new Date(now.getTime() - DAY);
     const startedAt = Date.now();
-    const sizeRows = await db.$queryRaw<SizeRow[]>(Prisma.sql`SELECT pg_database_size(current_database())::bigint AS size`);
+    const sizeRows = await db.$queryRaw<SizeRow[]>(databaseSizeSql());
     const latencyMs = Date.now() - startedAt;
     const [tableRows, connRows, maxRows, dayRows, invoices, lines, requests, batches, journal, users, week, today, exportsCount, grouped, accounts] = await Promise.all([
-      db.$queryRaw<TableRow[]>(
-        Prisma.sql`SELECT relname AS name, pg_total_relation_size(relid)::bigint AS bytes, n_live_tup::bigint AS rows FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 12`,
-      ),
-      db.$queryRaw<CountRow[]>(Prisma.sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database()`),
-      db.$queryRaw<CountRow[]>(Prisma.sql`SELECT setting::int AS n FROM pg_settings WHERE name = 'max_connections'`),
-      db.$queryRaw<DayRow[]>(
-        Prisma.sql`SELECT to_char(("at" AT TIME ZONE 'Africa/Algiers')::date, 'YYYY-MM-DD') AS day, count(*)::int AS n FROM "JournalEntry" WHERE "at" >= ${since30} GROUP BY 1`,
-      ),
+      db.$queryRaw<TableRow[]>(tableUsageSql()),
+      db.$queryRaw<CountRow[]>(connectionCountSql()),
+      db.$queryRaw<CountRow[]>(maxConnectionsSql()),
+      db.$queryRaw<DayRow[]>(journalDailySql(since30)),
       db.invoice.count(),
       db.bankStatementLine.count(),
       db.paymentRequest.count(),
@@ -94,8 +90,8 @@ export async function getMonitoring(actor: AuthUser): Promise<ActionResult<Monit
       database: {
         bytes: Number(sizeRows[0]?.size ?? 0),
         latencyMs,
-        connections: connRows[0]?.n ?? 0,
-        maxConnections: maxRows[0]?.n ?? 0,
+        connections: Number(connRows[0]?.n ?? 0),
+        maxConnections: Number(maxRows[0]?.n ?? 0),
         tables: tableRows.map((row) => ({ name: row.name, bytes: Number(row.bytes), rows: Number(row.rows) })),
       },
       volumes: [
@@ -109,10 +105,10 @@ export async function getMonitoring(actor: AuthUser): Promise<ActionResult<Monit
       activity: {
         today,
         week,
-        month: dayRows.reduce((sum, row) => sum + row.n, 0),
+        month: dayRows.reduce((sum, row) => sum + Number(row.n), 0),
         exports: exportsCount,
         daily: dailySeries(
-          dayRows.map((row) => ({ day: row.day, count: row.n })),
+          dayRows.map((row) => ({ day: row.day, count: Number(row.n) })),
           toIsoDate(now) ?? "",
           30,
         ),

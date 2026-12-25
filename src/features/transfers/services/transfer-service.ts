@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonList } from "@/lib/json-list";
 import { readWorkbook, writeWorkbook } from "@/lib/spreadsheet";
 import type { Prisma, ProviderRib, TransferBatch } from "@/generated/prisma/client";
 import { can, requireAccess, requireAdmin } from "@/features/access/services/access-rules";
@@ -54,8 +55,8 @@ async function loadKnowledge(): Promise<TransferKnowledge & { ribs: ProviderRib[
     const extra = obj(rib.extra);
     accounts.set(rib.key, {
       key: rib.key,
-      noms: rib.noms,
-      types: rib.types,
+      noms: jsonList(rib.noms),
+      types: jsonList(rib.types),
       rib: rib.rib,
       oldRibs: ribList(extra.anciens),
       refusedRibs: ribList(extra.refuses),
@@ -186,7 +187,7 @@ export async function getBatch(
     canEdit && batch.status !== "valide"
       ? knowledge.ribs
           .filter((rib) => rib.status !== "supprime" && rib.rib && ribValid(rib.rib))
-          .map((rib) => ({ id: rib.id, rib: rib.rib, label: `${rib.noms[0] ?? ""}${rib.wilaya ? ` (${rib.wilaya})` : ""}` }))
+          .map((rib) => ({ id: rib.id, rib: rib.rib, label: `${jsonList(rib.noms)[0] ?? ""}${rib.wilaya ? ` (${rib.wilaya})` : ""}` }))
           .sort((a, b) => a.label.localeCompare(b.label, "fr"))
       : [];
   return ok({ batch: toBatchDTO(batch, null, await loadRefundRequests()), analysis, canEdit, isAdmin: actor.isAdmin, changes: readBatchChanges(batch.extra), providers });
@@ -251,8 +252,10 @@ async function updateReferential(actor: AuthUser, batch: TransferBatch, analysis
     const existing = await db.providerRib.findFirst({ where: { key } });
     if (existing) {
       const extra = obj(existing.extra);
-      const noms = name && !existing.noms.includes(name) ? [...existing.noms, name] : existing.noms;
-      const types = analysis.type && !existing.types.includes(analysis.type) ? [...existing.types, analysis.type] : existing.types;
+      const existingNoms = jsonList(existing.noms);
+      const existingTypes = jsonList(existing.types);
+      const noms = name && !existingNoms.includes(name) ? [...existingNoms, name] : existingNoms;
+      const types = analysis.type && !existingTypes.includes(analysis.type) ? [...existingTypes, analysis.type] : existingTypes;
       let status = existing.status;
       const proposed = obj((extra.propose ?? null) as Prisma.JsonValue);
       if (line.kind === "rib" && existing.rib !== full && proposed.rib !== full) {
@@ -363,8 +366,10 @@ async function registerCorrectedRib(
   }
   if (existing.rib === corrected.rib) return "déjà à jour";
   const extra = obj(existing.extra);
-  const noms = corrected.name && !existing.noms.includes(corrected.name) ? [...existing.noms, corrected.name] : existing.noms;
-  const types = existing.types.includes(type) ? existing.types : [...existing.types, type];
+  const existingNoms = jsonList(existing.noms);
+  const existingTypes = jsonList(existing.types);
+  const noms = corrected.name && !existingNoms.includes(corrected.name) ? [...existingNoms, corrected.name] : existingNoms;
+  const types = existingTypes.includes(type) ? existingTypes : [...existingTypes, type];
   if (actor.isAdmin) {
     const anciens = Array.isArray(extra.anciens) ? extra.anciens : [];
     const { propose: _removed, ...rest } = extra;
@@ -509,7 +514,7 @@ export async function proposeLineChange(actor: AuthUser, input: ProposeLineChang
     if (!account || account.status === "supprime") return fail("Prestataire introuvable dans le référentiel.", "NOT_FOUND");
     if (!ribValid(account.rib)) return fail("Le RIB de ce prestataire est incomplet ou sa clé est fausse : corrigez-le dans le référentiel avant de l'ajouter.", "VALIDATION");
     const history = await db.transferBatch.findMany({ select: { lines: true } });
-    const names = namesFromHistory(account.key, history) ?? splitName(account.noms[0] ?? "");
+    const names = namesFromHistory(account.key, history) ?? splitName(jsonList(account.noms)[0] ?? "");
     if (!names.nom) return fail("Ce prestataire n'a pas de nom dans le référentiel.", "VALIDATION");
     if (existing.some((entry) => entry.statut === "attente" && entry.op === "ajouter" && entry.rib === account.rib)) return fail("Un ajout est déjà demandé pour ce prestataire.", "CONFLICT");
     change = { ...base, op: "ajouter", row: 0, nom: names.nom, prenom: names.prenom, adresse: account.wilaya.slice(0, 80), rib: account.rib, montant: round2(input.montant) };
@@ -682,7 +687,7 @@ export async function sheetRequests(actor: AuthUser, ids: string[] | null): Prom
   const rows = await db.paymentRequest.findMany({ where: ids ? { id: { in: ids } } : { archived: false }, orderBy: { num: "desc" } });
   const limit = shiftIsoDate(todayIso(), -30);
   const batches = await db.transferBatch.findMany({ where: { status: { not: "rejete" } }, select: { ref: true, fichier: true, lines: true, updatedAt: true } });
-  const ribs = await db.providerRib.findMany({ where: { status: { not: "supprime" }, rib: { not: "" } }, select: { noms: true } });
+  const ribs = (await db.providerRib.findMany({ where: { status: { not: "supprime" }, rib: { not: "" } }, select: { noms: true } })).map((rib) => ({ noms: jsonList(rib.noms) }));
   const requests: SheetRequest[] = [];
   let others = 0;
   for (const row of rows) {
@@ -709,7 +714,7 @@ export async function sheetRequests(actor: AuthUser, ids: string[] | null): Prom
       ref: row.ref,
       date,
       beneficiaire: row.beneficiaire,
-      pieces: row.pieces,
+      pieces: jsonList(row.pieces),
       montant: decimalToNumber(row.montant),
       product,
       alreadySent: already,
@@ -743,11 +748,12 @@ function namesFromHistory(key: string, batches: Array<{ lines: Prisma.JsonValue 
 export async function computeSheet(actor: AuthUser, input: SheetInput): Promise<ActionResult<{ lines: SheetLine[]; total: number; transfers: number; problems: number }>> {
   const guard = requireAccess(actor, "VIR");
   if (!guard.success) return guard;
-  const [requests, ribs, batches] = await Promise.all([
+  const [requests, ribRows, batches] = await Promise.all([
     db.paymentRequest.findMany({ where: { id: { in: input.requestIds } } }),
     db.providerRib.findMany({ where: { status: { not: "supprime" }, rib: { not: "" } } }),
     db.transferBatch.findMany({ where: { status: { not: "rejete" } }, select: { lines: true } }),
   ]);
+  const ribs = ribRows.map((rib) => ({ ...rib, noms: jsonList(rib.noms), types: jsonList(rib.types) }));
   const productCode = input.product;
   const groups = new Map<string, { beneficiaire: string; requests: typeof requests; montant: number }>();
   for (const request of requests) {
@@ -924,7 +930,7 @@ export async function generateSheet(actor: AuthUser, input: SheetInput): Promise
       if (existing) {
         await db.providerRib.update({
           where: { id: existing.id },
-          data: { noms: existing.noms.includes(name2) ? existing.noms : [...existing.noms, name2], types: existing.types.includes(input.product) ? existing.types : [...existing.types, input.product] },
+          data: { noms: jsonList(existing.noms).includes(name2) ? jsonList(existing.noms) : [...jsonList(existing.noms), name2], types: jsonList(existing.types).includes(input.product) ? jsonList(existing.types) : [...jsonList(existing.types), input.product] },
         });
         continue;
       }

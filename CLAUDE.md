@@ -20,7 +20,7 @@ Ne jamais modifier les règles de calcul des factures (honoraires, parts, avance
 - Chaque nouveau dossier de route : `page.tsx`, `loading.tsx` et `error.tsx`.
 - Pas de `any`, pas de `@ts-ignore`, pas de `process.env` hors de `src/lib/env.ts` et des scripts. JSDoc sur tout export.
 - Toute modification métier écrit dans le journal (`logAction`).
-- Schéma : modifier `prisma/schema.prisma` et ajouter une migration dans `prisma/migrations/` (`npx prisma migrate dev --name …` sur un poste qui a accès à Internet).
+- Schéma : modifier `prisma/schema.prisma` et `prisma/schema.mysql.prisma`, puis ajouter une migration dans `prisma/migrations/` et l'équivalent dans `prisma/migrations-mysql/` (`npx prisma migrate dev --name …` sur un poste qui a accès à Internet).
 - Avant de livrer : `npm run typecheck` puis `npm run build`.
 
 ## Commandes

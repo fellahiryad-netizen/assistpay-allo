@@ -1,4 +1,5 @@
 import type { Invoice } from "@/generated/prisma/client";
+import { jsonList } from "@/lib/json-list";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { readExtra, type InvoiceExtra, type PartialPayment } from "@/features/invoices/services/invoice-extra";
 import { round2 } from "@/utils/amounts";
@@ -52,7 +53,7 @@ export function toPayable(row: Invoice): PayableInvoice {
     succursale: row.succursale,
     payroll: row.payroll,
     origine: row.origine,
-    paymentRefs: row.paymentRefs,
+    paymentRefs: jsonList(row.paymentRefs),
     extra: readExtra(row.extra),
   };
 }

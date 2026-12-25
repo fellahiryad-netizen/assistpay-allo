@@ -1,0 +1,433 @@
+// AssistPay — modèle de données MySQL / MariaDB (moteur optionnel, même modèle que PostgreSQL).
+// Chaque table issue de l'ancienne version garde l'identifiant d'origine dans `legacyId`
+// pour que l'import soit rejouable sans doublon (upsert sur legacyId).
+// Les textes longs sont en TEXT : le VARCHAR(191) par défaut de Prisma serait trop court.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma-mysql"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+/// Profil métier : fixe les accès par défaut de chaque onglet.
+enum Profile {
+  ADMINISTRATEUR
+  DIRECTION
+  EQUIPE_FACTURATION
+  CHARGE_FACTURATION
+  COMPTABLE
+  RH
+  PARTENAIRE
+}
+
+/// Onglets soumis au tableau des accès.
+enum Module {
+  DASH
+  PILOT
+  QC
+  FCLI
+  FFOUR
+  PART
+  FACT
+  CAAR
+  BDG
+  DP
+  VIR
+  RELEVE
+  RH
+  ALERT
+  HIST
+  PREST
+  BDGV
+  CAARB
+  A_EXPORT
+  A_IMPORT
+  A_RECT
+  A_SUPPR
+}
+
+enum AccessLevel {
+  NONE
+  VIEW
+  EDIT
+}
+
+enum Sens {
+  CREDIT
+  DEBIT
+}
+
+enum InvoiceStatus {
+  EN_ATTENTE
+  REGLE
+  ANNULE
+}
+
+enum PaymentMode {
+  VIREMENT
+  CHEQUE
+  VERSEMENT
+  AUTRE
+}
+
+enum StatementStatus {
+  A_TRAITER
+  RAPPROCHE
+  DEJA
+  IGNORE
+  AJOUTE
+}
+
+enum HrSens {
+  PAIEMENT
+  RETOUR
+}
+
+model User {
+  id           String             @id @db.VarChar(191)
+  email        String             @unique @db.VarChar(191)
+  firstName    String             @default("") @db.VarChar(191)
+  lastName     String             @default("") @db.VarChar(191)
+  profile      Profile            @default(CHARGE_FACTURATION)
+  active       Boolean            @default(true)
+  passwordHash String?            @db.Text
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  lastLoginAt  DateTime?
+  access       UserModuleAccess[]
+  journal      JournalEntry[]
+
+  @@index([profile])
+}
+
+/// Exception au profil : un niveau d'accès choisi pour un onglet précis.
+model UserModuleAccess {
+  userId String      @db.VarChar(191)
+  module Module
+  level  AccessLevel
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, module])
+}
+
+model Invoice {
+  id             String         @id @default(cuid()) @db.VarChar(191)
+  legacyId       String         @unique @db.VarChar(191)
+  sens           Sens
+  status         InvoiceStatus  @default(EN_ATTENTE)
+  categorie      String         @default("") @db.VarChar(191)
+  tiers          String         @default("") @db.VarChar(191)
+  numero         String         @default("") @db.VarChar(191)
+  libelle        String         @default("") @db.Text
+  montant        Decimal        @db.Decimal(14, 2)
+  montantGlobal  Decimal?       @db.Decimal(14, 2)
+  dateOperation  DateTime?      @db.Date
+  dateFacture    DateTime?      @db.Date
+  annee          Int?
+  mode           PaymentMode?
+  cheque         String         @default("") @db.VarChar(191)
+  banque         String         @default("") @db.VarChar(191)
+  nature         String         @default("") @db.VarChar(191)
+  classe         Int?
+  succursale     String         @default("") @db.VarChar(191)
+  periode        String         @default("") @db.VarChar(191)
+  debours        Decimal?       @db.Decimal(14, 2)
+  frais          Decimal?       @db.Decimal(14, 2)
+  paymentRefs    Json           @default("[]")
+  origine        String         @default("") @db.VarChar(191)
+  /// Clé de tri de l'ancienne version (peut être un horodatage).
+  ordre          Float?
+  archived       Boolean        @default(false)
+  /// Ligne de paie (salaires, CNAS, G50, IRG) : visible seulement avec l'accès RH.
+  payroll        Boolean        @default(false)
+  /// Champs secondaires de l'ancienne version (groupe de règlement, détail, compensation…).
+  extra          Json           @default("{}")
+  createdById    String?        @db.VarChar(191)
+  updatedById    String?        @db.VarChar(191)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([sens, status])
+  @@index([categorie])
+  @@index([tiers])
+  @@index([annee])
+  @@index([dateOperation])
+  @@index([payroll])
+}
+
+model BankStatementLine {
+  id          String          @id @default(cuid()) @db.VarChar(191)
+  legacyId    String          @unique @db.VarChar(191)
+  date        DateTime        @db.Date
+  libelle     String          @default("") @db.Text
+  montant     Decimal         @db.Decimal(14, 2)
+  sens        Sens
+  numero      String          @default("") @db.VarChar(191)
+  type        String          @default("") @db.VarChar(191)
+  status      StatementStatus @default(A_TRAITER)
+  invoiceRefs Json            @default("[]")
+  importedAt  DateTime        @default(now())
+  extra       Json            @default("{}")
+  allocations Allocation[]
+
+  @@index([date])
+  @@index([status])
+}
+
+model PaymentRequest {
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  legacyId    String   @unique @db.VarChar(191)
+  num         Int
+  ref         String   @default("") @db.VarChar(191)
+  beneficiaire String  @default("") @db.VarChar(191)
+  adresse     String   @default("") @db.Text
+  date        DateTime? @db.Date
+  mode        String   @default("") @db.VarChar(191)
+  montant     Decimal  @db.Decimal(14, 2)
+  nature      String   @default("") @db.VarChar(191)
+  produit     String   @default("") @db.VarChar(191)
+  status      String   @default("") @db.VarChar(191)
+  source      String   @default("") @db.VarChar(191)
+  pieces      Json     @default("[]")
+  invoiceIds  Json     @default("[]")
+  archived    Boolean  @default(false)
+  extra       Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([num])
+  @@index([beneficiaire])
+}
+
+/// Facture émise par AssistPay (onglet « Établir une facture »).
+model IssuedInvoice {
+  id        String    @id @default(cuid()) @db.VarChar(191)
+  legacyId  String    @unique @db.VarChar(191)
+  num       String    @default("") @db.VarChar(191)
+  client    String    @default("") @db.VarChar(191)
+  date      DateTime? @db.Date
+  ht        Decimal   @db.Decimal(14, 2)
+  tva       Decimal   @db.Decimal(14, 2)
+  ttc       Decimal   @db.Decimal(14, 2)
+  objet     String    @default("") @db.Text
+  invoiceLegacyId String? @db.VarChar(191)
+  payload   Json      @default("{}")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([client])
+}
+
+model CaarProduction {
+  id        String                @id @default(cuid()) @db.VarChar(191)
+  legacyId  String                @unique @db.VarChar(191)
+  annee     Int
+  mois      Int
+  succursale String               @default("") @db.VarChar(191)
+  fichier   String                @default("") @db.Text
+  status    String                @default("") @db.VarChar(191)
+  payload   Json                  @default("{}")
+  chunks    CaarProductionChunk[]
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+}
+
+model CaarProductionChunk {
+  id           String         @id @default(cuid()) @db.VarChar(191)
+  productionId String         @db.VarChar(191)
+  k            Int
+  rows         Json
+  production   CaarProduction @relation(fields: [productionId], references: [id], onDelete: Cascade)
+
+  @@unique([productionId, k])
+}
+
+model ProviderRib {
+  id       String   @id @default(cuid()) @db.VarChar(191)
+  legacyId String   @unique @db.VarChar(191)
+  code     String   @default("") @db.VarChar(191)
+  key      String   @default("") @db.VarChar(191)
+  rib      String   @db.VarChar(191)
+  noms     Json     @default("[]")
+  types    Json     @default("[]")
+  wilaya   String   @default("") @db.VarChar(191)
+  status   String   @default("actif") @db.VarChar(191)
+  origine  String   @default("") @db.VarChar(191)
+  extra    Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@index([rib])
+  @@index([key])
+}
+
+/// Fichier de virements envoyé à la banque (ligne D + lignes C).
+model TransferBatch {
+  id       String   @id @default(cuid()) @db.VarChar(191)
+  legacyId String   @unique @db.VarChar(191)
+  ref      String   @default("") @db.VarChar(191)
+  type     String   @default("") @db.VarChar(191)
+  annee    Int?
+  mois     String   @default("") @db.VarChar(191)
+  fichier  String   @default("") @db.Text
+  debit    Decimal  @db.Decimal(14, 2)
+  credit   Decimal  @db.Decimal(14, 2)
+  nb       Int      @default(0)
+  status   String   @default("") @db.VarChar(191)
+  verdict  String   @default("") @db.Text
+  lines    Json     @default("[]")
+  extra    Json     @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+model HrEntry {
+  id               String    @id @default(cuid()) @db.VarChar(191)
+  legacyId         String    @unique @db.VarChar(191)
+  date             DateTime? @db.Date
+  annee            Int?
+  mois             String    @default("") @db.VarChar(191)
+  beneficiaire     String    @default("") @db.VarChar(191)
+  libelle          String    @default("") @db.Text
+  montant          Decimal   @db.Decimal(14, 2)
+  sens             HrSens
+  nature           String    @default("") @db.VarChar(191)
+  mode             String    @default("") @db.VarChar(191)
+  banque           String    @default("") @db.VarChar(191)
+  cheque           String    @default("") @db.VarChar(191)
+  classe           Int?
+  ordre            Float?
+  origine          String    @default("") @db.VarChar(191)
+  categorieOrigine String    @default("") @db.VarChar(191)
+  extra            Json      @default("{}")
+  updatedAt        DateTime  @updatedAt
+
+  @@index([annee])
+}
+
+model Reminder {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  legacyId   String   @unique @db.VarChar(191)
+  partenaire String   @default("") @db.VarChar(191)
+  montant    Decimal  @db.Decimal(14, 2)
+  nb         Int      @default(0)
+  sentAt     DateTime
+  payload    Json     @default("{}")
+}
+
+model JournalEntry {
+  id       String   @id @default(cuid()) @db.VarChar(191)
+  legacyId String?  @unique @db.VarChar(191)
+  at       DateTime @default(now())
+  userId   String?  @db.VarChar(191)
+  userName String   @default("") @db.VarChar(191)
+  action   String   @db.Text
+  objet    String   @default("") @db.Text
+  /// Journal réservé aux administrateurs (RH, accès…).
+  admin    Boolean  @default(false)
+  /// Objet modifié et son état avant / après (facultatifs).
+  entity   String?  @db.VarChar(191)
+  entityId String?  @db.VarChar(191)
+  avant    Json?
+  apres    Json?
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([at])
+  @@index([admin, at])
+  @@index([entity, entityId])
+}
+
+model Setting {
+  key       String   @id @db.VarChar(191)
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Fichiers de production MLA (flotte ou activités) gardés par mois ; jamais supprimés par l'application.
+model MlaFile {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  /// "flotte" ou "activite".
+  kind       String   @db.VarChar(191)
+  /// Mois traité (AAAA-MM).
+  month      String   @db.VarChar(191)
+  name       String   @db.Text
+  size       Int
+  data       Bytes
+  uploadedBy String   @default("") @db.VarChar(191)
+  createdAt  DateTime @default(now())
+
+  @@index([month])
+}
+
+/// Affectation d'une ligne du relevé à une facture (tenue à jour par un déclencheur depuis `invoiceRefs`).
+model Allocation {
+  id              String           @id @default(cuid()) @db.VarChar(191)
+  lineId          String           @db.VarChar(191)
+  invoiceLegacyId String           @db.VarChar(191)
+  part            String           @default("tout") @db.VarChar(191)
+  /// Montant de la facture (ou de la partie) au moment de l'affectation ; vide si la facture n'existe plus.
+  montant         Decimal?         @db.Decimal(14, 2)
+  createdAt       DateTime         @default(now())
+  line            BankStatementLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+
+  @@unique([lineId, invoiceLegacyId, part])
+  @@index([invoiceLegacyId])
+}
+
+/// Fichiers Excel/CSV de production utilisés pour une régularisation 10 % (CAAT ou CAAR), conservés pour les retrouver et les télécharger plus tard.
+model RegulFile {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  /// "CAAT" ou "CAAR".
+  produit    String   @db.VarChar(191)
+  /// Succursale traitée (libellé lisible).
+  succursale String   @db.VarChar(191)
+  /// Période traitée (texte lisible, ex. « T3 2026 » ou « janvier 2026… »).
+  periode    String   @db.Text
+  name       String   @db.Text
+  size       Int
+  data       Bytes
+  uploadedBy String   @default("") @db.VarChar(191)
+  createdAt  DateTime @default(now())
+
+  @@index([produit, createdAt])
+}
+
+/// Fichiers Excel établis pour les partenaires BDG (états par agence CAAT), conservés par mois pour les retélécharger à tout moment.
+model PartnerFile {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  /// "CAAT" (les états GAM se régénèrent depuis les factures établies).
+  partenaire String   @db.VarChar(191)
+  /// Libellé lisible (ex. « États des factures par agence »).
+  libelle    String   @db.Text
+  /// Mois concerné (AAAA-MM).
+  mois       String   @db.VarChar(191)
+  name       String   @db.Text
+  size       Int
+  data       Bytes
+  uploadedBy String   @default("") @db.VarChar(191)
+  createdAt  DateTime @default(now())
+
+  @@index([partenaire, mois])
+}
+
+/// Identifiants des comptes CALL360 des agences et succursales (CAAR, CAAT). Réservé à deux personnes ; chaque changement est écrit dans le journal.
+model PlatformAccount {
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  /// "CAAR" ou "CAAT".
+  plateforme  String   @db.VarChar(191)
+  /// Succursale de rattachement (ex. « ALGER I »).
+  succursale  String   @default("") @db.VarChar(191)
+  /// AGENCE, AGA, SUCCURSALE (compte de la succursale), DIRECTION ou AUTRE.
+  categorie   String   @default("AGENCE") @db.VarChar(191)
+  code        String   @default("") @db.VarChar(191)
+  nom         String   @default("") @db.VarChar(191)
+  identifiant String   @default("") @db.VarChar(191)
+  motDePasse  String   @default("") @db.Text
+  note        String   @default("") @db.Text
+  archive     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([plateforme, succursale])
+}

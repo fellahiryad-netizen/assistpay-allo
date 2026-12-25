@@ -28,7 +28,7 @@ This document establishes the mandatory standards, architectural principles, sta
 | **Styling** | Tailwind CSS + Radix UI / Shadcn UI primitives |
 | **State Management** | React Server Components + Local React State + Zustand (Global Client State) |
 | **Validation** | Zod |
-| **Database & ORM** | PostgreSQL + Prisma ORM |
+| **Database & ORM** | PostgreSQL (production par défaut) ou MySQL 8 / MariaDB, Prisma ORM |
 | **API & Actions** | Next.js Server Actions & Route Handlers with Zod validation |
 | **Icons & Assets** | Lucide React |
 

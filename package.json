@@ -9,13 +9,14 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:generate": "prisma generate",
+    "db:generate": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.mysql.prisma",
     "db:migrate": "prisma migrate deploy",
     "db:import": "tsx scripts/import-legacy.ts",
     "user": "tsx scripts/manage-users.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.mysql.prisma"
   },
   "dependencies": {
+    "@prisma/adapter-mariadb": "7.10.0",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@radix-ui/react-dialog": "1.1.2",
@@ -32,6 +33,7 @@
     "jspdf-autotable": "^3.8.4",
     "jszip": "^3.10.2",
     "lucide-react": "0.460.0",
+    "mariadb": "^3.5.6",
     "next": "15.5.29",
     "pg": "8.13.1",
     "react": "19.2.8",

@@ -1,5 +1,6 @@
 import { refYear, requestLegacyId, requestRef } from "@/features/payment-requests/lib/request-ref";
 import { db } from "@/lib/db";
+import { jsonArrayHas, jsonList } from "@/lib/json-list";
 import { readWorkbook } from "@/lib/spreadsheet";
 import type { Prisma, PaymentRequest } from "@/generated/prisma/client";
 import { can, requireAccess, requireAdmin } from "@/features/access/services/access-rules";
@@ -64,7 +65,8 @@ export type InvoiceLite = { id: string; legacyId: string; numero: string; tiers:
 
 /** Factures reliées : par identifiant si la demande en a, sinon par n° de facture et bénéficiaire. */
 export function linkedInvoices(request: PaymentRequest, byLegacy: Map<string, InvoiceLite>, debitByNumber: Map<string, InvoiceLite[]>): InvoiceLite[] {
-  if (request.invoiceIds.length) return request.invoiceIds.flatMap((id) => (byLegacy.get(id) ? [byLegacy.get(id) as InvoiceLite] : []));
+  const invoiceIds = jsonList(request.invoiceIds);
+  if (invoiceIds.length) return invoiceIds.flatMap((id) => (byLegacy.get(id) ? [byLegacy.get(id) as InvoiceLite] : []));
   const out: InvoiceLite[] = [];
   for (const facture of storedFactures(request.extra)) {
     const key = invoiceNumberKey(facture.n);
@@ -96,10 +98,10 @@ function paymentState(invoices: InvoiceLite[]): PaymentRequestDTO["payment"] {
 }
 
 export async function invoiceMaps(requests: PaymentRequest[]): Promise<{ byLegacy: Map<string, InvoiceLite>; debitByNumber: Map<string, InvoiceLite[]> }> {
-  const ids = [...new Set(requests.flatMap((request) => request.invoiceIds))];
+  const ids = [...new Set(requests.flatMap((request) => jsonList(request.invoiceIds)))];
   const select = { id: true, legacyId: true, numero: true, tiers: true, montant: true, status: true, dateOperation: true, sens: true } as const;
   const byIds = ids.length ? await db.invoice.findMany({ where: { legacyId: { in: ids } }, select }) : [];
-  const numbers = requests.filter((request) => !request.invoiceIds.length).flatMap((request) => storedFactures(request.extra).map((facture) => facture.n));
+  const numbers = requests.filter((request) => jsonList(request.invoiceIds).length === 0).flatMap((request) => storedFactures(request.extra).map((facture) => facture.n));
   const byNumbers = numbers.length
     ? await db.invoice.findMany({ where: { sens: "DEBIT", numero: { not: "" }, OR: numbers.slice(0, 200).map((n) => ({ numero: { contains: n.replace(/^(FACTURE|FACT|FAC)\s*N?°?\s*/i, "").slice(-6), mode: "insensitive" as const } })) }, select })
     : [];
@@ -127,9 +129,9 @@ function toDTO(request: PaymentRequest, invoices: InvoiceLite[]): PaymentRequest
     produit: request.produit,
     status: request.status,
     source: request.source,
-    pieces: request.pieces,
+    pieces: jsonList(request.pieces),
     archived: request.archived,
-    invoiceIds: request.invoiceIds,
+    invoiceIds: jsonList(request.invoiceIds),
     payment: paymentState(invoices),
     transferSent: transferSent(request.extra),
     createdBy,
@@ -154,7 +156,7 @@ export async function listRequests(
           OR: [
             { ref: { contains: query.q, mode: "insensitive" } },
             { beneficiaire: { contains: query.q, mode: "insensitive" } },
-            { pieces: { has: query.q } },
+            { pieces: jsonArrayHas(query.q) },
             ...(Number.isFinite(Number(query.q.replace(/\s/g, "").replace(",", "."))) ? [{ montant: Number(query.q.replace(/\s/g, "").replace(",", ".")) }] : []),
           ],
         }
@@ -295,7 +297,7 @@ export async function updateRequest(actor: AuthUser, input: DpUpdateInput): Prom
         ...(input.validate ? { status: "emise" } : {}),
       },
     });
-    await syncInvoiceRetenue(updated.invoiceIds, input.retenue ? retenueTotal(input.retenue.lignes) : 0);
+    await syncInvoiceRetenue(jsonList(updated.invoiceIds), input.retenue ? retenueTotal(input.retenue.lignes) : 0);
     await logAction(actor, input.validate ? "Validation demande de paiement" : "Modification demande de paiement", `${updated.ref} – ${updated.beneficiaire} – ${formatDA(input.montant)}${input.retenue ? ` (net après retenue de ${formatDA(retenueTotal(input.retenue.lignes))} sur ${input.retenue.lignes.length} dossier(s)${avoirRecord && !readAvoirRetenue(current.extra) ? `, avoir ${avoirRecord.num} créé` : ""})` : ""}`);
     const maps = await invoiceMaps([updated]);
     return ok(toDTO(updated, linkedInvoices(updated, maps.byLegacy, maps.debitByNumber)));
@@ -337,7 +339,7 @@ export async function createFromInvoices(actor: AuthUser, input: DpCreateInput):
 export async function autoRequestForInvoice(actor: AuthUser, invoiceId: string): Promise<string | null> {
   try {
     const row = await db.invoice.findUnique({ where: { id: invoiceId } });
-    if (!row || row.sens !== "DEBIT" || row.status !== "EN_ATTENTE" || row.paymentRefs.length > 0) return null;
+    if (!row || row.sens !== "DEBIT" || row.status !== "EN_ATTENTE" || jsonList(row.paymentRefs).length > 0) return null;
     if (toPayable(row).payroll) return null;
     const result = await buildFromInvoices(actor, { invoiceIds: [row.id] });
     return result.success ? result.data.ref : null;
@@ -373,9 +375,9 @@ function sentRefOf(extra: unknown): string {
 export async function syncRequestsAmount(actor: AuthUser, invoice: { legacyId: string }): Promise<RequestAmountChange[]> {
   const changes: RequestAmountChange[] = [];
   try {
-    const requests = await db.paymentRequest.findMany({ where: { invoiceIds: { has: invoice.legacyId } } });
+    const requests = await db.paymentRequest.findMany({ where: { invoiceIds: jsonArrayHas(invoice.legacyId) } });
     for (const request of requests) {
-      const rows = await db.invoice.findMany({ where: { legacyId: { in: request.invoiceIds } } });
+      const rows = await db.invoice.findMany({ where: { legacyId: { in: jsonList(request.invoiceIds) } } });
       if (rows.length === 0) continue;
       const retenue = readRetenue(request.extra);
       const total = Math.max(0, round2(rows.map(toPayable).reduce((sum, item) => sum + (remaining(item) || item.montant), 0) - (retenue?.total ?? 0)));
@@ -399,9 +401,9 @@ export async function syncRequestsAmount(actor: AuthUser, invoice: { legacyId: s
 export async function detachDeletedInvoice(actor: AuthUser, invoice: { legacyId: string; id: string }): Promise<string[]> {
   const notes: string[] = [];
   try {
-    const requests = await db.paymentRequest.findMany({ where: { invoiceIds: { has: invoice.legacyId } } });
+    const requests = await db.paymentRequest.findMany({ where: { invoiceIds: jsonArrayHas(invoice.legacyId) } });
     for (const request of requests) {
-      const others = request.invoiceIds.filter((id) => id !== invoice.legacyId);
+      const others = jsonList(request.invoiceIds).filter((id) => id !== invoice.legacyId);
       const locked = request.status !== "a_valider" || transferSent(request.extra) !== null;
       if (others.length === 0 && !locked) {
         await db.paymentRequest.delete({ where: { id: request.id } });
@@ -435,7 +437,7 @@ async function buildFromInvoices(actor: AuthUser, input: DpCreateInput): Promise
     // Verrou : une facture déjà réglée, ou déjà présente ailleurs avec le même numéro et le même montant, ne repart pas en demande.
     const settled = invoices.find((invoice) => invoice.status === "REGLE");
     if (settled) return fail(settledInvoiceMessage({ tiers: settled.tiers, numero: settled.numero, montant: settled.montant }, settled.dateOperation ?? ""), "CONFLICT");
-    const blocked = await checkTwins(invoices.map((invoice) => ({ tiers: invoice.tiers, numero: invoice.numero, montant: invoice.montant, ownId: invoice.id, ownRefs: invoice.paymentRefs })));
+    const blocked = await checkTwins(invoices.map((invoice) => ({ tiers: invoice.tiers, numero: invoice.numero, montant: invoice.montant, ownId: invoice.id, ownRefs: jsonList(invoice.paymentRefs) })));
     if (blocked) return fail(blocked, "CONFLICT");
     const total = round2(invoices.reduce((sum, invoice) => sum + (remaining(invoice) || invoice.montant), 0));
     const created = await createWithNextNumber({
@@ -452,7 +454,7 @@ async function buildFromInvoices(actor: AuthUser, input: DpCreateInput): Promise
       extra: { factures: invoices.map((invoice) => ({ n: invoice.numero, d: invoice.dateFacture ?? "" })), cree: { nom: actor.name, par: actor.id, le: new Date().toISOString() } },
     });
     for (const invoice of invoices) {
-      await db.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: [...new Set([...invoice.paymentRefs, created.ref])] } });
+      await db.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: [...new Set([...jsonList(invoice.paymentRefs), created.ref])] } });
     }
     await logAction(actor, "Création demande de paiement", `${created.ref} – ${created.beneficiaire} – ${formatDA(total)}`);
     return ok({ id: created.id, ref: created.ref });
@@ -470,12 +472,12 @@ export async function linkInvoices(actor: AuthUser, input: DpLinkInput): Promise
     const request = await db.paymentRequest.findUnique({ where: { id: input.id } });
     if (!request) return fail("Demande introuvable.", "NOT_FOUND");
     const chosen = await db.invoice.findMany({ where: { id: { in: input.invoiceIds }, sens: "DEBIT" } });
-    const previous = await db.invoice.findMany({ where: { paymentRefs: { has: request.ref } } });
+    const previous = await db.invoice.findMany({ where: { paymentRefs: jsonArrayHas(request.ref) } });
     await db.$transaction(async (tx) => {
       for (const invoice of previous) {
-        if (!chosen.some((row) => row.id === invoice.id)) await tx.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: invoice.paymentRefs.filter((ref) => ref !== request.ref) } });
+        if (!chosen.some((row) => row.id === invoice.id)) await tx.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: jsonList(invoice.paymentRefs).filter((ref) => ref !== request.ref) } });
       }
-      for (const invoice of chosen) await tx.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: [...new Set([...invoice.paymentRefs, request.ref])] } });
+      for (const invoice of chosen) await tx.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: [...new Set([...jsonList(invoice.paymentRefs), request.ref])] } });
       await tx.paymentRequest.update({ where: { id: request.id }, data: { invoiceIds: chosen.map((invoice) => invoice.legacyId) } });
     });
     await logAction(actor, "Demande de paiement reliée", `${request.ref} → ${chosen.length} facture(s)`);
@@ -492,9 +494,9 @@ export async function deleteRequest(actor: AuthUser, id: string): Promise<Action
   if (!guard.success) return guard;
   const request = await db.paymentRequest.findUnique({ where: { id } });
   if (!request) return fail("Demande introuvable.", "NOT_FOUND");
-  const linked = await db.invoice.findMany({ where: { paymentRefs: { has: request.ref } } });
+  const linked = await db.invoice.findMany({ where: { paymentRefs: jsonArrayHas(request.ref) } });
   await db.$transaction(async (tx) => {
-    for (const invoice of linked) await tx.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: invoice.paymentRefs.filter((ref) => ref !== request.ref) } });
+    for (const invoice of linked) await tx.invoice.update({ where: { id: invoice.id }, data: { paymentRefs: jsonList(invoice.paymentRefs).filter((ref) => ref !== request.ref) } });
     await tx.paymentRequest.delete({ where: { id } });
   });
   await logAction(actor, "Suppression demande de paiement", `${request.ref} – ${request.beneficiaire} – ${formatDA(decimalToNumber(request.montant))}`, false, { entity: "PaymentRequest", entityId: request.legacyId, avant: snapshotOf(request), apres: {} });
@@ -524,7 +526,7 @@ export async function invoiceOptions(actor: AuthUser, search: string): Promise<A
         label: `${row.tiers || row.categorie}${row.numero ? ` · ${row.numero}` : ""}${payable.dateFacture ? ` · ${formatDate(payable.dateFacture)}` : ""}`,
         montant: remaining(payable) || payable.montant,
         dateFacture: payable.dateFacture,
-        linkedRef: row.paymentRefs[0] ?? null,
+        linkedRef: jsonList(row.paymentRefs)[0] ?? null,
       };
     }),
   );
@@ -561,7 +563,7 @@ function sameContent(existing: PaymentRequest, request: ImportedRequest): boolea
     clean(existing.produit) === clean(request.produit) &&
     clean(existing.adresse) === clean(request.adresse) &&
     Math.abs(decimalToNumber(existing.montant) - request.montant) <= 0.01 &&
-    existing.pieces.map(clean).join("|") === request.pieces.map(clean).join("|")
+    jsonList(existing.pieces).map(clean).join("|") === request.pieces.map(clean).join("|")
   );
 }
 
@@ -679,8 +681,9 @@ export async function requestIdsForInvoice(actor: AuthUser, invoiceId: string): 
   if (!can(actor, "DP")) return [];
   const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, select: { legacyId: true, paymentRefs: true } });
   if (!invoice) return [];
+  const paymentRefs = jsonList(invoice.paymentRefs);
   const rows = await db.paymentRequest.findMany({
-    where: { OR: [{ invoiceIds: { has: invoice.legacyId } }, ...(invoice.paymentRefs.length ? [{ ref: { in: invoice.paymentRefs } }] : [])] },
+    where: { OR: [{ invoiceIds: jsonArrayHas(invoice.legacyId) }, ...(paymentRefs.length ? [{ ref: { in: paymentRefs } }] : [])] },
     select: { id: true, ref: true },
     orderBy: { createdAt: "desc" },
     take: 5,

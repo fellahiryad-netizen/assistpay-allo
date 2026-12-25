@@ -1,6 +1,7 @@
-// AssistPay — modèle de données PostgreSQL
+// AssistPay — modèle de données PostgreSQL (moteur de production par défaut).
 // Chaque table issue de l'ancienne version garde l'identifiant d'origine dans `legacyId`
 // pour que l'import soit rejouable sans doublon (upsert sur legacyId).
+// Les listes de chaînes sont en JSON pour rester portables avec MySQL / MariaDB.
 
 generator client {
   provider = "prisma-client"
@@ -135,7 +136,7 @@ model Invoice {
   periode        String         @default("")
   debours        Decimal?       @db.Decimal(14, 2)
   frais          Decimal?       @db.Decimal(14, 2)
-  paymentRefs    String[]       @default([])
+  paymentRefs    Json           @default("[]")
   origine        String         @default("")
   /// Clé de tri de l'ancienne version (peut être un horodatage).
   ordre          Float?
@@ -167,7 +168,7 @@ model BankStatementLine {
   numero      String          @default("")
   type        String          @default("")
   status      StatementStatus @default(A_TRAITER)
-  invoiceRefs String[]        @default([])
+  invoiceRefs Json            @default("[]")
   importedAt  DateTime        @default(now())
   extra       Json            @default("{}")
   allocations Allocation[]
@@ -190,8 +191,8 @@ model PaymentRequest {
   produit     String   @default("")
   status      String   @default("")
   source      String   @default("")
-  pieces      String[] @default([])
-  invoiceIds  String[] @default([])
+  pieces      Json     @default("[]")
+  invoiceIds  Json     @default("[]")
   archived    Boolean  @default(false)
   extra       Json     @default("{}")
   createdAt   DateTime @default(now())
@@ -250,8 +251,8 @@ model ProviderRib {
   code     String   @default("")
   key      String   @default("")
   rib      String
-  noms     String[] @default([])
-  types    String[] @default([])
+  noms     Json     @default("[]")
+  types    Json     @default("[]")
   wilaya   String   @default("")
   status   String   @default("actif")
   origine  String   @default("")

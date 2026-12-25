@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonList } from "@/lib/json-list";
 import { can, requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { isSplit, remaining, toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
@@ -121,7 +122,7 @@ async function bankRules(actor: AuthUser, invoices: PayableInvoice[], toItem: (i
       let expected = 0;
       let comparable = true;
       const linked: PayableInvoice[] = [];
-      for (const ref of line.invoiceRefs) {
+      for (const ref of jsonList(line.invoiceRefs)) {
         const [legacyId = "", part = "tout"] = ref.split(":");
         usage.set(legacyId, [...(usage.get(legacyId) ?? []), `${date} ${amount.toFixed(2)} DA`]);
         const invoice = byLegacy.get(legacyId);

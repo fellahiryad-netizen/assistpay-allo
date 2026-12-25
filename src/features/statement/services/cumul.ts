@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonArrayHasSome, jsonArrayIsNotEmpty, jsonList } from "@/lib/json-list";
 import { decimalToNumber } from "@/features/invoices/services/invoice-mapper";
 import { fromIsoDate, toIsoDate } from "@/utils/dates";
 
@@ -28,8 +29,8 @@ export function invoiceBases(refs: readonly string[]): string[] {
 
 /** Identifiants des lignes du relevé rapprochées à plusieurs factures (virements cumulés). */
 export async function cumulLineIds(): Promise<string[]> {
-  const rows = await db.bankStatementLine.findMany({ where: { invoiceRefs: { isEmpty: false } }, select: { id: true, invoiceRefs: true } });
-  return rows.filter((row) => invoiceBases(row.invoiceRefs).length >= 2).map((row) => row.id);
+  const rows = await db.bankStatementLine.findMany({ where: { invoiceRefs: jsonArrayIsNotEmpty() }, select: { id: true, invoiceRefs: true } });
+  return rows.filter((row) => invoiceBases(jsonList(row.invoiceRefs)).length >= 2).map((row) => row.id);
 }
 
 /** Détail des virements cumulés de lignes données (clé : id de la ligne). */
@@ -56,18 +57,18 @@ export async function cumulForLines(lines: ReadonlyArray<{ id: string; date: Dat
  */
 export async function cumulForAmount(range: { lo: number; hi: number }, date?: string): Promise<{ legacyIds: string[]; notes: string[] }> {
   const lines = await db.bankStatementLine.findMany({
-    where: { montant: { gte: range.lo / 100 - 0.005, lte: range.hi / 100 + 0.005 }, invoiceRefs: { isEmpty: false }, ...(date ? { date: fromIsoDate(date) ?? undefined } : {}) },
+    where: { montant: { gte: range.lo / 100 - 0.005, lte: range.hi / 100 + 0.005 }, invoiceRefs: jsonArrayIsNotEmpty(), ...(date ? { date: fromIsoDate(date) ?? undefined } : {}) },
     select: { id: true, date: true, montant: true, invoiceRefs: true },
     orderBy: { date: "desc" },
     take: 20,
   });
-  const infos = await cumulForLines(lines);
+  const infos = await cumulForLines(lines.map((line) => ({ ...line, invoiceRefs: jsonList(line.invoiceRefs) })));
   const legacyIds: string[] = [];
   const notes: string[] = [];
   for (const line of lines) {
     const info = infos.get(line.id);
     if (!info) continue;
-    legacyIds.push(...invoiceBases(line.invoiceRefs));
+    legacyIds.push(...invoiceBases(jsonList(line.invoiceRefs)));
     notes.push(`Virement reçu le ${info.date.split("-").reverse().join("/")} de ${info.montant.toLocaleString("fr-FR", { minimumFractionDigits: 2 })} DA : ${info.parts.map((part) => part.numero).join(" + ")}`);
   }
   return { legacyIds, notes };
@@ -78,12 +79,12 @@ export async function cumulForInvoices(legacyIds: readonly string[]): Promise<Ma
   const out = new Map<string, CumulInfo>();
   if (legacyIds.length === 0) return out;
   const refs = legacyIds.flatMap((id) => PARTS.map((part) => `${id}:${part}`));
-  const lines = await db.bankStatementLine.findMany({ where: { invoiceRefs: { hasSome: refs } }, select: { id: true, date: true, montant: true, invoiceRefs: true } });
-  const infos = await cumulForLines(lines);
+  const lines = await db.bankStatementLine.findMany({ where: jsonArrayHasSome(refs), select: { id: true, date: true, montant: true, invoiceRefs: true } });
+  const infos = await cumulForLines(lines.map((line) => ({ ...line, invoiceRefs: jsonList(line.invoiceRefs) })));
   for (const line of lines) {
     const info = infos.get(line.id);
     if (!info) continue;
-    for (const base of invoiceBases(line.invoiceRefs)) if (legacyIds.includes(base)) out.set(base, info);
+    for (const base of invoiceBases(jsonList(line.invoiceRefs))) if (legacyIds.includes(base)) out.set(base, info);
   }
   return out;
 }

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonList } from "@/lib/json-list";
 import type { Prisma } from "@/generated/prisma/client";
 import { can } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
@@ -23,7 +24,7 @@ export async function alignStatementTitles(actor: AuthUser): Promise<number> {
     const usable = batches.map((batch) => ({ id: batch.id, ref: batch.ref, debit: decimalToNumber(batch.debit) })).filter((batch) => batch.debit > 0 && batch.ref);
     if (usable.length === 0) return 0;
     const rows = await db.bankStatementLine.findMany({ where: { sens: "DEBIT", montant: { in: batches.map((batch) => batch.debit).filter((debit) => decimalToNumber(debit) > 0) } } });
-    const eligible = rows.filter((row) => !row.invoiceRefs.some((ref) => ref.startsWith("rh:")));
+    const eligible = rows.filter((row) => !jsonList(row.invoiceRefs).some((ref) => ref.startsWith("rh:")));
     const targets = titleTargets(
       usable,
       eligible.map((row) => {

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { jsonArrayHas, jsonList } from "@/lib/json-list";
 import { requireAccess } from "@/features/access/services/access-rules";
 import type { AuthUser } from "@/features/access/types";
 import { isSplit, remaining, settle, toPayable, type PayableInvoice } from "@/features/invoices/services/invoice-balance";
@@ -112,9 +113,9 @@ export async function applySettlementCorrections(actor: AuthUser, input: { ids: 
           where: { id: item.created.id },
           data: keep ? { montant: item.leftover, updatedById: actor.id } : { status: "ANNULE", extra: writeExtra({ ...item.created.extra, remplaceePar: refs.join(",") }), updatedById: actor.id },
         });
-        const lines = await tx.bankStatementLine.findMany({ where: { invoiceRefs: { has: `${item.created.legacyId}:tout` } } });
+        const lines = await tx.bankStatementLine.findMany({ where: { invoiceRefs: jsonArrayHas(`${item.created.legacyId}:tout`) } });
         for (const line of lines) {
-          const next = line.invoiceRefs.flatMap((ref) => (ref === `${item.created.legacyId}:tout` ? [...refs, ...(keep ? [ref] : [])] : [ref]));
+          const next = jsonList(line.invoiceRefs).flatMap((ref) => (ref === `${item.created.legacyId}:tout` ? [...refs, ...(keep ? [ref] : [])] : [ref]));
           await tx.bankStatementLine.update({ where: { id: line.id }, data: { invoiceRefs: [...new Set(next)] } });
         }
       });

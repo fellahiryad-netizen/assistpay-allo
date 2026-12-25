@@ -1,5 +1,6 @@
 import { checkPaymentDate } from "@/features/payment-requests/services/payment-date-check";
 import { db } from "@/lib/db";
+import { jsonArrayIsEmpty, jsonArrayIsNotEmpty, jsonList } from "@/lib/json-list";
 import { alignStatementTitles } from "@/features/statement/services/title-service";
 import { readWorkbook } from "@/lib/spreadsheet";
 import type { Prisma } from "@/generated/prisma/client";
@@ -135,8 +136,8 @@ export function transferForLine(line: { sens: "CREDIT" | "DEBIT"; montant: numbe
 }
 
 async function linkedInvoiceIds(): Promise<Set<string>> {
-  const lines = await db.bankStatementLine.findMany({ where: { invoiceRefs: { isEmpty: false } }, select: { invoiceRefs: true } });
-  const legacy = new Set(lines.flatMap((line) => line.invoiceRefs.map((ref) => ref.split(":")[0] ?? "")).filter((ref) => ref && !ref.startsWith("rh")));
+  const lines = await db.bankStatementLine.findMany({ where: { invoiceRefs: jsonArrayIsNotEmpty() }, select: { invoiceRefs: true } });
+  const legacy = new Set(lines.flatMap((line) => jsonList(line.invoiceRefs).map((ref) => ref.split(":")[0] ?? "")).filter((ref) => ref && !ref.startsWith("rh")));
   if (legacy.size === 0) return new Set();
   const rows = await db.invoice.findMany({ where: { legacyId: { in: [...legacy] } }, select: { id: true } });
   return new Set(rows.map((row) => row.id));
@@ -440,7 +441,7 @@ async function settleInvoice(
   }
   const options = paymentOptions(invoice, new Set());
   if (!options.some((option) => option.part === part)) return fail(`La facture ${invoice.numero || invoice.tiers} est déjà réglée.`, "CONFLICT");
-  const tooEarly = await checkPaymentDate(row.paymentRefs, payment.date, tx);
+  const tooEarly = await checkPaymentDate(jsonList(row.paymentRefs), payment.date, tx);
   if (tooEarly) return fail(`${invoice.numero || invoice.tiers} : ${tooEarly}`, "VALIDATION");
   const change = settle(invoice, part, payment, amount);
   // Écriture protégée : si quelqu'un a modifié la facture depuis sa lecture, on s'arrête (la transaction est annulée).
@@ -543,12 +544,12 @@ function toLineDTO(
     type: row.type,
     numero: row.numero,
     status: row.status,
-    invoiceRefs: row.invoiceRefs,
+    invoiceRefs: jsonList(row.invoiceRefs),
     importedAt: row.importedAt.toISOString(),
     twinDate: twins.get(row.id) ?? null,
     motif: motifOf(row.extra),
     transfer: transfer ? { id: transfer.id, ref: transfer.ref, produit: productLabel(transfer.type), nb: transfer.nb, mois: transfer.mois } : null,
-    payroll: PAYROLL_PATTERN.test(upperPlain(row.libelle)) || row.invoiceRefs.some((ref) => ref.startsWith("rh:")),
+    payroll: PAYROLL_PATTERN.test(upperPlain(row.libelle)) || jsonList(row.invoiceRefs).some((ref) => ref.startsWith("rh:")),
     cumul,
     gap,
   };
@@ -559,15 +560,15 @@ function toLineDTO(
  * Les lignes reliées à l'onglet RH ne sont pas contrôlées ici.
  */
 async function gapsFor(rows: Array<Prisma.BankStatementLineGetPayload<Record<string, never>>>): Promise<Map<string, LineGap>> {
-  const checked = rows.filter((row) => (row.status === "RAPPROCHE" || row.status === "DEJA" || row.status === "AJOUTE") && row.invoiceRefs.length > 0 && !row.invoiceRefs.some((ref) => ref.startsWith("rh")));
-  const ids = [...new Set(checked.flatMap((row) => row.invoiceRefs.map((ref) => ref.split(":")[0] ?? "")).filter(Boolean))];
+  const checked = rows.filter((row) => (row.status === "RAPPROCHE" || row.status === "DEJA" || row.status === "AJOUTE") && jsonList(row.invoiceRefs).length > 0 && !jsonList(row.invoiceRefs).some((ref) => ref.startsWith("rh")));
+  const ids = [...new Set(checked.flatMap((row) => jsonList(row.invoiceRefs).map((ref) => ref.split(":")[0] ?? "")).filter(Boolean))];
   const invoices = new Map<string, PayableInvoice>();
   for (let i = 0; i < ids.length; i += 500) {
     for (const invoice of await db.invoice.findMany({ where: { legacyId: { in: ids.slice(i, i + 500) } } })) invoices.set(invoice.legacyId, toPayable(invoice));
   }
   const out = new Map<string, LineGap>();
   for (const row of checked) {
-    const refs: GapRef[] = row.invoiceRefs.map((ref) => {
+    const refs: GapRef[] = jsonList(row.invoiceRefs).map((ref) => {
       const [id = "", part = "tout"] = ref.split(":");
       const invoice = invoices.get(id);
       return {
@@ -586,7 +587,7 @@ export async function listLineGaps(actor: AuthUser): Promise<ActionResult<Statem
   const guard = requireAccess(actor, "RELEVE");
   if (!guard.success) return guard;
   try {
-    const rows = await db.bankStatementLine.findMany({ where: { status: { in: ["RAPPROCHE", "DEJA", "AJOUTE"] }, NOT: { invoiceRefs: { isEmpty: true } } }, orderBy: [{ date: "desc" }] });
+    const rows = await db.bankStatementLine.findMany({ where: { status: { in: ["RAPPROCHE", "DEJA", "AJOUTE"] }, NOT: { invoiceRefs: jsonArrayIsEmpty() } }, orderBy: [{ date: "desc" }] });
     const gaps = await gapsFor(rows);
     const flagged = rows.filter((row) => gaps.has(row.id)).slice(0, 300);
     return ok(flagged.map((row) => toLineDTO(row, [], new Map(), null, gaps.get(row.id) ?? null)));
@@ -637,7 +638,7 @@ export async function listStatementLines(
         if (twin) twins.set(row.id, toIsoDate(twin.date) ?? "");
       }
     }
-    const cumuls = await cumulForLines(rows);
+    const cumuls = await cumulForLines(rows.map((row) => ({ ...row, invoiceRefs: jsonList(row.invoiceRefs) })));
     const gaps = await gapsFor(rows);
     return ok({
       items: rows.map((row) => toLineDTO(row, transfers, twins, cumuls.get(row.id)?.parts ?? null, gaps.get(row.id) ?? null)),
@@ -711,9 +712,9 @@ export async function detachLine(actor: AuthUser, lineId: string): Promise<Actio
   const result: DetachResult = { undone: [], kept: [] };
   try {
     await db.$transaction(async (tx) => {
-      const others = await tx.bankStatementLine.findMany({ where: { id: { not: row.id }, invoiceRefs: { isEmpty: false } }, select: { invoiceRefs: true } });
-      const sharedWith = new Set(others.flatMap((other) => other.invoiceRefs.map((ref) => ref.split(":")[0] ?? "")));
-      for (const ref of row.invoiceRefs) {
+      const others = await tx.bankStatementLine.findMany({ where: { id: { not: row.id }, invoiceRefs: jsonArrayIsNotEmpty() }, select: { invoiceRefs: true } });
+      const sharedWith = new Set(others.flatMap((other) => jsonList(other.invoiceRefs).map((ref) => ref.split(":")[0] ?? "")));
+      for (const ref of jsonList(row.invoiceRefs)) {
         const [legacyId = "", part = "tout"] = ref.split(":");
         if (!legacyId || legacyId.startsWith("rh")) continue;
         const invoiceRow = await tx.invoice.findUnique({ where: { legacyId } });
