@@ -10,7 +10,6 @@ import { invoiceIdSchema } from "@/features/invoices/schemas";
 import { getInvoice, getInvoiceFilterOptions } from "@/features/invoices/services/invoice-service";
 import type { SensKey } from "@/features/invoices/types";
 import { todayIso } from "@/utils/dates";
-import { withBasePath } from "@/lib/base-path";
 
 export const metadata: Metadata = { title: "Modifier la facture" };
 
@@ -34,7 +33,7 @@ export default async function EditInvoicePage({ params }: Readonly<{ params: Pro
   const { invoice } = result.data;
   /* Facture établie par la facturation : « Modifier » rouvre la facture initiale en entier (éditeur de rectification, motif obligatoire). */
   const issuedId = await findIssuedForInvoice(user, invoice.id);
-  if (issuedId) redirect(withBasePath(`/facturation/${issuedId}/rectifier`));
+  if (issuedId) redirect(`/facturation/${issuedId}/rectifier`);
   return (
     <>
       <PageHeader title="Modifier la facture" description={`${invoice.tiers}${invoice.numero ? ` · ${invoice.numero}` : ""}`} />

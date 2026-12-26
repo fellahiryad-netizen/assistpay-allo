@@ -2,7 +2,6 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { readSession } from "@/lib/session";
-import { withBasePath } from "@/lib/base-path";
 import { loadAuthUser } from "@/features/auth/services/auth-service";
 import type { AuthUser } from "@/features/access/types";
 
@@ -16,6 +15,6 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
 /** Utilisateur connecté ; redirige vers la page de connexion sinon. À utiliser dans les pages. */
 export async function requireUser(): Promise<AuthUser> {
   const user = await getCurrentUser();
-  if (!user) redirect(withBasePath("/connexion"));
+  if (!user) redirect("/connexion");
   return user;
 }

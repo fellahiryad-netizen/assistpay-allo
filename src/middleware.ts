@@ -21,8 +21,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   const isLogin = request.nextUrl.pathname === "/connexion";
   if (!session && !isLogin) {
     const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host"));
-    const forwardedProto = firstHeaderValue(request.headers.get("x-forwarded-proto"));
-    const origin = forwardedHost ? `${forwardedProto ?? "https"}://${forwardedHost}` : request.nextUrl.origin;
+    const localHost = forwardedHost === null || /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(forwardedHost);
+    const protocol = localHost ? request.nextUrl.protocol : "https:";
+    const origin = forwardedHost ? `${protocol}//${forwardedHost}` : request.nextUrl.origin;
     const response = NextResponse.redirect(new URL(withBasePath("/connexion"), origin));
     if (token) response.cookies.delete({ name: SESSION_COOKIE, path: cookiePath() });
     return response;
