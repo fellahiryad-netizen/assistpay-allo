@@ -3,18 +3,27 @@ import { env } from "@/lib/env";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session-token";
 import { cookiePath, withBasePath } from "@/lib/base-path";
 
+/** Première valeur d'un en-tête potentiellement répété (`a, b`). */
+function firstHeaderValue(value: string | null): string | null {
+  const first = value?.split(",")[0]?.trim();
+  return first ? first : null;
+}
+
 /**
  * Première barrière : toute page hors connexion exige un jeton de session valide.
  * Les droits fins (onglets, niveaux) sont contrôlés dans les services, à chaque requête.
- * La redirection est relative et inclut le préfixe de publication, pour ne jamais
- * dépendre de l'hôte interne vu par le reverse-proxy.
+ * La redirection est absolue avec l'origine publique (en-têtes du reverse-proxy), afin de ne
+ * jamais exposer l'adresse interne du processus Node.
  */
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token, env.SESSION_SECRET) : null;
   const isLogin = request.nextUrl.pathname === "/connexion";
   if (!session && !isLogin) {
-    const response = new NextResponse(null, { status: 307, headers: { Location: withBasePath("/connexion") } });
+    const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host"));
+    const forwardedProto = firstHeaderValue(request.headers.get("x-forwarded-proto"));
+    const origin = forwardedHost ? `${forwardedProto ?? "https"}://${forwardedHost}` : request.nextUrl.origin;
+    const response = NextResponse.redirect(new URL(withBasePath("/connexion"), origin));
     if (token) response.cookies.delete({ name: SESSION_COOKIE, path: cookiePath() });
     return response;
   }
