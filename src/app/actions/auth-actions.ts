@@ -5,6 +5,7 @@ import { createSession, destroySession } from "@/lib/session";
 import { authenticate, changeOwnPassword } from "@/features/auth/services/auth-service";
 import { changePasswordSchema, loginSchema, type ChangePasswordInput } from "@/features/auth/schemas";
 import { firstIssue, runAction } from "@/app/actions/action-helpers";
+import { withBasePath } from "@/lib/base-path";
 import { fail, ok, type ActionResult } from "@/types";
 
 /** Connexion : vérifie les identifiants, ouvre la session puis redirige vers l'accueil. */
@@ -20,13 +21,13 @@ export async function loginAction(_previous: ActionResult<null> | null, formData
     return fail("Connexion impossible pour le moment.");
   }
   if (!result.success) return fail(result.error, result.code);
-  redirect("/");
+  redirect(withBasePath("/"));
 }
 
 /** Déconnexion. */
 export async function logoutAction(): Promise<void> {
   await destroySession();
-  redirect("/connexion");
+  redirect(withBasePath("/connexion"));
 }
 
 /** Changement de son propre mot de passe. */

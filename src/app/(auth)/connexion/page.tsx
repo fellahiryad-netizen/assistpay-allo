@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Connexion" };
 /** Page de connexion. */
 export default async function LoginPage(): Promise<React.JSX.Element> {
   const user = await getCurrentUser();
-  if (user) redirect("/");
+  if (user) redirect(withBasePath("/"));
   return (
     <main className="login-brand grid min-h-screen place-items-center px-4 py-10">
       <div className="w-full max-w-sm">
